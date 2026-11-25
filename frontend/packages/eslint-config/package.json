@@ -8,7 +8,6 @@
     ".": "./vue.js",
     "./vue": "./vue.js",
     "./nuxt": "./nuxt.js",
-    "./storybook": "./storybook.js",
     "./prettier": "./shared/prettier.js",
     "./typed": "./typed.js",
     "./boundaries": "./boundaries.js"
@@ -16,7 +15,6 @@
   "files": [
     "vue.js",
     "nuxt.js",
-    "storybook.js",
     "shared",
     "typed.js",
     "conventions.js",
@@ -29,7 +27,6 @@
     "@eslint/js": "catalog:",
     "eslint-config-prettier": "catalog:",
     "eslint-plugin-prettier": "catalog:",
-    "eslint-plugin-storybook": "catalog:",
     "eslint-plugin-vue": "catalog:",
     "prettier": "catalog:",
     "typescript-eslint": "catalog:",

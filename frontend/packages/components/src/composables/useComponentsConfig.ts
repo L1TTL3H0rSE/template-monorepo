@@ -5,7 +5,7 @@ import { inject, type Component, type InjectionKey } from "vue";
  *
  * Пакет не знает про роутер приложения: компонент ссылки приходит снаружи.
  * Иначе `@starter/components` пришлось бы собирать отдельно под Nuxt, под
- * Storybook и под любой третий контекст.
+ * OpenDesign и под любой третий контекст.
  */
 export type ComponentsPluginOptions = {
   /** Компонент ссылки (NuxtLink, RouterLink или обычный `a`). */
@@ -23,7 +23,7 @@ const fallbackConfig: ComponentsPluginOptions = {};
  * Читает настройки пакета.
  *
  * Возвращает пустой объект, если плагин не установлен: компонент обязан
- * работать в Storybook и в тестах без обвязки приложения.
+ * работать в OpenDesign и в тестах без обвязки приложения.
  */
 export function useComponentsConfig(): ComponentsPluginOptions {
   return inject(componentsConfigKey, fallbackConfig);

@@ -13,7 +13,6 @@
     "src/**/*.d.ts",
     "src/**/*.vue",
     "test/**/*.ts",
-    ".storybook/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts"
   ]

@@ -6,14 +6,13 @@
 |---|---|
 | `@starter/eslint-config` / `/vue` | Vue-пакеты |
 | `@starter/eslint-config/nuxt` | Nuxt-приложения |
-| `@starter/eslint-config/storybook` | Пакет с историями |
 | `@starter/eslint-config/prettier` | Настройки Prettier |
 
 Использование в пакете:
 
 ```js
 // eslint.config.mjs
-import config from "@starter/eslint-config/storybook";
+import config from "@starter/eslint-config/vue";
 
 export default config;
 ```

@@ -37,6 +37,7 @@ export default defineNuxtConfig({
       // Значения деплой-специфичны, поэтому читаются из env на сборке.
       // process.env читается явно: Nuxt не применяет env-оверрайды к вложенным
       // ключам достаточно надёжно, чтобы на это полагаться.
+      opendesignProjectUrl: "",
       apiBaseUrl: process.env.NUXT_PUBLIC_API_BASE_URL || "/api/v1",
 
       // Провайдер данных: "http" — реальный бэкенд, "mock" — встроенные

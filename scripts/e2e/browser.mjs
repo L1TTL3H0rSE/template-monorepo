@@ -22,6 +22,12 @@ export async function smoke(chromium, url, displayName, output, signal) {
         assert.ok(width <= viewport.width, `страница ${width}px шире viewport ${viewport.width}px`);
         await page.getByRole("button", { name: "Создать", exact: true }).click();
         const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+        await dialog.getByRole("alert").waitFor();
+        await dialog.getByText("Открыть в OpenDesign", { exact: true }).click();
+        const frames = "https://design.example/projects/test/files/opendesign-build/v1";
+        assert.equal(await dialog.getByRole("link", { name: "Экран «Персонажи»" }).getAttribute("href"), frames + "/screens/characters/list-invalid.html");
+        assert.equal(await dialog.getByRole("link", { name: "Поле имени" }).getAttribute("href"), frames + "/components/text-field/with-error.html");
         await dialog.getByRole("textbox", { name: "Имя", exact: true }).fill("Сквозной персонаж");
         await dialog.getByRole("button", { name: "Создать", exact: true }).click();
         await dialog.waitFor({ state: "hidden" });

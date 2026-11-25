@@ -6,6 +6,7 @@
   },
   "include": [
     "app/**/*",
+    "design/**/*",
     "test/**/*.ts",
     "*.config.ts",
     ".nuxt/**/*.d.ts"

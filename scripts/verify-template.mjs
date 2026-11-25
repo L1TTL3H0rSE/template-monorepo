@@ -8,6 +8,7 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, snapshot, stop } from "./e2e/runtime.mjs";
+import { smokeDesign } from "./e2e/design.mjs";
 import { smoke } from "./e2e/browser.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -73,7 +74,7 @@ const docker = register("docker");
 const toolchain = register("go-toolchain");
 const names = ["acme", "overlap"];
 const projects = names.map(name => ({ name, steps: Object.fromEntries([
-  "copy", "initialize", "consistency", "project-tests", "install", "build:local", "lint", "typecheck", "test", "web-build", "storybook", "documented-dev",
+  "copy", "initialize", "consistency", "project-tests", "install", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "documented-dev",
   "go-kit-build", "go-kit-vet", "go-kit-test", "go-gotemplate-build", "go-gotemplate-vet", "go-gotemplate-test",
   "repository-check", "go-lint-fixtures", "go-kit-lint", "go-gotemplate-lint", "documentation", "mock-browser", "postgres", "backend-build", "migrations", "api", "cleanup",
 ].map(step => [step, register(`${name}/${step}`)])) }));
@@ -183,7 +184,8 @@ try {
     const built = await stage(steps["build:local"], () => front(["build:local"], "build-local"), installed);
     for (const step of ["lint", "typecheck", "test"]) await stage(steps[step], () => front([step], step), built);
     const web = await stage(steps["web-build"], () => front(["--filter", `${target.npmScope}/web`, "build"], "web-build"), built);
-    await stage(steps.storybook, () => front(["build:storybook"], "storybook"), built);
+    const design = await stage(steps.opendesign, () => front(["build:opendesign"], "opendesign"), built);
+    await stage(steps["opendesign-browser"], () => smokeDesign(chromium, join(dir, "frontend/opendesign"), signal), design && browserOK);
     await stage(steps["go-lint-fixtures"], () => node(["scripts/test-go-lint.mjs"], { log: log("go-lint-fixtures") }), consistent && goOK);
     for (const module of ["kit", "gotemplate"]) {
       await stage(steps[`go-${module}-lint`], () => node(["scripts/lint-go.mjs", `backend/${module}`], { log: log(`go-${module}-lint`) }), consistent && goOK);
@@ -191,7 +193,7 @@ try {
     }
     await stage(steps.documentation, async () => {
       const docs = readFileSync(join(dir, "docs/conventions/checks.md"), "utf8");
-      for (const cmd of ["pnpm build:local", "pnpm lint", "pnpm typecheck", "pnpm test", "pnpm build:storybook", "go build ./...", "go vet ./...", "go test ./..."]) assert.ok(docs.includes(cmd), `документация потеряла ${cmd}`);
+      for (const cmd of ["pnpm build:local", "pnpm lint", "pnpm typecheck", "pnpm test", "pnpm build:opendesign", "go build ./...", "go vet ./...", "go test ./..."]) assert.ok(docs.includes(cmd), `документация потеряла ${cmd}`);
       const readme = readFileSync(join(dir, "README.md"), "utf8");
       assert.ok(readme.includes(`pnpm --filter ${target.npmScope}/web dev`));
       await go("gotemplate", ["run", "github.com/magefile/mage", "-l"], "mage-list");
@@ -213,7 +215,7 @@ try {
     await stage(steps["mock-browser"], async () => {
       const port = await freePort();
       const proc = launch(process.execPath, [".output/server/index.mjs"], {
-        cwd: join(dir, "frontend/applications/web"), env: { HOST: "127.0.0.1", PORT: String(port), NUXT_PUBLIC_API_PROVIDER: "mock" }, log: log("mock-server"),
+        cwd: join(dir, "frontend/applications/web"), env: { HOST: "127.0.0.1", PORT: String(port), NUXT_PUBLIC_API_PROVIDER: "mock", NUXT_PUBLIC_OPENDESIGN_PROJECT_URL: "https://design.example/projects/test" }, log: log("mock-server"),
       });
       try {
         await ready(`http://127.0.0.1:${port}`, proc, signal);

@@ -1,6 +1,6 @@
 # @starter/components
 
-Дизайн-система: визуальные примитивы, SCSS-токены и витрина Storybook.
+Дизайн-система: визуальные примитивы и SCSS-токены. [Витрина в OpenDesign](../../../docs/frontend/opendesign.md).
 
 Пакет публикует собранный `dist`, а не `src`. Приложение-потребитель читает
 `dist/index.js` и `dist/style.css`, поэтому **правка в `src` становится видимой
@@ -10,12 +10,9 @@
 ## Команды
 
 ```bash
-pnpm dev              # Storybook на http://localhost:6006
-pnpm dev:host         # Storybook на 0.0.0.0:6006
 pnpm generate         # брейкпоинты + барель компонентов
 pnpm build            # production-сборка + декларации
 pnpm build:local      # то же без минификации
-pnpm build-storybook  # статическая витрина в storybook-static/
 pnpm test             # тесты, включая guard публичной поверхности
 pnpm typecheck
 pnpm lint

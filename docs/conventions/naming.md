@@ -46,7 +46,7 @@ internal/common/                     ✘ то же самое
 | Файл утилит | `camelCase.ts` | `promises.ts` |
 | Генерируемый файл | префикс `_` | `_breakpoints.ts` |
 | Тест | `<что>.test.ts` | `client.test.ts` |
-| История | `<Компонент>.stories.ts` | `Button.stories.ts` |
+| Фрейм OpenDesign | `<группа>/<объект>/<состояние>.html` | `components/button/loading.html` |
 
 ### Идентификатор стора
 

@@ -78,7 +78,7 @@ proto/                    source of truth межсервисных контра�
 ## Устройство фронтенда
 
 ```text
-@starter/components   визуальные примитивы, токены, Storybook
+@starter/components   визуальные примитивы, токены
 @starter/shared       headless-состояние (без стилей и компонентов)
 @starter/api          транспорт и схемы формы JSON
 @starter/web          приложение: contracts -> adapters -> stores -> pages
@@ -97,7 +97,7 @@ api        -X-> vue        транспорт не знает про фрейм�
 
 Каждая из трёх запрещённых стрелок стоит конкретной возможности:
 
-- `components -> api` лишает возможности показать компонент в Storybook;
+- `components -> api` лишает возможности показать компонент в OpenDesign;
 - `shared -> components` лишает возможности переиспользовать состояние во
   втором приложении;
 - `api -> vue` лишает возможности вызвать API из скрипта, теста или SSR.

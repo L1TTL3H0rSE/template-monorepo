@@ -27,7 +27,6 @@ export default mergeConfig(
 
         include: ["src/**/*.{ts,vue}"],
         exclude: [
-          "src/**/*.stories.ts",
           "src/**/*.d.ts",
           "src/**/index.ts",
           // Сгенерированные файлы: покрывать нечего, а их 100% размывает

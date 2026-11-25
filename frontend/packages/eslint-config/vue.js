@@ -21,6 +21,7 @@ export default tseslint.config(
       "**/dist/**",
       "**/.nuxt/**",
       "**/.output/**",
+      "**/opendesign-build/**",
       "**/storybook-static/**",
       "**/coverage/**",
       "**/test-results/**",

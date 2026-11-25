@@ -13,7 +13,8 @@
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "build:opendesign": "vite build --config design/vite.config.ts"
   },
   "dependencies": {
     "@pinia/nuxt": "catalog:",
@@ -37,6 +38,8 @@
     "vitest": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:",
-    "vue-tsc": "catalog:"
+    "vue-tsc": "catalog:",
+    "vite": "catalog:",
+    "@vitejs/plugin-vue": "catalog:"
   }
 }

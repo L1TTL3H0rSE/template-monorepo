@@ -15,7 +15,7 @@
 
 | Событие | Подключить | Цена |
 |---|---|---|
-| Началась собственная компонентная библиотека | Storybook Chromium smoke, затем browser behavior и a11y | Браузер, отдельное окружение тестов |
+| Началась собственная компонентная библиотека | OpenDesign Chromium smoke, затем browser behavior и a11y | Браузер, отдельное окружение тестов |
 | Появились сложные цепочки фасадов, auto-imports или второй frontend | Анализ графа зависимостей и циклов | Resolver Vue/Nuxt, контроль generated metadata |
 | Появились callback API с async-обработчиками | `no-misused-promises`, затем остальные typed rules | Дополнительные находки, уточнение TS projects |
 | Рост мёртвых exports/зависимостей | Knip | Явные entrypoints Nuxt, stories и генераторов |
@@ -90,27 +90,9 @@ ESLint a11y сейчас выдаёт предупреждения; обязат
 или запускать ESLint с `--max-warnings=0`. Проверяйте связанную label/input,
 доступное имя, клавиатуру, фокус и пользовательский сценарий, а не только AST.
 
-Для выполнения историй добавьте совместимые версии `@storybook/addon-vitest`,
-`@vitest/browser-playwright` и `playwright`; addon включается в Storybook и
-`storybookTest({ configDir })` — в отдельный Vitest browser project.
-Установите Chromium через `playwright install chromium`. Команда истории:
-
-```bash
-node -e 'require("node:fs").mkdirSync("test-results", { recursive: true })'
-storybook index --output-file test-results/story-index.json
-vitest run --project stories-chromium
-```
-
-Проверяйте, что каждая story из индекса завершилась PASS: пустой индекс,
-пропущенный проект, skipped/todo или исключённая обязательная история — FAIL.
-Полезен отдельный reporter, сравнивающий прошедшие story IDs с полным индексом.
-Негативная проба — throw в story или удаление обязательного случая из прогона.
-Одна сборка Storybook не проверяет рендеринг. Задайте явный низкий порт browser
-API (например, 6210), учитывая резервирование динамических портов Windows.
-
-`@storybook/addon-a11y` добавляется отдельно. Для обязательной a11y-проверки
-настройте режим, завершающий тест ошибкой при нарушении, и проверьте это на
-контроле без доступного имени. Информационная панель Storybook не является гейтом.
+Для проверки витрины соберите `pnpm build:opendesign`, пройдите ссылки из индекса
+в браузере и проверьте начальное состояние каждого фрейма. Отдельно проверьте
+переход из приложения в редактор и работу CSS и JavaScript внутри его превью.
 Поведенческие тесты клавиатуры/фокуса/overflow запускайте в Chromium и WebKit.
 Визуальные снимки вводите только вместе с утверждёнными эталонами и фиксированными
 viewport, шрифтами, locale, timezone, темой и анимациями. Обновление снимков —
@@ -224,7 +206,7 @@ Coverage-порог принимается по значимым веткам и
 
 StrykerJS с Vitest и Gremlins для Go подходят для выборочного исследования
 критичной логики. Ограничьте список файлов, разберите выжившие мутации; не
-добавляйте обязательный общий mutation score, CSS/generated/Storybook-обвязку
+добавляйте обязательный общий mutation score, CSS и сгенерированные файлы
 и регулярный полный прогон без решения, которое зависит от результата.
 
 Если появился потребитель отчётов, договоритесь о `artifacts/quality/` и
@@ -238,7 +220,6 @@ StrykerJS с Vitest и Gremlins для Go подходят для выбороч
 
 ## Документация инструментов
 
-- [Storybook Vitest addon](https://storybook.js.org/docs/writing-tests/integrations/vitest-addon)
 - [sqlc vet](https://docs.sqlc.dev/en/stable/howto/vet.html)
 - [Gitleaks CLI](https://github.com/gitleaks/gitleaks#usage)
 - [Type-aware ESLint](https://typescript-eslint.io/packages/parser/)

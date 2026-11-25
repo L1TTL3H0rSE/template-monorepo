@@ -150,4 +150,4 @@ Nuxt) — [`docs/frontend/testing.md`](../docs/frontend/testing.md).
 pnpm --filter @starter/web build
 ```
 
-Не коммить `.nuxt`, `.output`, `dist`, `storybook-static`.
+Не коммить `.nuxt`, `.output`, `dist`, `opendesign-build`.

@@ -29,6 +29,7 @@ const NESTED_ARTIFACTS = [
   "dist",
   ".nuxt",
   ".output",
+  "opendesign-build",
   "storybook-static",
   ".pnpm-store",
 ];

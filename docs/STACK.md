@@ -53,7 +53,7 @@ go test ./...
 - Node.js `>= 22.13`, pnpm `11.x`.
 - Nuxt 4, Vue 3.5, Pinia 4, TypeScript 5.9.
 - Стили — SCSS (`sass-embedded`).
-- Витрина — Storybook 10 с фреймворком `@storybook/vue3-vite`.
+- Витрина — OpenDesign. Прототипы используют HTML/CSS/JS, фреймы приложения собирает Vite из Vue SFC.
 - Тесты — Vitest + happy-dom.
 - Валидация ответов — zod.
 

@@ -1,6 +1,6 @@
 # template-monorepo
 
-Шаблон проекта: Go-бэкенд, pnpm-workspace фронтенда, дизайн-система со Storybook
+Шаблон проекта: Go-бэкенд, pnpm-workspace фронтенда, дизайн-система с витриной OpenDesign
 и Nuxt-приложение.
 
 Это не набор заготовок «на всякий случай»: каждый файл здесь — работающий
@@ -37,8 +37,10 @@ pnpm --filter @starter/web dev             # http://localhost:3000
 Витрина дизайн-системы:
 
 ```bash
-pnpm storybook                              # http://localhost:6006
+pnpm build:opendesign                       # затем Open Folder → frontend/opendesign
 ```
+
+[Как открыть проект OpenDesign и добавить новый экран](docs/frontend/opendesign.md).
 
 ## Использование как шаблона
 
@@ -69,7 +71,7 @@ backend/
   gotemplate/       эталонный сервис — с его копии начинается новый
 frontend/
   packages/
-    components/     дизайн-система + Storybook
+    components/     компоненты и токены
     shared/         headless-состояние
     api/            транспорт и схемы
     eslint-config/  общие правила

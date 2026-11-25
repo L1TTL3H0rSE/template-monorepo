@@ -21,13 +21,10 @@
     "*.scss"
   ],
   "scripts": {
-    "dev": "storybook dev -p 6006",
-    "dev:host": "storybook dev -p 6006 --host 0.0.0.0",
     "build": "pnpm generate && vite build && pnpm build:types && node ../../scripts/check-import-output.mjs dist && node ../../scripts/dist-fresh.mjs write",
     "build:local": "pnpm generate && vite build --minify false && pnpm build:types && node ../../scripts/check-import-output.mjs dist && node ../../scripts/dist-fresh.mjs write",
     "build:watch": "pnpm build:local && vite build --watch --minify false --emptyOutDir false",
     "build:types": "vue-tsc --declaration --emitDeclarationOnly -p tsconfig.types.json && resolve-tspaths -p tsconfig.types.json && node scripts/normalize-declarations.mjs",
-    "build-storybook": "storybook build",
     "generate": "node scripts/generate-breakpoints.mjs && node scripts/generate-component-index.mjs",
     "typecheck": "vue-tsc --noEmit -p tsconfig.lint.json",
     "test": "vitest run",
@@ -41,8 +38,6 @@
   },
   "devDependencies": {
     "@starter/eslint-config": "workspace:*",
-    "@storybook/addon-links": "catalog:",
-    "@storybook/vue3-vite": "catalog:",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vitest/coverage-v8": "catalog:",
@@ -52,7 +47,6 @@
     "pinia": "catalog:",
     "resolve-tspaths": "catalog:",
     "sass-embedded": "catalog:",
-    "storybook": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",

@@ -45,7 +45,7 @@
 | [`frontend/design-tokens.md`](frontend/design-tokens.md) | Цвет, отступ, типографика, брейкпоинты |
 | [`frontend/components-package.md`](frontend/components-package.md) | Устройство компонента, props, слоты, dist |
 | [`frontend/composables.md`](frontend/composables.md) | Композаблы: правила, жизненный цикл, границы |
-| [`frontend/storybook.md`](frontend/storybook.md) | Что должно быть историей и зачем |
+| [`frontend/opendesign.md`](frontend/opendesign.md) | Прототипы, фреймы приложения и ссылки на состояние |
 | [`frontend/state-and-stores.md`](frontend/state-and-stores.md) | Pinia, стор против композабла |
 | [`frontend/api-and-adapters.md`](frontend/api-and-adapters.md) | Контракты, адаптеры, переключение провайдера |
 | [`frontend/eventual-consistency.md`](frontend/eventual-consistency.md) | Запись видна не сразу: оверлей и опрос |

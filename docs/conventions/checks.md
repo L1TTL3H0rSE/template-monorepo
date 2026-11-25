@@ -165,7 +165,7 @@ pnpm --filter @starter/web build   # потребитель должен соб�
 Если менялись компоненты:
 
 ```bash
-pnpm build:storybook
+pnpm build:opendesign
 ```
 
 ## Performance-sensitive изменения
@@ -216,7 +216,7 @@ node scripts/init-project.mjs --display-name "Acme Test" --slug acme-test \
 ([`TEMPLATE.md`](../TEMPLATE.md)).
 
 Переносимая команда, которая сама создаёт копии из commit, проверяет обе
-identity, frontend, Go, Storybook, браузер и собственный PostgreSQL:
+identity, frontend, Go, сборку фреймов OpenDesign, браузер и собственный PostgreSQL:
 
 ```bash
 node scripts/verify-template.mjs
@@ -278,7 +278,7 @@ remapping, таким и было — просто это не было видн
 - [ ] Новая переменная окружения есть в `.env.example`.
 - [ ] Новый публичный маршрут добавлен в `publicRoutes` теста роутера
       **осознанно**.
-- [ ] Новая ветка стилей имеет историю в Storybook.
+- [ ] Новая ветка стилей имеет именованный фрейм в OpenDesign.
 - [ ] Новая фоновая задача берёт `pglock.TryWithinTx`.
 - [ ] Мутация в сторе не делает `await load()` сразу после записи.
 - [ ] Интерактивное чтение с меняющимися параметрами имеет latest-request-wins.
@@ -289,7 +289,7 @@ remapping, таким и было — просто это не было видн
 
 ## Локальные артефакты
 
-Не коммитятся: `dist`, `.nuxt`, `.output`, `storybook-static`, `coverage`,
+Не коммитятся: `dist`, `.nuxt`, `.output`, `opendesign-build`, `coverage`,
 `test-results`, `node_modules`, `bin`, `.env`.
 
 Проверка перед коммитом:

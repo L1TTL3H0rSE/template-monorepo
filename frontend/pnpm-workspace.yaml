@@ -53,16 +53,6 @@ catalog:
   vue-tsc: ^3.3.10
   resolve-tspaths: ^0.8.23
 
-  # storybook
-  storybook: ^10.5.8
-  # Рендерер (`@storybook/vue3`) отдельной записи не имеет: с 10.x правило
-  # `storybook/no-renderer-packages` запрещает импортировать его напрямую, а
-  # framework-пакет реэкспортирует весь его API. Прямых импортов нет — значит
-  # нет и причины держать зависимость, которую pnpm не поднял бы транзитивно.
-  '@storybook/vue3-vite': ^10.5.8
-  '@storybook/addon-links': ^10.5.8
-  eslint-plugin-storybook: ^10.5.8
-
   # качество
   eslint: ^10.8.1
   '@eslint/js': ^10.0.1

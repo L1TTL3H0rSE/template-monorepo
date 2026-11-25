@@ -268,7 +268,7 @@ docs/PROJECT_MEMORY.md                                 (новое, пустое
 node scripts/verify-template.mjs
 ```
 
-Это профиль `all`: две независимые инициализации, полный frontend, Storybook,
+Это профиль `all`: две независимые инициализации, полный frontend, сборка фреймов OpenDesign,
 Go-модули, браузер и live-local API. Команда работает также из другого cwd:
 корень определяется по расположению скрипта. Нужны Git, Node.js 22.13+ с npm,
 локальный Go 1.25+ и Docker с Linux-контейнерами. На Linux нужны системные

@@ -11,7 +11,7 @@ import { NuxtLink } from "#components";
  *
  * Здесь же приложение передаёт пакету то, чего пакет не должен знать сам:
  * компонент ссылки конкретного роутера. Благодаря этому `@starter/components`
- * не зависит от Nuxt и остаётся собираемым для Storybook.
+ * не зависит от Nuxt и остаётся собираемым для фреймов OpenDesign.
  */
 export default defineNuxtPlugin((nuxtApp) => {
   nuxtApp.vueApp.use(componentsPlugin, { linkComponent: NuxtLink });

@@ -5,6 +5,7 @@ frontend/
 ├─ pnpm-workspace.yaml   пакеты + catalog версий
 ├─ pnpm-lock.yaml        ОДИН lock-файл на весь workspace
 ├─ tsconfig.base.json    общий strict-базис
+├─ opendesign/           редактируемые прототипы и сборка фреймов
 ├─ applications/
 │  └─ web/               @starter/web
 └─ packages/
@@ -29,7 +30,7 @@ frontend/
 
 | Нарушение | Что теряется |
 |---|---|
-| `components` → `api` | Компонент нельзя показать в Storybook без бэкенда |
+| `components` → `api` | Компонент нельзя показать в OpenDesign без бэкенда |
 | `shared` → `components` | Состояние нельзя переиспользовать во втором приложении |
 | `api` → `vue` | API нельзя вызвать из скрипта, теста или SSR |
 
@@ -141,7 +142,7 @@ pnpm build:local   # shared -> api -> components, в порядке зависи
 pnpm install
 pnpm build:local
 pnpm dev                  # сборка пакетов + запуск web
-pnpm storybook
+pnpm build:opendesign
 pnpm lint
 pnpm typecheck
 pnpm test

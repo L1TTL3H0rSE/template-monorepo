@@ -9,7 +9,7 @@ frontend/
 ├─ applications/
 │  └─ web/               Nuxt-приложение (@starter/web)
 └─ packages/
-   ├─ components/        дизайн-система + Storybook (@starter/components)
+   ├─ components/        компоненты и токены (@starter/components)
    ├─ shared/            headless-состояние (@starter/shared)
    ├─ api/               транспорт и схемы (@starter/api)
    └─ eslint-config/     общие правила (@starter/eslint-config)
@@ -21,11 +21,13 @@ frontend/
 pnpm install          # один lock-файл на весь workspace
 pnpm build:local      # shared -> api -> components
 pnpm dev              # сборка пакетов + запуск web
-pnpm storybook        # витрина дизайн-системы на :6006
+pnpm build:opendesign # затем Open Folder → frontend/opendesign
 pnpm lint
 pnpm typecheck
 pnpm test
 ```
+
+[Как открыть проект OpenDesign и добавить новый экран](../docs/frontend/opendesign.md).
 
 Фильтр по пакету: `pnpm --filter @starter/web <script>`.
 
@@ -49,7 +51,7 @@ pnpm test
 | `web` | всё перечисленное | — |
 
 Нарушение границы — это не стилистика: компонент, знающий про HTTP, нельзя
-показать в Storybook, а `shared`, знающий про стили, нельзя переиспользовать во
+показать в OpenDesign, а `shared`, знающий про стили, нельзя переиспользовать во
 втором приложении.
 
 Подробнее — [`docs/frontend/workspace.md`](../docs/frontend/workspace.md).

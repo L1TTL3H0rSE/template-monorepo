@@ -16,6 +16,7 @@ node_modules/
 dist/
 .nuxt/
 .output/
+opendesign-build/
 storybook-static/
 coverage/
 test-results/

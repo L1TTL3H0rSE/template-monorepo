@@ -1,6 +1,6 @@
 import boundaries from "@starter/eslint-config/boundaries";
-import config from "@starter/eslint-config/storybook";
 import typed from "@starter/eslint-config/typed";
+import config from "@starter/eslint-config/vue";
 
 export default [
   ...config,
