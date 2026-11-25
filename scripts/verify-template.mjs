@@ -9,7 +9,7 @@ import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, snapshot, stop } from "./e2e/runtime.mjs";
 import { smokeDesign } from "./e2e/design.mjs";
-import { smoke } from "./e2e/browser.mjs";
+import { smoke, smokeDesignInspector } from "./e2e/browser.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: {
@@ -203,12 +203,13 @@ try {
     await stage(steps["documented-dev"], async () => {
       const port = await freePort();
       const proc = launch(process.execPath, [pnpm, "--filter", `${target.npmScope}/web`, "dev", "--host", "127.0.0.1", "--port", String(port)], {
-        cwd: join(dir, "frontend"), env: { NUXT_PUBLIC_API_PROVIDER: "mock", CI: "true" }, log: log("documented-dev"),
+        cwd: join(dir, "frontend"), env: { NUXT_PUBLIC_API_PROVIDER: "mock", NUXT_PUBLIC_OPENDESIGN_PROJECT_URL: "https://design.example/projects/test", CI: "true" }, log: log("documented-dev"),
       });
       try {
         await ready(`http://127.0.0.1:${port}`, proc, signal);
         const html = await (await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) })).text();
         assert.ok(html.includes(`${target.displayName} — главная`));
+        if (browserOK) await smokeDesignInspector(chromium, `http://127.0.0.1:${port}`);
         return { command: `pnpm --filter ${target.npmScope}/web dev`, port };
       } finally { await stop(proc); }
     }, built);

@@ -1,43 +1,25 @@
 <script lang="ts" setup>
 import { Card } from "@starter/components";
-import { computed } from "vue";
-
-import DesignLinks from "./DesignLinks.vue";
-
-import { designFileUrl } from "~/utils/designFrames";
-
-const props = defineProps<{ projectUrl?: string }>();
-const gallery = computed(() => designFileUrl(props.projectUrl, "index.html"));
+const dev = import.meta.env.DEV;
 </script>
 
 <template>
   <section class="home">
     <h1 class="home__title">Шаблон проекта</h1>
-    <DesignLinks
-      :project-url="props.projectUrl"
-      :files="[{ label: 'Главная', file: 'screens/home/default' }]"
-    />
     <p class="home__lead">
       Go-бэкенд, pnpm-workspace, дизайн-система с OpenDesign и Nuxt-приложение.
       Паттерны разобраны в каталоге <code>docs/</code>.
     </p>
 
     <div class="home__cards">
-      <Card title="Дизайн-система">
+      <Card
+        :data-design-frame="dev ? 'components/card/elevated' : undefined"
+        title="Дизайн-система"
+      >
         <p>
           Токены, BEM с модификаторами-атрибутами и витрина OpenDesign в
           <code>frontend/opendesign</code>.
         </p>
-        <template #footer>
-          <a
-            v-if="gallery"
-            :href="gallery"
-            target="_blank"
-            rel="noopener noreferrer"
-            >Открыть витрину в OpenDesign</a
-          >
-          <code v-else>pnpm build:opendesign</code>
-        </template>
       </Card>
 
       <Card title="Слои данных">

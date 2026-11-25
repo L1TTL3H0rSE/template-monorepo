@@ -3,7 +3,6 @@ import { Button, Modal, TextField } from "@starter/components";
 import { computed } from "vue";
 
 import CharacterCard from "./CharacterCard.vue";
-import DesignLinks from "./DesignLinks.vue";
 
 import type { Character } from "~/contracts/character";
 import { characterFrame } from "~/utils/designFrames";
@@ -18,7 +17,6 @@ const props = defineProps<{
   nameError?: string;
   create: () => Promise<void>;
   remove: (id: string) => Promise<void>;
-  projectUrl?: string;
 }>();
 const emit = defineEmits<{ previous: []; next: [] }>();
 const search = defineModel<string>("search", { required: true });
@@ -44,49 +42,23 @@ const dialogState = computed(() => {
   return props.nameError ? "invalid" : "create";
 });
 
-const designFiles = computed(() => {
-  const screen = {
-    label: "Экран «Персонажи»",
-    file: characterFrame(listState.value, dialogState.value),
-  };
-  if (createOpen.value) {
-    return [
-      screen,
-      {
-        label: "Поле имени",
-        file: `components/text-field/${props.nameError ? "with-error" : "required"}`,
-      },
-      {
-        label: "Кнопка создания",
-        file: `components/button/${props.saving ? "loading" : "primary"}`,
-      },
-    ];
-  }
-  return [
-    screen,
-    { label: "Поле поиска", file: "components/text-field/search" },
-    { label: "Кнопка создания", file: "components/button/primary" },
-    ...(listState.value === "list"
-      ? [{ label: "Карточка персонажа", file: "components/card/character" }]
-      : []),
-  ];
-});
+const dev = import.meta.env.DEV;
 </script>
 
 <template>
   <section class="characters">
     <header class="characters__header">
       <h1 class="characters__title">Персонажи</h1>
-      <DesignLinks
-        v-if="!createOpen"
-        :project-url="props.projectUrl"
-        :files="designFiles"
+      <Button
+        :data-design-frame="dev ? 'components/button/primary' : undefined"
+        label="Создать"
+        @click="createOpen = true"
       />
-      <Button label="Создать" @click="createOpen = true" />
     </header>
 
     <TextField
       v-model="search"
+      :data-design-frame="dev ? 'components/text-field/search' : undefined"
       class="characters__search"
       type="search"
       placeholder="Поиск по имени"
@@ -110,6 +82,7 @@ const designFiles = computed(() => {
       <CharacterCard
         v-for="character in props.items"
         :key="character.id"
+        :data-design-frame="dev ? 'components/card/character' : undefined"
         :character="character"
         :remove="props.remove"
       />
@@ -134,8 +107,19 @@ const designFiles = computed(() => {
     </nav>
 
     <Modal v-model:open="createOpen" title="Новый персонаж">
-      <DesignLinks :project-url="props.projectUrl" :files="designFiles" />
-      <TextField v-model="name" label="Имя" required :error="props.nameError" />
+      <TextField
+        v-model="name"
+        :data-design-frame="
+          dev
+            ? props.nameError
+              ? 'components/text-field/with-error'
+              : 'components/text-field/required'
+            : undefined
+        "
+        label="Имя"
+        required
+        :error="props.nameError"
+      />
       <template #footer>
         <Button
           variant="text"
@@ -145,11 +129,19 @@ const designFiles = computed(() => {
         />
         <Button
           label="Создать"
+          :data-design-frame="
+            dev
+              ? props.saving
+                ? 'components/button/loading'
+                : 'components/button/primary'
+              : undefined
+          "
           :loading="props.saving"
           :on-click="props.create"
         />
       </template>
     </Modal>
+    <slot v-if="dev" :screen="characterFrame(listState, dialogState)" />
   </section>
 </template>
 

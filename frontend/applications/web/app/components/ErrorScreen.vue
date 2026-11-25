@@ -2,11 +2,10 @@
 import { Button } from "@starter/components";
 import { computed } from "vue";
 
-import DesignLinks from "./DesignLinks.vue";
+const dev = import.meta.env.DEV;
 
 const props = defineProps<{
   statusCode: number;
-  projectUrl?: string;
   goHome: () => unknown;
 }>();
 
@@ -21,14 +20,11 @@ const title = computed(() =>
   <div class="error-page">
     <h1 class="error-page__code">{{ props.statusCode }}</h1>
     <p class="error-page__title">{{ title }}</p>
-    <DesignLinks
-      v-if="props.statusCode === 404 || props.statusCode === 500"
-      :project-url="props.projectUrl"
-      :files="[
-        { label: 'Экран ошибки', file: 'screens/error/' + props.statusCode },
-      ]"
+    <Button
+      :data-design-frame="dev ? 'components/button/primary' : undefined"
+      label="На главную"
+      :on-click="props.goHome"
     />
-    <Button label="На главную" :on-click="props.goHome" />
   </div>
 </template>
 

@@ -1,5 +1,37 @@
 import assert from "node:assert/strict";
 
+export async function smokeDesignInspector(chromium, url) {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.context().route("https://design.example/**", route => route.fulfill({ body: "" }));
+    await page.goto(url + "/characters");
+    const card = page.getByRole("heading", { name: "Эйра Полуночная" });
+    await card.waitFor();
+    const dock = page.getByRole("navigation", { name: "Инструменты OpenDesign" });
+    const select = dock.getByRole("button", { name: "Выбрать компонент" });
+    await select.click();
+    const popup = page.waitForEvent("popup");
+    await page.getByRole("button", { name: "Удалить", exact: true }).first().click();
+    const frame = await popup;
+    await frame.waitForURL(url => url.pathname.endsWith("/components/card/character.html"), { waitUntil: "commit" });
+    await frame.close();
+    await card.waitFor();
+    await page.getByRole("button", { name: "Создать", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Создать", exact: true }).click();
+    await dialog.getByRole("alert").waitFor();
+    const screen = dock.getByRole("link", { name: "Открыть экран в OpenDesign" });
+    assert.match(await screen.getAttribute("href"), /\/screens\/characters\/list-invalid\.html$/);
+    await select.click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor();
+    assert.equal(await select.getAttribute("aria-pressed"), "false");
+  } finally {
+    await browser.close();
+  }
+}
+
 // Настоящий production-сервер и UI: без route.fulfill и подмены API.
 export async function smoke(chromium, url, displayName, output, signal) {
   const browser = await chromium.launch({ headless: true });
@@ -24,10 +56,8 @@ export async function smoke(chromium, url, displayName, output, signal) {
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("button", { name: "Создать", exact: true }).click();
         await dialog.getByRole("alert").waitFor();
-        await dialog.getByText("Открыть в OpenDesign", { exact: true }).click();
-        const frames = "https://design.example/projects/test/files/opendesign-build/v1";
-        assert.equal(await dialog.getByRole("link", { name: "Экран «Персонажи»" }).getAttribute("href"), frames + "/screens/characters/list-invalid.html");
-        assert.equal(await dialog.getByRole("link", { name: "Поле имени" }).getAttribute("href"), frames + "/components/text-field/with-error.html");
+        assert.equal(await page.getByRole("navigation", { name: "Инструменты OpenDesign" }).count(), 0);
+        assert.equal(await page.locator('[href*="/projects/test/files/"], [data-design-frame]').count(), 0);
         await dialog.getByRole("textbox", { name: "Имя", exact: true }).fill("Сквозной персонаж");
         await dialog.getByRole("button", { name: "Создать", exact: true }).click();
         await dialog.waitFor({ state: "hidden" });

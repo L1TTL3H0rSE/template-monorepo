@@ -7,7 +7,6 @@ useHead({ title: "Персонажи" });
 const store = useCharactersStore();
 const { form, submit } = useCharacterForm();
 const createOpen = ref(false);
-const config = useRuntimeConfig();
 
 // Первая загрузка через onMounted, а не в setup: провайдер mock работает и на
 // сервере, но реальный HTTP-запрос из SSR ушёл бы без токена пользователя.
@@ -39,8 +38,11 @@ async function onCreate() {
     :name-error="form.errors.name"
     :create="onCreate"
     :remove="store.remove"
-    :project-url="config.public.opendesignProjectUrl"
     @previous="store.pagination.previous()"
     @next="store.pagination.next()"
-  />
+  >
+    <template #default="{ screen }">
+      <DevOnly><LazyDesignInspector :screen="screen" /></DevOnly>
+    </template>
+  </CharactersScreen>
 </template>
