@@ -50,7 +50,7 @@ go test ./...
 
 `frontend/` — отдельный pnpm-workspace:
 
-- Node.js `>= 22.13`, pnpm `11.x`.
+- Node.js `^22.18.0 || >=24`, pnpm `11.x`. Скрипты `.mts` запускаются командой `node` без сборки.
 - Nuxt 4, Vue 3.5, Pinia 4, TypeScript 5.9.
 - Стили — SCSS (`sass-embedded`).
 - Витрина — OpenDesign. Прототипы используют HTML/CSS/JS, фреймы приложения собирает Vite из Vue SFC.

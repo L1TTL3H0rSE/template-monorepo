@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "engines": {
-    "node": ">=22.13"
+    "node": "^22.18.0 || >=24"
   },
   "scripts": {
     "build:local": "pnpm --filter @starter/shared build && pnpm --filter @starter/api build && pnpm --filter @starter/components build:local && pnpm check:packages",
@@ -13,17 +13,23 @@
     "build": "pnpm build:local && pnpm --filter @starter/web build",
     "lint": "pnpm lint:tooling && pnpm -r --if-present lint",
     "lint:fix": "pnpm -r --if-present lint:fix",
-    "typecheck": "pnpm -r --if-present typecheck",
-    "test": "node --test scripts/*.test.mjs && pnpm -r --if-present test",
-    "perf:bundle": "pnpm build && node scripts/report-client-assets.mjs applications/web/.output/public/_nuxt",
-    "perf:bundle:json": "node scripts/report-client-assets.mjs applications/web/.output/public/_nuxt --json",
-    "lint:tooling": "eslint scripts eslint.config.mjs",
+    "typecheck": "tsc -p tsconfig.tooling.json && pnpm -r --if-present typecheck",
+    "typecheck:e2e": "tsc -p tsconfig.e2e.json",
+    "test": "node --test scripts/*.test.mts && pnpm -r --if-present test",
+    "perf:bundle": "pnpm build && node scripts/report-client-assets.mts applications/web/.output/public/_nuxt",
+    "perf:bundle:json": "node scripts/report-client-assets.mts applications/web/.output/public/_nuxt --json",
+    "lint:tooling": "eslint scripts eslint.config.mts",
     "test:coverage": "pnpm -r --if-present test:coverage",
-    "check:dist": "node scripts/dist-fresh.mjs check",
-    "check:packages": "node scripts/check-packages.mjs",
-    "build:opendesign": "pnpm build:local && pnpm --filter @starter/web build:opendesign"
+    "check:dist": "node scripts/dist-fresh.mts check",
+    "check:packages": "node scripts/check-packages.mts",
+    "build:opendesign": "pnpm build:local && pnpm --filter @starter/web build:opendesign",
+    "design:setup": "pnpm build:opendesign && node scripts/design-setup.mts",
+    "design:publish": "node scripts/design-publish.mts",
+    "design:export": "pnpm build:opendesign && node scripts/design-export.mts",
+    "design:new": "node scripts/design-new.mts"
   },
   "devDependencies": {
+    "@types/node": "catalog:",
     "typescript": "catalog:",
     "@starter/eslint-config": "workspace:*",
     "eslint": "catalog:"

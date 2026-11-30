@@ -23,7 +23,7 @@
 # символами. Битую ссылку видно только по ошибке в середине сборки — вида
 # `Cannot find module .../typescript/bin/tsc`.
 #
-# Проверка: scripts/dockerignore.test.mjs.
+# Проверка: scripts/dockerignore.test.mts.
 **/node_modules
 **/dist
 **/.nuxt
@@ -31,6 +31,7 @@
 **/opendesign-build
 **/storybook-static
 **/.pnpm-store
+**/.cache
 
 # Go. Путь узкий намеренно: `bin` — обычное имя каталога с исходниками, и
 # `**/bin` вырезал бы из контекста больше, чем артефакты сборки сервисов.

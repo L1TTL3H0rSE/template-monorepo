@@ -6,11 +6,8 @@ import { useCharactersStore } from "~/stores/characters";
 useHead({ title: "Персонажи" });
 const store = useCharactersStore();
 const { form, submit } = useCharacterForm();
-const createOpen = ref(false);
 
-// Первая загрузка через onMounted, а не в setup: провайдер mock работает и на
-// сервере, но реальный HTTP-запрос из SSR ушёл бы без токена пользователя.
-onMounted(() => void store.load());
+const createOpen = ref(false);
 
 async function onCreate() {
   const created = await submit(async (draft) => {
@@ -22,6 +19,10 @@ async function onCreate() {
     form.reset({ name: "" });
   }
 }
+
+// Первая загрузка через onMounted, а не в setup: провайдер mock работает и на
+// сервере, но реальный HTTP-запрос из SSR ушёл бы без токена пользователя.
+onMounted(() => void store.load());
 </script>
 
 <template>

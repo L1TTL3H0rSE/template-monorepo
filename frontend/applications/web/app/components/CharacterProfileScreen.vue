@@ -1,0 +1,282 @@
+<script setup lang="ts">
+import {
+  Avatar,
+  Badge as StatusBadge,
+  Button,
+  Card,
+  TextField,
+} from "@starter/components";
+import { useEventListener } from "@vueuse/core";
+import {
+  computed,
+  nextTick,
+  onScopeDispose,
+  shallowRef,
+  ref,
+  useId,
+} from "vue";
+
+import { useCharacterForm } from "~/composables/useCharacterForm";
+import type { Character } from "~/contracts/character";
+import { characterStatuses } from "~/utils/characterStatus";
+import { characterProfileFrame, type ProfileState } from "~/utils/designFrames";
+
+const props = defineProps<{
+  character: Character;
+  rename: (id: string, name: string) => Promise<Character>;
+  initialState?: ProfileState;
+}>();
+
+const saved = shallowRef(props.character);
+
+const { form, submit, validate, NAME_MIN, NAME_MAX } = useCharacterForm({
+  name: props.initialState === "invalid" ? "" : saved.value.name,
+});
+if (props.initialState === "invalid-long") {
+  form.values.name = "А".repeat(NAME_MAX + 1);
+}
+if (props.initialState === "invalid" || props.initialState === "invalid-long") {
+  validate();
+}
+
+const headingId = useId();
+const formHeadingId = useId();
+
+const editing = ref(
+  Boolean(props.initialState && props.initialState !== "view"),
+);
+const editor = ref<HTMLFormElement>();
+const renameAction = ref<HTMLDivElement>();
+const notice = ref("");
+const dev = import.meta.env.DEV;
+const state = computed<ProfileState>(() => {
+  if (!editing.value) {
+    return "view";
+  }
+  const length = form.values.name.trim().length;
+  if (form.errors.name && length < NAME_MIN) {
+    return "invalid";
+  }
+  if (form.errors.name && length > NAME_MAX) {
+    return "invalid-long";
+  }
+  return "edit";
+});
+const fieldFrame = computed(() => {
+  if (state.value === "invalid") {
+    return "components/text-field/profile-name-short";
+  }
+  if (state.value === "invalid-long") {
+    return "components/text-field/profile-name-long";
+  }
+  return form.errors.name ? undefined : "components/text-field/profile-name";
+});
+const screen = computed(() => characterProfileFrame(state.value));
+const createdAt = computed(() =>
+  new Intl.DateTimeFormat("ru-RU", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    timeZone: "UTC",
+  }).format(saved.value.createdAt),
+);
+
+let active = true;
+
+async function openEditor() {
+  notice.value = "";
+  form.reset({ name: saved.value.name });
+  editing.value = true;
+  await nextTick();
+  const input = editor.value?.querySelector("input");
+  input?.focus();
+  input?.select();
+}
+
+async function closeEditor() {
+  editing.value = false;
+  await nextTick();
+  renameAction.value?.querySelector("button")?.focus();
+}
+
+async function cancel() {
+  if (!form.submitting.value) {
+    await closeEditor();
+  }
+}
+
+async function save() {
+  if (form.submitting.value) {
+    return;
+  }
+  const updated = await submit(async ({ name }) => {
+    const result = await props.rename(saved.value.id, name.trim());
+    if (active) {
+      saved.value = result;
+    }
+  });
+  if (!active) {
+    return;
+  }
+  if (updated) {
+    await closeEditor();
+    notice.value = "Имя сохранено";
+  } else {
+    editor.value?.querySelector("input")?.focus();
+  }
+}
+
+onScopeDispose(() => {
+  active = false;
+});
+
+useEventListener(editor, "keydown", async (event) => {
+  if (event.key === "Escape" && !event.isComposing) {
+    event.preventDefault();
+    await cancel();
+  }
+});
+</script>
+
+<template>
+  <Card
+    class="character-profile"
+    variant="outlined"
+    :aria-labelledby="headingId"
+  >
+    <p class="character-profile__label">Персонаж</p>
+    <div class="character-profile__identity">
+      <Avatar :name="saved.name" size="large" />
+      <h1 :id="headingId">{{ saved.name }}</h1>
+    </div>
+    <form
+      v-if="editing"
+      ref="editor"
+      class="character-profile__editor"
+      :aria-labelledby="formHeadingId"
+      novalidate
+      @submit.prevent="save"
+    >
+      <h2 :id="formHeadingId">Редактирование имени</h2>
+      <TextField
+        v-model="form.values.name"
+        :data-design-frame="dev ? fieldFrame : undefined"
+        :disabled="form.submitting.value"
+        label="Имя персонажа"
+        :hint="`От ${NAME_MIN} до ${NAME_MAX} символов`"
+        :error="form.errors.name"
+        required
+        @update:model-value="form.setErrors({})"
+      />
+      <div class="character-profile__actions">
+        <Button
+          type="submit"
+          label="Сохранить"
+          :disabled="form.submitting.value"
+          :loading="form.submitting.value"
+        />
+        <Button
+          label="Отмена"
+          variant="outlined"
+          color="secondary"
+          :disabled="form.submitting.value"
+          @click="cancel"
+        />
+      </div>
+    </form>
+    <div v-else ref="renameAction">
+      <Button label="Переименовать" variant="outlined" @click="openEditor" />
+    </div>
+    <dl class="character-profile__details">
+      <div>
+        <dt>Статус</dt>
+        <dd><StatusBadge subtle v-bind="characterStatuses[saved.status]" /></dd>
+      </div>
+      <div>
+        <dt>Дата создания</dt>
+        <dd>
+          <time :datetime="saved.createdAt.toISOString()">{{ createdAt }}</time>
+        </dd>
+      </div>
+    </dl>
+    <p class="character-profile__notice" role="status">{{ notice }}</p>
+    <slot v-if="dev" :screen="screen" />
+  </Card>
+</template>
+
+<style scoped lang="scss">
+.character-profile {
+  --card-padding: clamp(1rem, 3vw, 2rem);
+  max-width: 65rem;
+  margin-inline: auto;
+
+  :deep(.card__body) {
+    gap: var(--spacing-06);
+  }
+
+  &__identity {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-05);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(1.375rem, 3.2vw, 2rem);
+    line-height: 1.15;
+    letter-spacing: normal;
+    overflow-wrap: anywhere;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 1.125rem;
+    line-height: 1.3;
+  }
+
+  &__label,
+  dt {
+    margin: 0;
+    color: var(--text-secondary-color);
+  }
+
+  &__editor {
+    display: grid;
+    gap: var(--spacing-05);
+    max-width: 28rem;
+    padding: var(--spacing-05);
+    border-radius: $radius-medium;
+    background: var(--primary-light-color);
+  }
+
+  &__actions,
+  &__details {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-04);
+  }
+
+  &__details {
+    gap: var(--spacing-06) var(--spacing-08);
+    margin: 0;
+    padding-top: var(--spacing-06);
+    border-top: 1px solid var(--divider-default-color);
+  }
+
+  dd {
+    display: flex;
+    align-items: center;
+    min-height: 1.625rem;
+    margin: var(--spacing-02) 0 0;
+  }
+
+  &__notice {
+    margin: 0;
+    color: var(--success-emphasis-color);
+
+    &:empty {
+      position: absolute;
+    }
+  }
+}
+</style>

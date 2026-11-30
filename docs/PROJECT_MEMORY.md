@@ -207,7 +207,7 @@
   вечное изменение, которое нельзя ни закоммитить, ни откатить. Причина обычно
   в генераторе: `fs.readdir` не гарантирует порядок, а `sort()` без явной
   локали зависит от локали машины.
-- **Источники:** `frontend/packages/components/scripts/generate-component-index.mjs`,
+- **Источники:** `frontend/packages/components/scripts/generate-component-index.mts`,
   [`docs/conventions/cross-platform.md`](conventions/cross-platform.md).
 - **Проверено:** 2026-08-17.
 

@@ -10,18 +10,18 @@
 ## Требования
 
 - Go 1.25+
-- Node.js 22.13+, pnpm 11+
+- Node.js 22.18+ (ветка 22) или 24+, pnpm 11+
 - Docker (для PostgreSQL)
 
 ## Быстрый старт
 
 ```bash
 # 1. Инфраструктура
-docker compose --parallel 4 up -d postgres
+docker compose --parallel 4 up -d --wait postgres
 
 # 2. Бэкенд
 cd backend/gotemplate
-go run github.com/magefile/mage dev:setup   # sqlc, migrate, swag — однократно
+cp .env.example .env                       # параметры локальной БД для первого запуска
 go run ./cmd/app                            # http://localhost:8080
 
 # 3. Фронтенд (в другом терминале)
@@ -34,13 +34,23 @@ pnpm --filter @starter/web dev             # http://localhost:3000
 Приложение по умолчанию работает на фикстурах (`NUXT_PUBLIC_API_PROVIDER=mock`)
 и поднимается без бэкенда.
 
-Витрина дизайн-системы:
+Готовность Go-сервиса проверяется по `http://localhost:8080/health`.
+Чтобы работать из Nuxt с PostgreSQL, запустите из корня `docker compose --parallel 4 up -d --build` вместо отдельных процессов и откройте `http://localhost:3000/characters`. Локальный шлюз назначает запросам демонстрационного пользователя.
+
+Дизайн экранов и компонентов из каталога `frontend/`. Для подключения откройте локальный редактор OpenDesign:
 
 ```bash
-pnpm build:opendesign                       # затем Open Folder → frontend/opendesign
+pnpm design:setup                           # ссылки на редактор и витрину
+pnpm design:new orders --title "Заказы"     # редактируемый HTML-черновик
+pnpm design:publish orders --title "Заказы" # показать выбранный прототип в витрине
 ```
 
-[Как открыть проект OpenDesign и добавить новый экран](docs/frontend/opendesign.md).
+[Как сравнить HTML и Vue на телефоне и компьютере](docs/frontend/opendesign.md).
+
+Для публикации витрины выполните `pnpm design:export` из `frontend/`.
+Отдельный прототип можно собрать командой `pnpm design:export profile`.
+Обе команды создают статический сайт. Хостинг и правила доступа выбирает команда проекта.
+[Состав экспорта и публикация](docs/frontend/opendesign.md#публикация-для-просмотра).
 
 ## Использование как шаблона
 
@@ -48,7 +58,7 @@ pnpm build:opendesign                       # затем Open Folder → fronten
 новых проектов. После клонирования (или создания из GitHub template):
 
 ```bash
-node scripts/init-project.mjs \
+node scripts/init-project.mts \
   --display-name "Acme" \
   --slug acme \
   --repository-name acme-platform \
@@ -85,8 +95,7 @@ docker/             образы
 
 ```bash
 # backend
-(cd backend/kit && go build ./... && go vet ./... && go test ./...)
-(cd backend/gotemplate && go build ./... && go vet ./... && go test ./...)
+node scripts/check-go.mts
 
 # frontend
 (cd frontend && pnpm build:local && pnpm lint && pnpm typecheck && pnpm test)

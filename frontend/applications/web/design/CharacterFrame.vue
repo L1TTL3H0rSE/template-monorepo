@@ -11,15 +11,13 @@ const records = ref(list === "list" ? [...exampleCharacters] : []);
 const search = ref("");
 const open = ref(Boolean(dialog));
 const pinnedSaving = ref(dialog === "saving");
+
 const { form, submit } = useCharacterForm({
   name: pinnedSaving.value ? "Ива" : "",
 });
 if (dialog === "invalid") {
   form.setErrors({ name: "Минимум 2 символа" });
 }
-watch(open, () => {
-  pinnedSaving.value = false;
-});
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
   return query.length < 2
@@ -45,6 +43,10 @@ async function create() {
 async function remove(id: string) {
   records.value = records.value.filter((item) => item.id !== id);
 }
+
+watch(open, () => {
+  pinnedSaving.value = false;
+});
 </script>
 
 <template>

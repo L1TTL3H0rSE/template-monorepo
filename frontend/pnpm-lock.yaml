@@ -101,6 +101,9 @@ importers:
       '@starter/eslint-config':
         specifier: workspace:*
         version: link:packages/eslint-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.2.0
       eslint:
         specifier: 'catalog:'
         version: 10.8.1(jiti@2.7.0)(supports-color@10.2.2)

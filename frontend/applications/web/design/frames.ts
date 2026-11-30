@@ -2,19 +2,27 @@ import {
   characterFrame,
   dialogStates,
   listStates,
+  profileStates,
 } from "../app/utils/designFrames.ts";
 
-const listLabels = {
-  list: "Список",
+export const listLabels = {
+  list: "Есть записи",
   empty: "Пусто",
   loading: "Загрузка",
   error: "Ошибка загрузки",
 };
-const dialogLabels = {
+export const dialogLabels = {
   closed: "",
-  create: "новый персонаж",
-  invalid: "ошибка имени",
-  saving: "сохранение",
+  create: "Создание",
+  invalid: "Ошибка имени",
+  saving: "Сохранение",
+};
+
+const profileLabels = {
+  view: "Просмотр",
+  edit: "Редактирование",
+  invalid: "Ошибка имени",
+  "invalid-long": "Ошибка длины имени",
 };
 
 export const groups: Record<string, Record<string, string>> = {
@@ -26,6 +34,9 @@ export const groups: Record<string, Record<string, string>> = {
         [listLabels[list], dialogLabels[dialog]].filter(Boolean).join(" · "),
       ]),
     ),
+  ),
+  "screens/character-profile": Object.fromEntries(
+    profileStates.map((state) => [state, profileLabels[state]]),
   ),
   "screens/error": { "404": "Страница не найдена", "500": "Ошибка сервера" },
   "components/avatar": {
@@ -64,6 +75,9 @@ export const groups: Record<string, Record<string, string>> = {
     disabled: "Недоступно",
     sizes: "Размеры",
     search: "Поиск по имени",
+    "profile-name": "Имя в профиле",
+    "profile-name-short": "Короткое имя в профиле",
+    "profile-name-long": "Длинное имя в профиле",
   },
   "foundations/tokens": {
     colors: "Цвета",

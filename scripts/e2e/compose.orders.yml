@@ -1,0 +1,36 @@
+services:
+  postgres:
+    ports: !reset []
+  gotemplate:
+    ports: !override ["127.0.0.1::8080"]
+  goorders-bootstrap:
+    extends:
+      file: docker-compose.yml
+      service: gotemplate-bootstrap
+    build:
+      args:
+        SERVICE_DIR: goorders
+    environment:
+      DB_NAME: goorders
+  goorders:
+    extends:
+      file: docker-compose.yml
+      service: gotemplate
+    build:
+      args:
+        SERVICE_DIR: goorders
+    environment:
+      DB_NAME: goorders
+      SERVER_PORT: 8081
+    ports: !override ["127.0.0.1::8081"]
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      goorders-bootstrap:
+        condition: service_completed_successfully
+  local-gateway:
+    ports: !override ["127.0.0.1::8080"]
+    environment:
+      LOCAL_API_UPSTREAM: goorders:8081
+    depends_on:
+      - goorders

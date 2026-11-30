@@ -1,4 +1,4 @@
-/* Файл сгенерирован scripts/generate-component-index.mjs. Не редактируйте вручную. */
+/* Файл сгенерирован scripts/generate-component-index.mts. Не редактируйте вручную. */
 
 export { default as Avatar } from "./Avatar.vue";
 export { default as Badge } from "./Badge.vue";

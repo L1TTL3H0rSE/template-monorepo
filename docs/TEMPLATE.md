@@ -66,7 +66,7 @@ PostgreSQL и MongoDB одновременно. Матрица варианто�
 ## Старт проекта
 
 ```bash
-node scripts/init-project.mjs \
+node scripts/init-project.mts \
   --display-name "Acme" \
   --slug acme \
   --repository-name acme-platform \
@@ -77,7 +77,7 @@ node scripts/init-project.mjs \
 Сначала посмотрите, что будет затронуто:
 
 ```bash
-node scripts/init-project.mjs ... --dry-run
+node scripts/init-project.mts ... --dry-run
 ```
 
 Скрипт:
@@ -130,7 +130,7 @@ node scripts/init-project.mjs ... --dry-run
 Поведение зафиксировано тестами:
 
 ```bash
-node --test scripts/template-identity.test.mjs
+node --test scripts/template-identity.test.mts
 ```
 
 Проверка остатков исключает полные значения **новой** идентичности перед
@@ -186,10 +186,10 @@ ADR**, который замещает старый, — по обычным п�
 [`decisions/README.md`](decisions/README.md).
 
 Обратная сторона правила: `pending` — не бессрочная отсрочка. Работа, которая
-опирается на решение, начинается с разрешения его строки. А `init-project.mjs`
+опирается на решение, начинается с разрешения его строки. А `init-project.mts`
 отказывается генерировать таблицу, если у действующего ADR шаблона условия
 пересмотра нет вовсе: строка без условия неотличима от забытой. Красное
-состояние этой проверки зафиксировано в `scripts/adoption.test.mjs`.
+состояние этой проверки зафиксировано в `scripts/adoption.test.mts`.
 
 ## Пересмотр памяти
 
@@ -246,8 +246,8 @@ docs/PROJECT_MEMORY.md                                 (новое, пустое
 
 ## Инициализация завершена, когда
 
-- [ ] идентичность заменена (`node scripts/init-project.mjs ...`);
-- [ ] `node scripts/check-template-residue.mjs` не находит остатков;
+- [ ] идентичность заменена (`node scripts/init-project.mts ...`);
+- [ ] `node scripts/check-template-residue.mts` не находит остатков;
 - [ ] `docs/decisions/ADOPTION.md` прочитан, у каждой строки `pending` есть
       условие пересмотра (строки разрешаются по мере того, как события
       наступают, а не в день инициализации);
@@ -265,15 +265,20 @@ docs/PROJECT_MEMORY.md                                 (новое, пустое
 Из checkout зафиксированного шаблона:
 
 ```bash
-node scripts/verify-template.mjs
+node scripts/verify-template.mts
 ```
 
 Это профиль `all`: две независимые инициализации, полный frontend, сборка фреймов OpenDesign,
 Go-модули, браузер и live-local API. Команда работает также из другого cwd:
-корень определяется по расположению скрипта. Нужны Git, Node.js 22.13+ с npm,
+корень определяется по расположению скрипта. Нужны Git, Node.js 22.18+ (ветка 22) или 24+ с npm,
 локальный Go 1.25+ и Docker с Linux-контейнерами. На Linux нужны системные
 библиотеки Chromium; runner не устанавливает системные пакеты на хост.
 Для установки зависимостей и Chromium нужен доступ к реестрам и CDN.
+
+Runner создаёт рабочие копии в системном временном каталоге. При установке
+pnpm добавляет ссылки на `@vue/runtime-core` и `@vue/compiler-sfc` в
+`frontend/node_modules` каждой копии. Оттуда Nuxt берёт типы Vue для своего
+`tsconfig`, даже когда в родительском каталоге установлена другая версия.
 
 Runner фиксирует `HEAD` (или `--ref COMMIT`) один раз и делает независимые
 `git clone --no-local` без общих объектов и hardlink-ов. Незакоммиченные и
@@ -292,8 +297,8 @@ residue checker и тесты. Dry-run и отказные случаи срав
 pnpm и Playwright устанавливаются во временный каталог через
 `scripts/e2e/package-lock.json`; это инструменты проверки, а не зависимости
 приложения. Версия pnpm обязана совпадать с `frontend/package.json`.
-Frontend устанавливается с `--frozen-lockfile`; Go выполняется отдельно в
-`kit` и `gotemplate` с `GOWORK=off`, `GOTOOLCHAIN=local`, `-mod=readonly`.
+Frontend устанавливается с `--frozen-lockfile`. Команда `node scripts/check-go.mts`
+проверяет каждый модуль `backend/*/go.mod` с `GOWORK=off`, `GOTOOLCHAIN=local` и `-mod=readonly`.
 Версия фактического Go записывается в отчёт; runner не подменяет её скачанным
 тулчейном и не выдаёт более новую версию за проверку ровно на минимальной.
 
@@ -306,22 +311,24 @@ Frontend устанавливается с `--frozen-lockfile`; Go выполн�
 Команды установки глобальных инструментов, изменения схемы, деплоя и
 произвольные примеры из всех Markdown-файлов автоматически не исполняются.
 
-Live-local читает и проверяет Compose-конфигурацию, но не запускает общий
-Compose-проект: создаётся отдельный PostgreSQL из указанного там образа,
-с уникальным именем и label, tmpfs вместо volume и случайным портом на loopback.
-Проверяются миграции, повторный запуск backend, отсутствие дубликатов после
-двух bootstrap и API: 401 без контекста, валидация, создание, чтение, изменение,
-поиск, удаление, 404. Заголовок пользователя передаётся непосредственно
-локальному внутреннему сервису; это не проверка настоящего gateway или auth.
-Frontend `character` и backend `example` — самостоятельные демо, их контракт
-runner не меняет и не объявляет единым пользовательским потоком.
+В `live-local` и `all` runner копирует `.env.example` в `.env` и запускает
+`go run ./cmd/app` с отдельным PostgreSQL на свободном порту. Он проверяет
+`/health`, миграции, повторный bootstrap, CRUD, валидацию и отказ без контекста пользователя.
+
+В каждой временной копии runner также создаёт `goorders` с собственной миграцией.
+Он намеренно ломает тест нового модуля и проверяет код выхода общей Go-проверки.
+Затем в отдельном Compose-проекте одновременно запускает `gotemplate` и
+`goorders` и проверяет запись и чтение через HTTP и изоляцию их баз.
+В профиле `all` браузер открывает Nuxt через локальный шлюз, создаёт персонажа
+и находит его после перезагрузки. SQL-проверка подтверждает, в какой базе он сохранён.
+Runner удаляет свои контейнеры и том после прогона.
 
 Выбор части пути:
 
 ```bash
-node scripts/verify-template.mjs --profile mock
-node scripts/verify-template.mjs --profile live-local
-node scripts/verify-template.mjs --profile identity
+node scripts/verify-template.mts --profile mock
+node scripts/verify-template.mts --profile live-local
+node scripts/verify-template.mts --profile identity
 ```
 
 `mock` выполняет сборки и проверки, включая Go, без PostgreSQL. `live-local`
@@ -354,7 +361,7 @@ node scripts/verify-template.mjs --profile identity
 Проверки самого runner (включая красный случай, отмену и два одновременных запуска):
 
 ```bash
-node --test "scripts/*.test.mjs" "scripts/e2e/*.test.mjs"
+node --test "scripts/*.test.mts" "scripts/e2e/*.test.mts"
 ```
 
 CI остаётся выбором проекта. Отдельно подключаемый пример GitHub Actions —

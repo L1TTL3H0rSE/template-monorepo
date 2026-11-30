@@ -16,6 +16,7 @@
     "vue.js",
     "nuxt.js",
     "shared",
+    "setup.js",
     "typed.js",
     "conventions.js",
     "boundaries.js"
@@ -36,7 +37,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mts"
   },
   "devDependencies": {
     "eslint": "catalog:",

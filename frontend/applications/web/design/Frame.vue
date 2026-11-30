@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import CharacterFrame from "./CharacterFrame.vue";
 import ComponentFrame from "./ComponentFrame.vue";
+import ProfileFrame from "./ProfileFrame.vue";
 import TokenFrame from "./TokenFrame.vue";
 import ErrorScreen from "../app/components/ErrorScreen.vue";
 import HomeScreen from "../app/components/HomeScreen.vue";
 import AppLayout from "../app/layouts/default.vue";
 
 defineProps<{ group: string; state: string }>();
+
 function goHome() {
   window.location.assign("../home/default.html");
 }
@@ -20,6 +22,10 @@ function goHome() {
   />
   <AppLayout v-else-if="group.startsWith('screens/')">
     <HomeScreen v-if="group === 'screens/home'" />
+    <ProfileFrame
+      v-else-if="group === 'screens/character-profile'"
+      :state="state"
+    />
     <CharacterFrame v-else :state="state" />
   </AppLayout>
   <main v-else class="sample">

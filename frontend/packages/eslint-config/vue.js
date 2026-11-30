@@ -7,6 +7,7 @@ import tseslint from "typescript-eslint";
 import vueParser from "vue-eslint-parser";
 
 import conventions from "./conventions.js";
+import setup from "./setup.js";
 import prettierOptions from "./shared/prettier.js";
 
 /**
@@ -86,4 +87,19 @@ export default tseslint.config(
   },
   prettierConfig,
   conventions,
+  {
+    files: ["**/*.vue"],
+    plugins: { setup },
+    rules: {
+      "setup/script-setup-order": "error",
+      "setup/script-setup-spacing": "error",
+      "setup/composable-order": "error",
+    },
+  },
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["**/*.{test,spec}.{ts,tsx}", "**/*.d.ts"],
+    plugins: { setup },
+    rules: { "setup/composable-order": "error" },
+  },
 );

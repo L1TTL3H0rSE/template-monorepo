@@ -3,5 +3,8 @@ dist/
 .nuxt/
 .output/
 opendesign-build/
+opendesign/.od-frames/
+opendesign/design-system/tokens.css
+opendesign/design-system/metadata.json
 *.tsbuildinfo
 .env

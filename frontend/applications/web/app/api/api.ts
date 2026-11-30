@@ -15,6 +15,9 @@ import type { WebApi } from "~/contracts/character";
 let instance: WebApi | undefined;
 
 export function useApi(): WebApi {
+  if (import.meta.server) {
+    return createApi();
+  }
   instance ??= createApi();
 
   return instance;
@@ -28,12 +31,7 @@ function createApi(): WebApi {
   }
 
   const client = new ApiClient(
-    config.public.apiBaseUrl as string,
-    () =>
-      // Здесь подключается провайдер токена (Keycloak, cookie-сессия и т.п.).
-      // Клиент не знает, откуда берётся токен, — он только просит его перед
-      // запросом.
-      null,
+    new URL(config.public.apiBaseUrl, useRequestURL().origin).href,
   );
 
   return { characters: new HttpCharacterAdapter(client) };

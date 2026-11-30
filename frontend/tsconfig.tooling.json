@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "noEmit": true,
+    "allowJs": true
+  },
+  "include": [
+    "../scripts/*.mts",
+    "scripts/*.mts",
+    "eslint.config.mts",
+    "packages/*/eslint.config.mts",
+    "applications/*/eslint.config.mts",
+    "packages/components/scripts/*.mts",
+    "packages/eslint-config/**/*.mts"
+  ],
+  "exclude": ["../scripts/verify-template.mts"]
+}

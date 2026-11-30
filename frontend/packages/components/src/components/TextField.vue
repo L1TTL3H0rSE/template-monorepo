@@ -25,6 +25,7 @@ const props = withDefaults(defineProps<TextFieldProps>(), {
 const model = defineModel<string>({ default: "" });
 
 const inputId = useId();
+
 const describedById = computed(() => `${inputId}-description`);
 const hasError = computed(() => Boolean(props.error));
 </script>

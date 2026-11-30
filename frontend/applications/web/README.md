@@ -48,8 +48,13 @@ pnpm build:local
 ```bash
 NUXT_PUBLIC_API_PROVIDER=mock   # фикстуры, бэкенд не нужен (по умолчанию)
 NUXT_PUBLIC_API_PROVIDER=http   # реальный бэкенд
-NUXT_PUBLIC_API_BASE_URL=http://localhost:8080/api/v1
+NUXT_PUBLIC_API_BASE_URL=/api/v1
 ```
+
+Готовый пример HTTP-режима запускается из корня командой
+`docker compose --parallel 4 up -d --build`. Откройте
+[страницу персонажей](http://127.0.0.1:3000/characters). Локальный шлюз
+передаёт API запросы от демонстрационного пользователя.
 
 Выбор делается в `app/api/api.ts` — единственном месте, где вообще встречается
 слово «mock». Страницы и сторы знают только тип порта.

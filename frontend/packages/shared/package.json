@@ -28,7 +28,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json && node ../../scripts/check-import-output.mjs dist && node ../../scripts/dist-fresh.mjs write",
+    "build": "tsc -p tsconfig.json && node ../../scripts/check-import-output.mts dist && node ../../scripts/dist-fresh.mts write",
     "typecheck": "tsc --noEmit -p tsconfig.lint.json",
     "test": "vitest run",
     "lint": "eslint .",

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поле имени · Ошибка</title>
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
+  <style>
+    main { padding: var(--spacing-07); }
+    .text-field { max-width: 20rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="text-field" invalid>
+      <label class="text-field__label" for="name">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
+      <input class="text-field__input" id="name" placeholder="Введите имя" required aria-invalid="true" aria-describedby="error">
+      <p class="text-field__description" id="error" role="alert">Минимум 2 символа</p>
+    </div>
+  </main>
+</body>
+</html>

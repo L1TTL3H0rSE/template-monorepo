@@ -20,9 +20,11 @@ jobs:
           cache: false
       # Системные зависимости ставятся только в одноразовом CI-хосте.
       - run: npm ci --prefix scripts/e2e --no-audit --no-fund
+      - run: node scripts/e2e/node_modules/pnpm/bin/pnpm.mjs --dir frontend install --frozen-lockfile
+      - run: node scripts/e2e/node_modules/pnpm/bin/pnpm.mjs --dir frontend typecheck:e2e
       - run: node scripts/e2e/node_modules/playwright/cli.js install-deps chromium
-      - run: node --test "scripts/*.test.mjs" "scripts/e2e/*.test.mjs"
-      - run: node scripts/verify-template.mjs --output-dir "$RUNNER_TEMP/template-report"
+      - run: node --test "scripts/*.test.mts" "scripts/e2e/*.test.mts"
+      - run: node scripts/verify-template.mts --output-dir "$RUNNER_TEMP/template-report"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

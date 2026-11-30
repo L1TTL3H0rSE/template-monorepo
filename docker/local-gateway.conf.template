@@ -1,0 +1,17 @@
+# Один демонстрационный пользователь на локальный Compose-проект.
+server {
+    listen 8080;
+    server_name localhost;
+
+    location /api/v1/ {
+        proxy_pass http://${LOCAL_API_UPSTREAM};
+        proxy_pass_request_headers off;
+        proxy_set_header Content-Type $http_content_type;
+        proxy_set_header X-User-ID 00000000-0000-4000-8000-000000000001;
+    }
+
+    location / {
+        proxy_pass http://web:3000;
+        proxy_set_header Host $http_host;
+    }
+}

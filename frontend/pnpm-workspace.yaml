@@ -2,6 +2,12 @@ packages:
   - applications/*
   - packages/*
 
+# Nuxt ищет эти транзитивные пакеты от приложения при генерации tsconfig.
+# Ссылки в node_modules workspace останавливают поиск до родительских каталогов.
+publicHoistPattern:
+  - '@vue/runtime-core'
+  - '@vue/compiler-sfc'
+
 # pnpm 11 считает ошибкой ЛЮБОЙ build-скрипт зависимости, о котором не принято
 # явного решения: молчание больше не значит «не собирать», оно роняет установку
 # (`ERR_PNPM_IGNORED_BUILDS`). Поэтому список обязан быть полным — новая

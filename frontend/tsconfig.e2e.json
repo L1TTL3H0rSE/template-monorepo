@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.tooling.json",
+  "include": ["../scripts/verify-template.mts", "../scripts/e2e/*.mts"],
+  "exclude": []
+}

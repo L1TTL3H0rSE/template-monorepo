@@ -12,7 +12,7 @@ docker compose --parallel 4 down
 
 | Сервис | Адрес |
 |---|---|
-| `web` | http://localhost:3000 |
+| `local-gateway` | http://127.0.0.1:3000/characters — Nuxt и API |
 | `gotemplate` | http://localhost:8080 |
 | `postgres` | localhost:5432 |
 
@@ -29,6 +29,11 @@ docker compose --parallel 4 up -d postgres
 
 Это рабочий режим разработки: БД в контейнере, сервис и фронтенд — локально, с
 горячей перезагрузкой.
+
+В полном Compose браузер обращается к `/api/v1` на том же адресе, что и к Nuxt.
+Локальный шлюз сам задаёт `X-User-ID` одному демонстрационному пользователю.
+Все опубликованные порты привязаны к loopback. Для развёртывания проекта
+нужен шлюз, который устанавливает личность пользователя после аутентификации.
 
 ## Образы
 
@@ -128,7 +133,15 @@ ports:
 
 ## Добавление сервиса
 
-1. Строка `COPY backend/go<домен> /src/go<домен>` в `Dockerfile.service`, рядом
-   с остальными — **до** развилки по `SERVICE_DIR`.
-2. Запись в `docker-compose.yml` с `args: SERVICE_DIR: go<домен>`.
-3. Переменные окружения по образцу `gotemplate`.
+1. Добавьте модуль в `backend/go<домен>` по образцу `gotemplate`. Общий
+   Dockerfile и `node scripts/check-go.mts` находят модули по `backend/*/go.mod`.
+2. Создайте отдельную БД и укажите её в `DB_NAME` нового сервиса. Для
+   локального `goorders` команда после запуска PostgreSQL —
+   `docker compose exec postgres createdb -U postgres goorders`.
+3. Добавьте сервис в Compose со своим `SERVICE_DIR`, портом и зависимостями.
+   Если ему нужен начальный засев, используйте его собственную команду bootstrap.
+4. Чтобы локальный UI обращался к совместимому API нового сервиса, укажите
+   его внутренний адрес в корневом `.env`, например `LOCAL_API_UPSTREAM=goorders:8081`,
+   и выполните `docker compose --parallel 4 up -d --build`.
+
+Рабочий пример для двух сервисов использует [проверочный Compose-файл](../scripts/e2e/compose.orders.yml).

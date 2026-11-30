@@ -128,7 +128,7 @@ pnpm build:local   # shared -> api -> components, в порядке зависи
 1. Каталог в `packages/<имя>`.
 2. `package.json` с `"name": "@starter/<имя>"` и `exports` на `dist`.
 3. `tsconfig.json`, расширяющий `../../tsconfig.base.json`.
-4. `eslint.config.mjs`, реэкспортирующий общий конфиг.
+4. `eslint.config.mts`, реэкспортирующий общий конфиг.
 5. Зависимость `"@starter/<имя>": "workspace:*"` у потребителя.
 6. `pnpm install`.
 7. Пакет в цепочку `build:local`, если от него зависят другие.

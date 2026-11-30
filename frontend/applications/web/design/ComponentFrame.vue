@@ -11,6 +11,7 @@ import { ref } from "vue";
 
 import { exampleCharacters } from "../app/adapters/mock/characters";
 import CharacterCard from "../app/components/CharacterCard.vue";
+import { useCharacterForm } from "../app/composables/useCharacterForm";
 
 const props = defineProps<{ group: string; state: string }>();
 const sizes = ["small", "medium", "large"] as const;
@@ -32,11 +33,31 @@ const tones = [
   "info",
 ] as const;
 const variants = ["default", "outlined", "text", "icon"] as const;
+const {
+  NAME_MIN,
+  NAME_MAX,
+  form: profileForm,
+  validate,
+} = useCharacterForm({
+  name: props.state === "profile-name-short" ? "" : exampleCharacters[0]!.name,
+});
+if (props.state === "profile-name-long") {
+  profileForm.values.name = "А".repeat(NAME_MAX + 1);
+}
+if (
+  props.state === "profile-name-short" ||
+  props.state === "profile-name-long"
+) {
+  validate();
+}
+
 const open = ref(true);
 const count = ref(0);
 const removed = ref(false);
 const name = ref(props.state === "disabled" ? "Недоступно" : "");
+
 const save = () => new Promise<void>((resolve) => setTimeout(resolve, 1500));
+
 async function remove() {
   removed.value = true;
 }
@@ -164,6 +185,15 @@ async function remove() {
       type="search"
       placeholder="Поиск по имени"
       hint="Поиск начинается с двух символов"
+    />
+    <TextField
+      v-else-if="state.startsWith('profile-name')"
+      v-model="profileForm.values.name"
+      label="Имя персонажа"
+      :hint="`От ${NAME_MIN} до ${NAME_MAX} символов`"
+      :error="profileForm.errors.name"
+      required
+      @update:model-value="profileForm.setErrors({})"
     />
     <TextField
       v-else

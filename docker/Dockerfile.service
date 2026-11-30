@@ -13,15 +13,14 @@ WORKDIR /src
 
 # Общие модули копируются ДО развилки по SERVICE_DIR: слой одинаков для всех
 # сервисов и хранится однократно.
-COPY backend/kit /src/kit
-COPY backend/gotemplate /src/gotemplate
+COPY backend/ /src/
 
 # Зависимости скачиваются в cache-mount и копируются в слой. Cache-mount
 # переживает инвалидацию слоёв, поэтому пересборка после правки исходников не
 # ходит в сеть.
 RUN --mount=type=cache,target=/root/.cache/gomod,sharing=locked \
-    for module in /src/*/; do \
-      (cd "$module" && GOMODCACHE=/root/.cache/gomod go mod download) || exit 1; \
+    for manifest in /src/*/go.mod; do \
+      (cd "$(dirname "$manifest")" && GOMODCACHE=/root/.cache/gomod go mod download) || exit 1; \
     done && \
     mkdir -p /go/pkg/mod && cp -a /root/.cache/gomod/. /go/pkg/mod/
 

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Starter · Поле и кнопка</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    main { max-width: 36rem; margin: auto; padding: var(--spacing-08); }
+    h1 { font-size: 2rem; }
+    form { display: grid; gap: var(--spacing-06); justify-items: start; }
+    .text-field { width: 100%; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Поле и кнопка</h1>
+    <form method="dialog">
+      <div class="text-field">
+        <label class="text-field__label" for="character-name">Имя персонажа</label>
+        <input class="text-field__input" id="character-name" required minlength="2" aria-describedby="hint">
+        <p class="text-field__description" id="hint">Минимум 2 символа</p>
+      </div>
+      <button class="button" type="submit" size="medium"><span class="button__label">Сохранить</span></button>
+    </form>
+  </main>
+</body>
+</html>

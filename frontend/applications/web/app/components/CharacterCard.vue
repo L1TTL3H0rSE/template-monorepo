@@ -1,24 +1,13 @@
 <script setup lang="ts">
 import { Avatar, Badge, Button, Card } from "@starter/components";
 
-import type { Character, CharacterStatus } from "~/contracts/character";
+import type { Character } from "~/contracts/character";
+import { characterStatuses } from "~/utils/characterStatus";
 
 defineProps<{
   character: Pick<Character, "id" | "name" | "status">;
   remove: (id: string) => Promise<void>;
 }>();
-
-const STATUS_TONE: Record<CharacterStatus, "success" | "neutral" | "warning"> =
-  {
-    published: "success",
-    draft: "warning",
-    archived: "neutral",
-  };
-const STATUS_LABEL: Record<CharacterStatus, string> = {
-  published: "Опубликован",
-  draft: "Черновик",
-  archived: "В архиве",
-};
 </script>
 
 <template>
@@ -26,12 +15,12 @@ const STATUS_LABEL: Record<CharacterStatus, string> = {
     <div class="character-card__item">
       <Avatar :name="character.name" size="large" />
       <div class="character-card__meta">
-        <h5 class="character-card__name">{{ character.name }}</h5>
-        <Badge
-          subtle
-          :tone="STATUS_TONE[character.status]"
-          :label="STATUS_LABEL[character.status]"
-        />
+        <h5 class="character-card__name">
+          <NuxtLink :to="`/characters/${encodeURIComponent(character.id)}`">
+            {{ character.name }}
+          </NuxtLink>
+        </h5>
+        <Badge subtle v-bind="characterStatuses[character.status]" />
       </div>
     </div>
     <template #footer>

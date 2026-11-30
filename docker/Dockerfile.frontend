@@ -23,6 +23,7 @@ RUN --mount=type=cache,target=/pnpm-store \
 
 FROM deps AS build
 COPY frontend/tsconfig.base.json ./
+COPY frontend/scripts ./scripts
 COPY frontend/packages ./packages
 COPY frontend/applications ./applications
 

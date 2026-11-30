@@ -31,9 +31,7 @@ magefile.go                    канонические команды
 
 ```bash
 cp .env.example .env
-go run github.com/magefile/mage dev:setup
-docker compose --parallel 4 up -d postgres
-go run github.com/magefile/mage database:up
+docker compose --parallel 4 up -d --wait postgres
 go run ./cmd/app
 ```
 
@@ -45,6 +43,9 @@ go run ./cmd/app
 
 - HTTP API: `http://localhost:8080`
 - Health: `http://localhost:8080/health`
+
+Сервис применяет миграции при запуске. Для генерации SQL и ручного управления
+миграциями инструменты устанавливаются через `go run github.com/magefile/mage dev:setup`.
 
 ## Проверка
 

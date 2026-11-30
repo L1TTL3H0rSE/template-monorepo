@@ -26,6 +26,7 @@ export default function boundaries(configUrl) {
     existsSync(join(project, "app")) ? "app" : "src",
   );
   const slash = (value) => value.replaceAll("\\", "/");
+  /** @type {import("eslint").Rule.RuleModule} */
   const rule = {
     meta: {
       type: "problem",
@@ -164,9 +165,11 @@ export default function boundaries(configUrl) {
       };
     },
   };
-  return {
+  /** @type {import("eslint").Linter.Config} */
+  const config = {
     files: ["src/**/*.{js,ts,tsx,vue}", "app/**/*.{js,ts,tsx,vue}"],
     plugins: { workspace: { rules: { boundaries: rule } } },
     rules: { "workspace/boundaries": "error" },
   };
+  return config;
 }

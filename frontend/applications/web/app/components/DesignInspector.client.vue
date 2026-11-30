@@ -2,7 +2,7 @@
 import { useEventListener } from "@vueuse/core";
 import { computed, ref, watchEffect } from "vue";
 
-import { designFileUrl } from "~/utils/designFrames";
+import { designCatalogUrl } from "~/utils/designFrames";
 
 const props = defineProps<{ screen: string }>();
 const setting = useRuntimeConfig().public.opendesignProjectUrl;
@@ -10,10 +10,7 @@ const project = typeof setting === "string" ? setting : undefined;
 const picking = ref(false);
 const dock = ref<HTMLElement>();
 
-function frameUrl(frame: string) {
-  return designFileUrl(project, `opendesign-build/v1/${frame}.html`);
-}
-const screenUrl = computed(() => frameUrl(props.screen));
+const screenUrl = computed(() => designCatalogUrl(project, props.screen));
 
 function pick(event: MouseEvent | KeyboardEvent) {
   if (!picking.value || !(event.target instanceof Element)) {
@@ -41,7 +38,7 @@ function pick(event: MouseEvent | KeyboardEvent) {
   if (!target?.dataset.designFrame || (modal && !modal.contains(target))) {
     return;
   }
-  const url = frameUrl(target.dataset.designFrame);
+  const url = designCatalogUrl(project, target.dataset.designFrame);
   if (url) {
     window.open(url, "_blank", "noopener,noreferrer");
     picking.value = false;
@@ -73,7 +70,7 @@ watchEffect((cleanup) => {
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Открыть экран в OpenDesign"
-        title="Открыть текущий экран в OpenDesign"
+        title="Открыть текущее состояние в витрине OpenDesign"
         @click="picking = false"
         >OpenDesign <span aria-hidden="true">↗</span></a
       >

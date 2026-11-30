@@ -1,5 +1,0 @@
-html { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; }
-main { max-width: 60rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
-section { margin-block: 2rem; }
-li { padding-block: .2rem; }
-a:focus-visible { outline: .18rem solid currentColor; outline-offset: .2rem; }

@@ -1,0 +1,43 @@
+{
+  "catalog": [
+    "design-system/components.html",
+    "prototypes/app-shell/v1/layout.css",
+    "prototypes/catalog/index.html",
+    "prototypes/catalog/search.html",
+    "prototypes/catalog/catalog.css",
+    "prototypes/catalog/catalog.js"
+  ],
+  "artifacts": {
+    "profile": {
+      "entry": "index.html",
+      "files": [
+        "inline-edit.html",
+        "side-panel-edit.html",
+        "profile.css",
+        "profile.js",
+        "v1/view.html",
+        "v1/edit.html",
+        "v1/invalid.html",
+        "v1/invalid-long.html",
+        "v1/profile.css",
+        "v1/profile.js",
+        "v1/tokens.css"
+      ]
+    },
+    "characters": {
+      "entry": "v1/empty-invalid.html",
+      "files": ["v1/create.js", "v1/name-error.html"]
+    },
+    "receipt": {
+      "entry": "index.html",
+      "files": [
+        "v1/style.css",
+        "v1/receipt.js",
+        "v1/component/queued.html",
+        "v1/component/received.html",
+        "v1/screen/queued.html",
+        "v1/screen/received.html"
+      ]
+    }
+  }
+}

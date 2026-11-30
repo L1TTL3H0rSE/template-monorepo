@@ -31,7 +31,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: gotemplate
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -90,7 +90,7 @@ services:
       LOG_FORMAT: json
       RATELIMIT_ENABLED: "true"
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -106,11 +106,20 @@ services:
       dockerfile: docker/Dockerfile.frontend
     environment:
       NUXT_PUBLIC_API_PROVIDER: http
-      NUXT_PUBLIC_API_BASE_URL: http://localhost:8080/api/v1
-    ports:
-      - "3000:3000"
+      NUXT_PUBLIC_API_BASE_URL: /api/v1
     depends_on:
       - gotemplate
+
+  local-gateway:
+    image: nginx:1.30-alpine
+    environment:
+      LOCAL_API_UPSTREAM: ${LOCAL_API_UPSTREAM:-gotemplate:8080}
+    volumes:
+      - ./docker/local-gateway.conf.template:/etc/nginx/templates/default.conf.template:ro
+    ports:
+      - "127.0.0.1:3000:8080"
+    depends_on:
+      - web
 
 volumes:
   postgres-data:

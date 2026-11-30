@@ -1,0 +1,9 @@
+{
+  "schemaVersion": "od-design-system-project/v1",
+  "id": "starter",
+  "name": "Starter",
+  "category": "Product UI",
+  "description": "Дизайн-система приложения для HTML-прототипов в OpenDesign.",
+  "source": { "type": "bundled", "origin": "@starter/components" },
+  "files": { "design": "DESIGN.md", "tokens": "tokens.css", "components": "components.html" }
+}

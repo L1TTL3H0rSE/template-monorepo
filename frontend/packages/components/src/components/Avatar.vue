@@ -13,12 +13,6 @@ export type AvatarProps = {
 const props = withDefaults(defineProps<AvatarProps>(), { size: "medium" });
 
 const failed = ref(false);
-watch(
-  () => props.src,
-  () => {
-    failed.value = false;
-  },
-);
 
 const showImage = computed(() => Boolean(props.src) && !failed.value);
 
@@ -31,6 +25,13 @@ const initials = computed(() =>
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "")
     .join(""),
+);
+
+watch(
+  () => props.src,
+  () => {
+    failed.value = false;
+  },
 );
 </script>
 

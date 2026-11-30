@@ -218,7 +218,7 @@ function createApi(): WebApi {
     return { characters: new MockCharacterAdapter() };
   }
 
-  const client = new ApiClient(config.public.apiBaseUrl as string, getToken);
+  const client = new ApiClient(new URL(config.public.apiBaseUrl, useRequestURL().origin).href);
 
   return { characters: new HttpCharacterAdapter(client) };
 }

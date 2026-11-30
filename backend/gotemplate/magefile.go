@@ -75,7 +75,7 @@ func Lint() error {
 	if err := sh.Run("go", "vet", "./..."); err != nil {
 		return err
 	}
-	return sh.Run("node", "../../scripts/lint-go.mjs")
+	return sh.Run("node", "../../scripts/lint-go.mts")
 }
 
 // Up применяет миграции.

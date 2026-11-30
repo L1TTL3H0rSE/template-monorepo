@@ -45,6 +45,7 @@ const props = withDefaults(defineProps<ButtonProps>(), {
 });
 
 const localLoading = ref(false);
+
 const isLoading = computed(() => props.loading || localLoading.value);
 
 const buttonStyle = computed<StyleValue>(() => ({

@@ -5,18 +5,20 @@
 
 ## Команды базы качества
 
-Из корня: `node scripts/check-repository.mjs` и `node --test scripts/*.test.mjs`.
+Из корня: `node scripts/check-repository.mts` и `node --test scripts/*.test.mts`.
 Проверяются UTF-8, индекс ADR и сами проверки/инициализация. Дополнительно
 `git diff --check` проверяет whitespace изменённых файлов.
 
-Из каждого Go-модуля после build/vet/test:
-`node ../../scripts/lint-go.mjs`. Скрипт закрепляет golangci-lint 2.12.2;
+Из корня `node scripts/check-go.mts` выполняет `go build ./...`, `go vet ./...`,
+`go test ./...` и lint для каждого модуля с `backend/*/go.mod`.
+Для отдельного модуля после build/vet/test запустите
+`node ../../scripts/lint-go.mts`. Скрипт закрепляет golangci-lint 2.12.2;
 первый запуск требует загрузки инструмента, последующие используют Go cache.
 Локальный произвольный бинарь golangci-lint не подменяет закреплённую версию.
 Кеш анализа по умолчанию — `.cache/golangci-lint` внутри модуля: диагностики
 с абсолютными путями не должны переезжать между checkout. Если переопределяете
 `GOLANGCI_LINT_CACHE`, сохраняйте отдельный каталог для каждого checkout.
-При изменении политики выполните из корня `node scripts/test-go-lint.mjs`: это
+При изменении политики выполните из корня `node scripts/test-go-lint.mts`: это
 реальные PASS/FAIL-пробы errcheck и depguard в изолированных Go-модулях,
 включая границы DTO, сервисов, kit и публичных пакетов.
 При добавлении сервиса расширьте first-party запреты depguard для kit/public/DTO.
@@ -28,9 +30,17 @@
 должны находить файлы; потребление SCSS API проверяет сборка приложения.
 После правки исходников
 без пересборки `pnpm check:dist` обязан завершиться ошибкой.
-Typecheck отдельно охватывает тесты/config через tsconfig.lint.json. Node-скрипты
-frontend и сам eslint-config включены в lint. Отрицательные пробы promise/boundary
+Typecheck охватывает тесты и конфигурацию пакетов через `tsconfig.lint.json`,
+а также корневые скрипты, генераторы и конфигурации ESLint через
+`tsconfig.tooling.json`. Node запускает исходники `.mts` напрямую.
+Для типов браузерных проверок выполните `npm ci --prefix scripts/e2e` из корня
+и `pnpm typecheck:e2e` из `frontend/`. Node-скрипты frontend и сам eslint-config
+включены в lint. Отрицательные пробы promise/boundary
 правил входят в `pnpm test`, а не лежат отдельной незапускаемой командой.
+
+В Vue ESLint проверяет порядок групп объявлений в `<script setup>` и внутри
+композаблов `use…`. `lint:fix` добавляет пустые строки между группами в SFC.
+Правила и границы автоисправления описаны в [конфигурации ESLint](../../frontend/packages/eslint-config/README.md).
 
 Новые правила promises/imports/границ/curly обязательны. A11y пока выдаёт warn:
 это сигнал для исправления пользовательского поведения, не блокирующая проверка.
@@ -65,12 +75,12 @@ frontend и сам eslint-config включены в lint. Отрицатель�
 
 | Проверка | Представительное нарушение |
 |---|---|
-| `scripts/dockerignore.test.mjs` | шаблон без `**/` |
-| `scripts/adoption.test.mjs` | действующий ADR без условия пересмотра |
-| `scripts/init-project.test.mjs` | предусловие перенесено после мутаций |
+| `scripts/dockerignore.test.mts` | шаблон без `**/` |
+| `scripts/adoption.test.mts` | действующий ADR без условия пересмотра |
+| `scripts/init-project.test.mts` | предусловие перенесено после мутаций |
 | `postgres_test.go: TestNameMustBeMeaningful` | `DB_NAME` пустой или из пробелов |
 | `postgres_test.go: TestPublicOperationsRejectEmptyName` | `Validate` убран из `Connect` или `RunMigrations` |
-| `template-identity.test.mjs` | замена и проверка остатков разошлись |
+| `template-identity.test.mts` | замена и проверка остатков разошлись |
 | `public-surface.test.ts` | каталог компонентов пуст |
 
 Последние два — про частый вид мнимой проверки: утверждение, которое проходит
@@ -203,10 +213,10 @@ pnpm perf:bundle
 При изменении идентичности, путей документации, раскладки ADR или памяти:
 
 ```bash
-node --test "scripts/*.test.mjs"
-node scripts/check-template-residue.mjs
-node scripts/check-repository.mjs
-node scripts/init-project.mjs --display-name "Acme Test" --slug acme-test \
+node --test "scripts/*.test.mts"
+node scripts/check-template-residue.mts
+node scripts/check-repository.mts
+node scripts/init-project.mts --display-name "Acme Test" --slug acme-test \
   --repository-name acme-test --npm-scope @acme-test \
   --go-module-prefix example.com/acme-test --dry-run
 ```
@@ -219,7 +229,7 @@ node scripts/init-project.mjs --display-name "Acme Test" --slug acme-test \
 identity, frontend, Go, сборку фреймов OpenDesign, браузер и собственный PostgreSQL:
 
 ```bash
-node scripts/verify-template.mjs
+node scripts/verify-template.mts
 ```
 
 Профили, prerequisites, JSON-отчёт и cleanup описаны в
@@ -302,12 +312,11 @@ git status --short
 
 ```bash
 # механика шаблона
-node --test "scripts/*.test.mjs"
-node scripts/check-template-residue.mjs
+node --test "scripts/*.test.mts"
+node scripts/check-template-residue.mts
 
 # backend
-(cd backend/kit && go build ./... && go vet ./... && go test ./... && node ../../scripts/lint-go.mjs)
-(cd backend/gotemplate && go build ./... && go vet ./... && go test ./... && node ../../scripts/lint-go.mjs)
+node scripts/check-go.mts
 
 # frontend
 (cd frontend && pnpm build:local && pnpm lint && pnpm typecheck && pnpm test)
