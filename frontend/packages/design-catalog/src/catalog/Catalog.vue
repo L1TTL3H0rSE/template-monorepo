@@ -4,19 +4,22 @@ import {
   computed,
   nextTick,
   onMounted,
+  onScopeDispose,
   ref,
   shallowRef,
   useTemplateRef,
   watch,
 } from "vue";
 
+import { archivedArtifacts } from "./archivedArtifacts";
 import CatalogFeedback from "./CatalogFeedback.vue";
 import CatalogPlayground from "./CatalogPlayground.vue";
 import CatalogSearch from "./CatalogSearch.vue";
 import CatalogViewport from "./CatalogViewport.vue";
 import { catalogStates, type CatalogState } from "./states";
 import {
-  artifactPreviewFile,
+  artifactPreviewHref,
+  matchesArtifactFixture,
   frameHref,
   frameId,
   type CatalogItem,
@@ -40,19 +43,23 @@ const devices = {
 } as const;
 type Device = keyof typeof devices;
 
+const revision = location.pathname.match(
+  /\/rev\/([0-9a-f]{64})\/opendesign-build\/index\.html$/u,
+)?.[1];
+const publishedRoot = revision
+  ? new URL("../../../", document.baseURI)
+  : undefined;
 const initial = stateFromLocation();
 const host = useTemplateRef("previewHost");
-
 const frameLink = useTemplateRef("frameLink");
 
 const mode = ref(initial.mode);
 const blend = ref(50);
 const fixture = ref(initial.fixture);
-const revision = location.pathname.match(/\/rev\/([0-9a-f]{64})\//u)?.[1];
 const versions = ref<{ latest: string; revisions: string[] }>();
-const publishedRoot = revision
-  ? new URL("../../../", document.baseURI)
-  : undefined;
+const reference = ref(initial.reference);
+const referenceStatus = ref("");
+const archived = shallowRef<ReturnType<typeof archivedArtifacts>>();
 const missingFrame = ref(initial.missing);
 
 const section = shallowRef(initial.state.section);
@@ -61,21 +68,33 @@ const values = ref([...initial.state.values]);
 const showArtifact = ref(initial.showArtifact);
 const compare = ref(initial.compare);
 const device = ref<Device>(initial.device);
+const artifactRevision = ref(0);
 
 const key = computed(() => values.value.join("/"));
+const implementation = computed(() => item.value.frames[key.value]!);
 const baseArtifact = computed(() => item.value.artifacts?.[key.value]);
-const matchesFixture = computed(
-  () => !fixture.value || item.value.artifactFixture === fixture.value,
+const archivedArtifact = computed(() =>
+  archived.value?.get(frameId(implementation.value) ?? implementation.value),
+);
+const selectedFixture = computed(
+  () => fixture.value ?? item.value.artifactFixture,
+);
+const matchesFixture = computed(() =>
+  matchesArtifactFixture(item.value, fixture.value),
 );
 const artifact = computed(() =>
   matchesFixture.value ? baseArtifact.value : undefined,
 );
-const implementation = computed(() => item.value.frames[key.value]!);
-const referenceVersion = computed(
-  () => item.value.referenceVersions?.[artifact.value ?? implementation.value],
+const referenceVersion = computed(() =>
+  reference.value
+    ? archivedArtifact.value?.version
+    : item.value.referenceVersions?.[artifact.value ?? implementation.value],
 );
 const embedded = window.self !== window.top;
 const editorUrl = computed(() => {
+  if (reference.value && (compare.value || showArtifact.value)) {
+    return;
+  }
   const source = artifact.value ?? implementation.value;
   const url = designEditorFileUrl(props.editorProject, source);
   // Встроенное превью передаёт относительную HTML-ссылку редактору через его обработчик навигации.
@@ -85,9 +104,36 @@ const file = computed(() =>
   showArtifact.value && artifact.value ? artifact.value : implementation.value,
 );
 const artifactFrame = computed(() => {
-  const previewFile = artifactPreviewFile(item.value, key.value);
-  return previewFile ? props.projectRoot + previewFile : undefined;
+  if (reference.value) {
+    const archived = archivedArtifact.value;
+    if (!archived) {
+      return;
+    }
+    const fixture = selectedFixture.value;
+    if (
+      fixture === archived.artifactFixture ||
+      (fixture && archived.artifactFixtures?.includes(fixture))
+    ) {
+      return archived.href(fixture);
+    }
+    return;
+  }
+  const previewFile = artifactPreviewHref(item.value, key.value, fixture.value);
+  if (!matchesFixture.value || !previewFile) {
+    return;
+  }
+  const url = new URL(props.projectRoot + previewFile, document.baseURI);
+  if (artifactRevision.value) {
+    url.searchParams.set("design-revision", String(artifactRevision.value));
+  }
+  return url.href;
 });
+const comparing = computed(() => compare.value && !!artifactFrame.value);
+const archivedMissing = computed(() =>
+  archivedArtifact.value
+    ? "В архивном HTML нет выбранной фикстуры. Показан Vue текущей ревизии."
+    : "В этой ревизии нет HTML-эталона для выбранного состояния.",
+);
 const vueFrame = computed(() => {
   const url = new URL(
     frameHref(implementation.value, props.projectRoot),
@@ -109,6 +155,16 @@ function defaults(item: CatalogItem) {
   return item.controls.map((control) => control.options[0]!.id);
 }
 
+function archivedRevision(value: string | null) {
+  if (publishedRoot && value && value !== revision && isRevisionId(value)) {
+    return value;
+  }
+}
+
+function isRevisionId(value: unknown): value is string {
+  return typeof value === "string" && /^[a-f0-9]{64}$/u.test(value);
+}
+
 function stateFromLocation() {
   const params = new URLSearchParams(window.location.hash.slice(1));
   const file = params.get("frame");
@@ -116,12 +172,15 @@ function stateFromLocation() {
     (entry) =>
       entry.file === file ||
       frameId(entry.file) === file ||
-      entry.artifact === file,
+      entry.artifact === file ||
+      entry.legacyArtifact === file,
   );
   const state = match ?? states[0]!;
   const fixture = params.get("fixture") ?? undefined;
+  const reference = archivedRevision(params.get("reference"));
   const paired = Boolean(
-    state.artifact && (!fixture || fixture === state.item.artifactFixture),
+    reference ||
+    (state.artifact && matchesArtifactFixture(state.item, fixture)),
   );
   const requestedDevice = params.get("device");
   const device =
@@ -134,7 +193,10 @@ function stateFromLocation() {
     state,
     missing: file !== null && !match ? file : null,
     showArtifact: Boolean(
-      paired && (state.artifact === file || params.get("side") === "html"),
+      paired &&
+      (state.artifact === file ||
+        state.legacyArtifact === file ||
+        params.get("side") === "html"),
     ),
     compare: paired && params.get("compare") === "1",
     mode:
@@ -144,8 +206,16 @@ function stateFromLocation() {
           ? "wipe"
           : "side",
     fixture,
+    reference,
     device,
   } as const;
+}
+
+function chooseReference(value: string) {
+  reference.value = archivedRevision(value);
+  if (reference.value) {
+    compare.value = true;
+  }
 }
 
 function locationAssign(version: string) {
@@ -156,6 +226,16 @@ function revisionUrl(version: string) {
     "rev/" + version + "/index.html" + location.search + location.hash,
     publishedRoot,
   ).href;
+}
+function referenceFeedbackUrl(version: string) {
+  const url = new URL(revisionUrl(version));
+  const params = new URLSearchParams(url.hash.slice(1));
+  for (const key of ["reference", "thread", "compare", "mode"]) {
+    params.delete(key);
+  }
+  params.set("side", "html");
+  url.hash = params.toString();
+  return url.href;
 }
 
 const optionsFor = (index: number) =>
@@ -176,7 +256,6 @@ function chooseOption(index: number, value: string) {
     keys.find((k) => k.join("/") === suffix.join("/")) ??
     keys.find((k) => prefix.every((v, i) => k[i] === v)) ??
     values.value;
-  fixture.value = undefined;
 }
 
 function select(
@@ -204,6 +283,13 @@ async function openState(state: CatalogState, asArtifact = false) {
   frameLink.value?.focus();
 }
 
+const hot = import.meta.hot;
+if (hot) {
+  const refresh = () => artifactRevision.value++;
+  hot.on("design:system-updated", refresh);
+  onScopeDispose(() => hot.off("design:system-updated", refresh));
+}
+
 onMounted(async () => {
   if (!publishedRoot) {
     return;
@@ -211,19 +297,65 @@ onMounted(async () => {
   try {
     const response = await fetch(new URL("revisions.json", publishedRoot));
     if (response.ok) {
-      versions.value = await response.json();
+      const index = (await response.json()) as {
+        latest?: unknown;
+        revisions?: unknown;
+      } | null;
+      if (isRevisionId(index?.latest) && Array.isArray(index?.revisions)) {
+        versions.value = {
+          latest: index.latest,
+          revisions: index.revisions.filter(isRevisionId),
+        };
+      }
     }
   } catch {
     /* Архив можно открыть отдельно от списка версий. */
   }
 });
 
-watch(artifact, (path) => {
-  if (!path) {
+watch([artifact, reference], ([path, archive]) => {
+  if (!archive && !path) {
     showArtifact.value = false;
     compare.value = false;
   }
 });
+
+watch(
+  reference,
+  async (id, _, onCleanup) => {
+    archived.value = undefined;
+    referenceStatus.value = "";
+    if (!id || !publishedRoot) {
+      return;
+    }
+    const abort = new AbortController();
+    onCleanup(() => abort.abort());
+    const root = new URL("rev/" + id + "/", publishedRoot);
+    referenceStatus.value = "Загружаем каталог HTML-эталонов…";
+    try {
+      const response = await fetch(
+        new URL("opendesign-build/catalog-data.js", root),
+        {
+          signal: abort.signal,
+        },
+      );
+      if (!response.ok) {
+        throw new Error("Каталог ревизии недоступен.");
+      }
+      const source = await response.text();
+      if (!abort.signal.aborted) {
+        archived.value = archivedArtifacts(source, root);
+        referenceStatus.value = "";
+      }
+    } catch {
+      if (!abort.signal.aborted) {
+        referenceStatus.value =
+          "Каталог HTML-эталонов этой ревизии недоступен.";
+      }
+    }
+  },
+  { immediate: true },
+);
 
 if (window.self === window.top) {
   useEventListener(window, "hashchange", () => {
@@ -242,9 +374,20 @@ if (window.self === window.top) {
     device.value = location.device;
     mode.value = location.mode;
     fixture.value = location.fixture;
+    reference.value = location.reference;
   });
   watch(
-    [file, compare, device, missingFrame, mode, fixture],
+    [
+      file,
+      compare,
+      device,
+      missingFrame,
+      mode,
+      fixture,
+      implementation,
+      reference,
+      showArtifact,
+    ],
     ([selected, comparing, size, missing, layout, selectedFixture]) => {
       if (missing !== null) {
         return;
@@ -257,7 +400,7 @@ if (window.self === window.top) {
       }
       params.set("frame", id);
       params.set("device", size);
-      if (!comparing && artifact.value) {
+      if (!comparing && (artifactFrame.value || reference.value)) {
         params.set("side", showArtifact.value ? "html" : "vue");
       } else {
         params.delete("side");
@@ -273,6 +416,11 @@ if (window.self === window.top) {
         params.set("fixture", selectedFixture);
       } else {
         params.delete("fixture");
+      }
+      if (reference.value) {
+        params.set("reference", reference.value);
+      } else {
+        params.delete("reference");
       }
       window.history.replaceState(
         window.history.state,
@@ -357,7 +505,7 @@ if (window.self === window.top) {
   <div
     v-if="missingFrame === null"
     class="workspace"
-    :data-comparison="compare || undefined"
+    :data-comparison="comparing || undefined"
   >
     <nav class="library" aria-labelledby="library-title">
       <h2 id="library-title">{{ section.title }}</h2>
@@ -396,7 +544,7 @@ if (window.self === window.top) {
           <h2 id="frame-title">{{ item.title }}</h2>
           <p v-if="item.description">{{ item.description }}</p>
         </div>
-        <div v-if="!compare" class="frame-actions">
+        <div v-if="!comparing" class="frame-actions">
           <a id="frame-link" ref="frameLink" class="open-frame" :href="frame"
             >Открыть фрейм</a
           >
@@ -429,7 +577,7 @@ if (window.self === window.top) {
           </select>
         </label>
       </div>
-      <p v-if="baseArtifact && !matchesFixture">
+      <p v-if="!reference && baseArtifact && !matchesFixture">
         Для этой фикстуры доступен Vue.
         <button
           type="button"
@@ -451,7 +599,7 @@ if (window.self === window.top) {
             >
           </span>
           <div
-            v-if="artifact"
+            v-if="artifactFrame"
             class="preview__versions"
             role="group"
             aria-label="Версия состояния"
@@ -479,6 +627,50 @@ if (window.self === window.top) {
             </button>
           </div>
         </div>
+        <div
+          v-if="
+            revision &&
+            (versions?.revisions.some((id) => id !== revision) || reference)
+          "
+          class="preview__devices"
+        >
+          <label>
+            Ревизия HTML-эталона
+            <select
+              :value="reference ?? ''"
+              @change="
+                chooseReference(($event.target as HTMLSelectElement).value)
+              "
+            >
+              <option value="">Та же, что у Vue</option>
+              <option
+                v-if="reference && !versions?.revisions.includes(reference)"
+                :value="reference"
+              >
+                {{ reference.slice(0, 10) }}
+              </option>
+              <option
+                v-for="id in versions?.revisions.filter(
+                  (id) => id !== revision,
+                )"
+                :key="id"
+                :value="id"
+              >
+                {{ id.slice(0, 10) }}
+              </option>
+            </select>
+          </label>
+        </div>
+        <p
+          v-if="reference && (referenceStatus || !artifactFrame)"
+          role="status"
+        >
+          {{ referenceStatus || archivedMissing }}
+        </p>
+        <p v-else-if="reference && (comparing || showArtifact) && feedbackBase">
+          Комментарии к архивному HTML доступны в
+          <a :href="referenceFeedbackUrl(reference)">его ревизии</a>.
+        </p>
         <div class="preview__devices" role="group" aria-label="Размер экрана">
           <button
             v-for="(size, name) in devices"
@@ -490,7 +682,7 @@ if (window.self === window.top) {
             {{ size.label }} · {{ size.viewport.width }} px
           </button>
         </div>
-        <div v-if="compare" class="preview__devices">
+        <div v-if="comparing" class="preview__devices">
           <label
             >Сравнение
             <select v-model="mode">
@@ -507,7 +699,7 @@ if (window.self === window.top) {
         </div>
         <template v-if="artifactFrame">
           <div
-            v-if="compare"
+            v-if="comparing"
             class="preview__comparison"
             :data-section="section.id"
             :data-mode="mode"
@@ -515,7 +707,11 @@ if (window.self === window.top) {
           >
             <section class="preview__panel" aria-labelledby="comparison-html">
               <header class="preview__version">
-                <h3 id="comparison-html">HTML · Артефакт</h3>
+                <h3 id="comparison-html">
+                  HTML · Артефакт<span v-if="reference">
+                    · {{ reference.slice(0, 10) }}</span
+                  >
+                </h3>
                 <div class="frame-actions">
                   <a class="open-frame" :href="artifactFrame">Открыть HTML</a>
                   <a
@@ -530,7 +726,7 @@ if (window.self === window.top) {
               </header>
               <CatalogViewport
                 :src="artifactFrame"
-                data-feedback-side="html"
+                :data-feedback-side="reference ? undefined : 'html'"
                 :title="'HTML · ' + item.title"
                 v-bind="devices[device].viewport"
               />
@@ -552,7 +748,9 @@ if (window.self === window.top) {
             v-else
             id="frame-preview"
             :src="frame"
-            :data-feedback-side="showArtifact ? 'html' : 'vue'"
+            :data-feedback-side="
+              showArtifact ? (reference ? undefined : 'html') : 'vue'
+            "
             :title="'Предпросмотр — ' + item.title"
             v-bind="devices[device].viewport"
           />
@@ -575,6 +773,7 @@ if (window.self === window.top) {
         :revision="revision"
         :device="device"
         :fixture="fixture"
+        :default-fixture="item.artifactFixture"
         :mode="compare ? mode : showArtifact ? 'html' : 'vue'"
       />
       <CatalogPlayground

@@ -1,6 +1,9 @@
 <script lang="ts" setup>
+import { provide } from "vue";
+
 import type { NuxtError } from "#app";
 import ErrorScreen from "~/components/ErrorScreen.vue";
+import { designMarkersEnabled } from "~/utils/designMarker";
 import { designToolsOptions } from "~/utils/designTools";
 
 defineProps<{ error: NuxtError }>();
@@ -9,6 +12,7 @@ const designTools = designToolsOptions(
   useRuntimeConfig().public,
   import.meta.dev,
 );
+provide(designMarkersEnabled, import.meta.dev || !!designTools);
 </script>
 
 <template>

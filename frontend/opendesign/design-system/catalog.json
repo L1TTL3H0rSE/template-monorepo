@@ -79,8 +79,16 @@
           "url": "components.html#avatar-initials"
         },
         {
+          "id": "sizes",
+          "url": "components.html#avatar-sizes"
+        },
+        {
           "id": "square",
           "url": "components.html#avatar-square"
+        },
+        {
+          "id": "broken-image",
+          "url": "components.html#avatar-broken-image"
         }
       ]
     },
@@ -157,12 +165,16 @@
       "behavior": "Статус имеет текст. Цвет помогает различить статусы, когда видна подпись. Для изменения, о котором нужно сообщить, используйте отдельную область с role=status.",
       "states": [
         {
-          "id": "default",
-          "url": "components.html#badge-default"
+          "id": "tones",
+          "url": "components.html#badge-tones"
         },
         {
           "id": "subtle",
           "url": "components.html#badge-subtle"
+        },
+        {
+          "id": "default",
+          "url": "components.html#badge-default"
         }
       ]
     },
@@ -398,12 +410,32 @@
           "url": "components.html#button-primary"
         },
         {
-          "id": "link",
-          "url": "components.html#button-link"
+          "id": "sizes",
+          "url": "components.html#button-sizes"
+        },
+        {
+          "id": "variants",
+          "url": "components.html#button-variants"
+        },
+        {
+          "id": "colors",
+          "url": "components.html#button-colors"
+        },
+        {
+          "id": "disabled",
+          "url": "components.html#button-disabled"
         },
         {
           "id": "loading",
           "url": "components.html#button-loading"
+        },
+        {
+          "id": "async-click",
+          "url": "components.html#button-async-click"
+        },
+        {
+          "id": "link",
+          "url": "components.html#button-link"
         }
       ]
     },
@@ -495,8 +527,20 @@
       "behavior": "Текст, действие и ссылка остаются самостоятельными элементами. Для значимой карточки можно связать заголовок с областью через aria-labelledby.",
       "states": [
         {
+          "id": "elevated",
+          "url": "components.html#card-elevated"
+        },
+        {
+          "id": "outlined",
+          "url": "components.html#card-outlined"
+        },
+        {
           "id": "with-footer",
           "url": "components.html#card-with-footer"
+        },
+        {
+          "id": "with-action",
+          "url": "components.html#card-with-action"
         }
       ]
     },
@@ -601,6 +645,14 @@
         {
           "id": "default",
           "url": "components.html#modal-default"
+        },
+        {
+          "id": "large",
+          "url": "components.html#modal-large"
+        },
+        {
+          "id": "persistent-backdrop",
+          "url": "components.html#modal-persistent-backdrop"
         }
       ]
     },
@@ -765,6 +817,26 @@
       ],
       "behavior": "Свяжите label с input через for и id. Инструкцию оставляйте видимой при исправлении. Ошибка заменяет обычную подсказку и получает role=alert. Свяжите видимые описания с полем через aria-describedby, поставьте aria-invalid. Размер оформления оформляйте на обёртке.",
       "states": [
+        {
+          "id": "default",
+          "url": "components.html#text-field-default"
+        },
+        {
+          "id": "with-hint",
+          "url": "components.html#text-field-with-hint"
+        },
+        {
+          "id": "required",
+          "url": "components.html#text-field-required"
+        },
+        {
+          "id": "disabled",
+          "url": "components.html#text-field-disabled"
+        },
+        {
+          "id": "sizes",
+          "url": "components.html#text-field-sizes"
+        },
         {
           "id": "hint",
           "url": "components.html#text-field-hint"

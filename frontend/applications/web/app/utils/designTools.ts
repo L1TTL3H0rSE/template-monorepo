@@ -64,13 +64,62 @@ export function designToolsOptions(
   }
 }
 
-export function localFrameUrl(options: DesignToolsOptions, frame: string) {
+export function localFrameUrl(
+  options: DesignToolsOptions,
+  frame: string,
+  fixture?: string,
+) {
   if (options.localShowcase) {
     const url = new URL(options.localShowcase);
-    url.hash = new URLSearchParams({ frame }).toString();
+    const params = new URLSearchParams({ frame });
+    if (fixture) {
+      params.set("fixture", fixture);
+    }
+    url.hash = params.toString();
     return url.href;
   }
   return designCatalogUrl(options.editor, frame);
+}
+
+export function designFrameUrl(
+  options: DesignToolsOptions,
+  frame: string,
+  {
+    fixture,
+    device,
+    thread,
+    revision = options.feedback?.revision,
+  }: {
+    fixture?: string;
+    device?: string;
+    thread?: string;
+    revision?: string;
+  } = {},
+) {
+  if (!frame) {
+    return;
+  }
+  if (!options.feedback) {
+    return localFrameUrl(options, frame, fixture);
+  }
+  const directory =
+    revision && /^[a-f0-9]{64}$/u.test(revision) ? `rev/${revision}` : "latest";
+  const url = publicationUrl(
+    options.feedback.showcase,
+    `${directory}/index.html`,
+  );
+  const params = new URLSearchParams({ frame, side: "vue" });
+  if (fixture) {
+    params.set("fixture", fixture);
+  }
+  if (device) {
+    params.set("device", device);
+  }
+  if (thread) {
+    params.set("thread", thread);
+  }
+  url.hash = params.toString();
+  return url.href;
 }
 
 export function publicationUrl(showcase: string, file: string) {

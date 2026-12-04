@@ -1,14 +1,9 @@
 import { readFileSync } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import vue from "@vitejs/plugin-vue";
-import {
-  createServer,
-  normalizePath,
-  type UserConfig,
-  type ViteDevServer,
-} from "vite";
+import { normalizePath, type UserConfig } from "vite";
 
 import { sourceFile } from "./resources.mts";
 
@@ -21,7 +16,8 @@ interface CatalogBuild {
   discoveryRoots: string[];
   editorProject?: () => string | undefined;
   vite: UserConfig;
-  assets: (server: ViteDevServer) => Promise<Asset[]>;
+  assets: () => Asset[] | Promise<Asset[]>;
+  prepare?: { inputs: string[]; run: () => Promise<void> };
 }
 const types: Record<string, string> = {
   html: "text/html; charset=utf-8",
@@ -36,8 +32,6 @@ const types: Record<string, string> = {
 };
 export function catalogVite(config: CatalogBuild): UserConfig {
   const root = fileURLToPath(new URL("../runtime", import.meta.url));
-  let renderer: ViteDevServer | undefined;
-  const plugins = () => [vue()];
   return {
     ...config.vite,
     root,
@@ -72,7 +66,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
       },
     },
     plugins: [
-      ...plugins(),
+      vue(),
       {
         name: "design-catalog-assets",
         config(_config, { command }) {
@@ -86,36 +80,69 @@ export function catalogVite(config: CatalogBuild): UserConfig {
           };
         },
         async generateBundle() {
-          renderer = await createServer({
-            ...config.vite,
-            configFile: false,
-            root: dirname(config.registry),
-            ssr: {
-              external: ["vue", "vue/server-renderer", "@vue/server-renderer"],
-            },
-            plugins: plugins(),
-            appType: "custom",
-            server: {
-              middlewareMode: true,
-              hmr: false,
-              watch: null,
-              ws: false,
-            },
-          });
-          try {
-            for (const asset of await config.assets(renderer)) {
-              this.emitFile({ type: "asset", ...asset });
-            }
-          } finally {
-            await renderer.close();
-            renderer = undefined;
+          for (const asset of await config.assets()) {
+            this.emitFile({ type: "asset", ...asset });
           }
         },
-        configureServer(server) {
-          server.watcher.add(config.discoveryRoots);
+        async configureServer(server) {
+          const prepare = config.prepare;
+          if (prepare) {
+            await prepare.run();
+          }
+          server.watcher.add([
+            ...config.discoveryRoots,
+            ...["design-system", "prototypes", "publish.json"].map((file) =>
+              join(config.project, file),
+            ),
+            ...(prepare?.inputs ?? []),
+          ]);
           let pending: Promise<Asset[]> | undefined;
-          server.watcher.on("all", () => {
+          let preparing = false;
+          let changed = false;
+          async function regenerate() {
+            preparing = true;
+            let generated = false;
+            try {
+              while (changed) {
+                changed = false;
+                try {
+                  await prepare!.run();
+                  generated = true;
+                } catch (error) {
+                  generated = false;
+                  server.config.logger.error(String(error));
+                }
+              }
+              if (generated) {
+                server.ws.send({
+                  type: "custom",
+                  event: "design:system-updated",
+                });
+              }
+            } finally {
+              preparing = false;
+            }
+          }
+          server.watcher.on("all", (event, file) => {
             pending = undefined;
+            if (
+              ["add", "change", "unlink"].includes(event) &&
+              prepare?.inputs.some((input) => {
+                const path = relative(input, file);
+                return (
+                  path !== ".." &&
+                  !path.startsWith(".." + sep) &&
+                  !isAbsolute(path)
+                );
+              })
+            ) {
+              changed = true;
+              if (!preparing) {
+                regenerate().catch((error: unknown) =>
+                  server.config.logger.error(String(error)),
+                );
+              }
+            }
           });
           server.middlewares.use("/__design__/", async (req, res, next) => {
             try {
@@ -133,15 +160,22 @@ export function catalogVite(config: CatalogBuild): UserConfig {
                 return;
               }
               if (path.startsWith("opendesign-build/")) {
-                pending ??= config.assets(server).catch((error) => {
-                  pending = undefined;
+                const requested = (pending ??= Promise.resolve().then(() =>
+                  config.assets(),
+                ));
+                const assets = await requested.catch((error: unknown) => {
+                  if (pending === requested) {
+                    pending = undefined;
+                  }
                   throw error;
                 });
-                const asset = (await pending).find(
+                const asset = assets.find(
                   (a) => a.fileName === path.slice("opendesign-build/".length),
                 );
                 if (!asset) {
-                  return next();
+                  res.writeHead(404);
+                  res.end();
+                  return;
                 }
                 source = asset.source;
               } else {

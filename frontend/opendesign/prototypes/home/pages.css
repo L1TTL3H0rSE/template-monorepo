@@ -1,0 +1,36 @@
+.home,
+.error-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-06);
+}
+
+body > .home {
+  padding: clamp(var(--spacing-05), 3vw, var(--spacing-09));
+}
+
+.home__title,
+.error-page__code,
+.error-page__title { margin: 0; }
+
+.home__lead {
+  max-width: 60ch;
+  color: var(--text-secondary-color);
+}
+
+.home__cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--spacing-06);
+  margin-top: var(--spacing-06);
+}
+
+.error-page {
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  text-align: center;
+}
+
+.error-page__code { color: var(--primary-main-color); }
+.error-page__title { color: var(--text-secondary-color); }

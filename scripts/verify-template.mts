@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, snapshot, snapshotScriptExtension, stop, type CommandOptions, type RunningProcess } from "./e2e/runtime.mts";
 import { smokeDesign } from "./e2e/design.mts";
+import { smokeDesignFeedback } from "./e2e/design-feedback.mts";
 import { smokeDesignDev } from "./e2e/design-dev.mts";
 import { smoke, smokeDesignInspector } from "./e2e/browser.mts";
 import { addOrdersService, verifyServices } from "./e2e/services.mts";
@@ -118,7 +119,7 @@ const docker = register("docker");
 const toolchain = register("go-toolchain");
 const names = ["acme", "overlap"];
 const projectSteps = [
-  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "documented-dev",
+  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "opendesign-feedback-browser", "documented-dev",
   "orders-fixture", "go-build", "go-vet", "go-test", "go-lint", "orders-test-failure", "compose-services",
   "repository-check", "go-lint-fixtures", "documentation", "mock-browser", "postgres", "backend-build", "migrations", "api", "cleanup",
 ] as const;
@@ -249,6 +250,7 @@ try {
     const web = await stage(steps["web-build"], () => front(["--filter", `${target.npmScope}/web`, "build"], "web-build"), built);
     const design = await stage(steps.opendesign, () => front(["build:opendesign"], "opendesign"), built);
     await stage(steps["opendesign-browser"], () => smokeDesign(chromium, join(dir, "frontend/opendesign"), axe, join(output, `${project.name}-design`), signal), design && browserOK);
+    await stage(steps["opendesign-feedback-browser"], () => smokeDesignFeedback(chromium, dir, log, signal), design && web && browserOK && goOK);
     await stage(steps["go-lint-fixtures"], () => node([`scripts/test-go-lint${scriptExtension}`], { log: log("go-lint-fixtures") }), consistent && goOK);
     const fixture = await stage(steps["orders-fixture"], () => addOrdersService(dir), liveEnabled && consistent && goOK && dockerOK);
     const checkGo = existsSync(join(dir, "scripts/check-go.mts")) ? "scripts/check-go.mts" : join(root, "scripts/check-go.mts");
@@ -283,9 +285,11 @@ try {
       });
       try {
         await ready(`http://127.0.0.1:${port}`, proc, signal);
-        const html = await (await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) })).text();
-        assert.ok(html.includes(`${target.displayName} — главная`));
-        if (browserOK) await smokeDesignInspector(chromium, `http://127.0.0.1:${port}`);
+        const origin = `http://127.0.0.1:${port}`;
+        const response = await fetch(origin + "/characters", { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
+        assert.equal(response.status, 200);
+        assert.match(await response.text(), /<div id="__nuxt"><\/div>/u);
+        if (browserOK) await smokeDesignInspector(chromium, origin, target.displayName);
         return { command: `pnpm --filter ${target.npmScope}/web dev`, port };
       } finally { await stop(proc); }
     }, built);

@@ -3,7 +3,9 @@ import { Card } from "@starter/components";
 
 import AppLink from "./AppLink.vue";
 
-import { vDesignFrame } from "~/utils/designMarker";
+import { useDesignMarkers } from "~/utils/designMarker";
+
+const { vDesignFrame } = useDesignMarkers();
 </script>
 
 <template>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Шаблон проекта</title>
+  <link rel="stylesheet" href="../../design-system/tokens.css">
+  <link rel="stylesheet" href="pages.css">
+  <script defer src="pages.js"></script>
+</head>
+<body>
+  <!-- page-content -->
+  <main class="home" data-state="default">
+    <h1 class="home__title">Шаблон проекта</h1>
+    <p class="home__lead type-p-l">
+      Go-бэкенд, pnpm-workspace, дизайн-система с OpenDesign и Nuxt-приложение.
+      Паттерны разобраны в каталоге <code>docs/</code>.
+    </p>
+    <div class="home__cards">
+      <section class="card" variant="elevated" padding="regular" data-design-element="design-system-card">
+        <header class="card__header"><h5 class="card__title">Дизайн-система</h5></header>
+        <div class="card__body">
+          <p>Токены, BEM с модификаторами-атрибутами и витрина OpenDesign в <code>frontend/opendesign</code>.</p>
+        </div>
+      </section>
+      <section class="card" variant="elevated" padding="regular">
+        <header class="card__header"><h5 class="card__title">Слои данных</h5></header>
+        <div class="card__body">
+          <p>Контракт домена, HTTP- и mock-адаптеры одного порта, переключение провайдера через переменную окружения.</p>
+        </div>
+        <footer class="card__footer"><a id="open-example" role="link" aria-disabled="true">Открыть пример</a></footer>
+      </section>
+      <section class="card" variant="elevated" padding="regular">
+        <header class="card__header"><h5 class="card__title">Бэкенд</h5></header>
+        <div class="card__body">
+          <p>Эталонный сервис <code>backend/gotemplate</code>: тонкий слой сценариев, sqlc, доменные категории ошибок, fail-closed роутер.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,5 +1,8 @@
 import type { FrameGroup } from "@starter/design-catalog/model";
 
+// eslint-disable-next-line workspace/boundaries -- Список сценариев хранится с артефактом и нужен только витрине.
+import scenarios from "../../../../opendesign/prototypes/home/scenarios.json" with { type: "json" };
+
 export default {
   group: "screens/error",
   section: "screens",
@@ -8,9 +11,9 @@ export default {
   order: 3,
   width: 900,
   height: 550,
-  states: {
-    "404": "Страница не найдена",
-    "500": "Ошибка сервера",
+  states: scenarios.error,
+  artifactScenarios: {
+    file: "prototypes/home/error.html",
+    states: Object.keys(scenarios.error),
   },
-  artifacts: {},
 } satisfies FrameGroup;

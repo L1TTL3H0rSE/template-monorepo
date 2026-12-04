@@ -1,0 +1,13 @@
+.characters { display: flex; flex-direction: column; gap: var(--spacing-06); }
+.characters [hidden] { display: none; }
+.characters__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-04); }
+.characters__header h1, .characters #list-message, .character-card__name, .character-card__error { margin: 0; }
+.characters__search { max-width: 360px; }
+.characters #list-message { color: var(--text-secondary-color); }
+.characters__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--spacing-05); }
+.characters__pagination { display: flex; align-items: center; justify-content: center; gap: var(--spacing-05); }
+.character-card__item { display: flex; align-items: center; gap: var(--spacing-05); }
+.character-card__meta { display: flex; flex-direction: column; gap: var(--spacing-02); min-width: 0; }
+.character-card__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.character-card__error { color: var(--error-emphasis-color); }
+body > .characters { max-width: var(--container-max-width, 75rem); margin-inline: auto; padding: var(--spacing-06); }

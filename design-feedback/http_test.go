@@ -109,6 +109,25 @@ func TestProtectsAllRoutes(t *testing.T) {
 	}
 }
 
+func TestScreenFilterIncludesLegacyProductThread(t *testing.T) {
+	handler := newHandler(testStore(t, t.TempDir()), testToken, testOrigin)
+	body := strings.NewReplacer(
+		`"frame":"screens/characters"`, `"frame":"components/button/primary"`,
+		`"screen":"characters"`, `"screen":"screens/characters/list"`,
+		`"mode":"compare"`, `"mode":"product"`,
+	).Replace(threadInput)
+	request(t, handler, "POST", "/threads", body, "application/json", "product", testToken, testOrigin, http.StatusCreated)
+	result := request(t, handler, "GET", "/threads?revision=rev-a&frame=screens/characters/list&state=list", "", "", "", testToken, "", http.StatusOK)
+	var threads []Thread
+	if err := json.Unmarshal(result.Body.Bytes(), &threads); err != nil || len(threads) != 1 {
+		t.Fatalf("ожидали один продуктовый тред: %s (%v)", result.Body, err)
+	}
+	result = request(t, handler, "GET", "/threads?revision=rev-a&frame=components/button/primary&state=invalid", "", "", "", testToken, "", http.StatusOK)
+	if strings.TrimSpace(result.Body.String()) != "[]" {
+		t.Fatalf("продуктовый тред попал в фрейм компонента: %s", result.Body)
+	}
+}
+
 func TestThreadPersistedAcrossRestartAndBackup(t *testing.T) {
 	dir := t.TempDir()
 	data := testStore(t, dir)

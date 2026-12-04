@@ -19,6 +19,15 @@ export default {
     "with-error": "prototypes/characters/v1/name-error.html",
     "profile-name-taken": "prototypes/profile/v1/name-field-taken.html",
   },
+  artifactScenarios: {
+    file: "prototypes/characters/v2/character-fields.html",
+    states: [
+      "search",
+      "profile-name",
+      "profile-name-short",
+      "profile-name-long",
+    ],
+  },
   primitive: "TextField",
   extend: true,
 } satisfies FrameGroup;

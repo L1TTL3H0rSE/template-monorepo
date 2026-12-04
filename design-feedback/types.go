@@ -25,6 +25,7 @@ type DefectContext struct {
 	Element          string   `json:"element,omitempty"`
 	Selector         string   `json:"selector,omitempty"`
 	Point            *Point   `json:"point,omitempty"`
+	Scroll           *Point   `json:"scroll,omitempty"`
 	ShowcaseRevision string   `json:"showcaseRevision"`
 	Frame            string   `json:"frame"`
 	Fixture          string   `json:"fixture,omitempty"`

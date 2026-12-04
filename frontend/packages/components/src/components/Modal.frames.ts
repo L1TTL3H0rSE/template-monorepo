@@ -1,5 +1,11 @@
 import type { FrameGroup } from "@starter/design-catalog/model";
 
+const states = {
+  default: "Подтверждение",
+  large: "Большое окно",
+  "persistent-backdrop": "Клик по фону сохраняет окно",
+};
+
 export default {
   group: "components/modal",
   section: "components",
@@ -8,11 +14,11 @@ export default {
   order: 3,
   width: 620,
   height: 360,
-  states: {
-    default: "Подтверждение",
-    large: "Большое окно",
-    "persistent-backdrop": "Клик по фону сохраняет окно",
-  },
+  states,
   artifacts: {},
+  artifactScenarios: {
+    file: "design-system/frames/modal.html",
+    states: Object.keys(states),
+  },
   primitive: "Modal",
 } satisfies FrameGroup;

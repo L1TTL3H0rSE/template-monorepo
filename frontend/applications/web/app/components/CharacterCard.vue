@@ -1,28 +1,31 @@
 <script setup lang="ts">
 import { Avatar, Badge, Button, Card } from "@starter/components";
-import { ref } from "vue";
 
 import AppLink from "./AppLink.vue";
 
 import { CharacterActionError, type Character } from "~/contracts/character";
 import { characterStatuses } from "~/utils/characterStatus";
 
+export type RemovalState = { pending: true } | { error: string };
+
 const props = defineProps<{
   character: Pick<Character, "id" | "name" | "status">;
   remove: (id: string) => Promise<void>;
 }>();
 
-const removeError = ref("");
+const removal = defineModel<RemovalState>("removal");
 
 async function removeCharacter() {
-  removeError.value = "";
+  removal.value = { pending: true };
   try {
     await props.remove(props.character.id);
+    removal.value = undefined;
   } catch (caught) {
     if (!(caught instanceof CharacterActionError)) {
+      removal.value = undefined;
       throw caught;
     }
-    removeError.value = caught.message;
+    removal.value = { error: caught.message };
   }
 }
 </script>
@@ -48,10 +51,16 @@ async function removeCharacter() {
         color="error"
         size="small"
         label="Удалить"
+        :loading="removal && 'pending' in removal"
+        :disabled="removal && 'pending' in removal"
         :on-click="removeCharacter"
       />
-      <p v-if="removeError" class="character-card__error" role="alert">
-        {{ removeError }}
+      <p
+        v-if="removal && 'error' in removal"
+        class="character-card__error"
+        role="alert"
+      >
+        {{ removal.error }}
       </p>
     </template>
   </Card>

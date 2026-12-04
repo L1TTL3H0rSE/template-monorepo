@@ -89,7 +89,7 @@ ${content}
       join(workspace(frontend).project, "design-system", "tokens.css"),
     )
   ) {
-    console.log("Для стилей проекта запустите pnpm design:setup.");
+    console.log("Для стилей проекта запустите pnpm design:prepare.");
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

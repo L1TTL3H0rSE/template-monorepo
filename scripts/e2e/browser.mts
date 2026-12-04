@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import type { BrowserType } from "playwright";
 
-export async function smokeDesignInspector(chromium: BrowserType, url: string) {
+export async function smokeDesignInspector(chromium: BrowserType, url: string, displayName: string) {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     await page.context().route("https://design.example/**", route => route.fulfill({ body: "" }));
+    await page.goto(url);
+    await page.waitForFunction(title => document.title === title, `${displayName} — главная`);
     await page.goto(url + "/characters");
     const card = page.getByRole("heading", { name: "Эйра Полуночная" });
     await card.waitFor();
@@ -33,7 +35,10 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string) {
     assert.equal(new URLSearchParams(target.hash.slice(1)).get("frame"), "opendesign-build/v1/screens/characters/list-invalid.html");
     await select.click();
     await page.locator(".modal__backdrop").click({ position: { x: 4, y: 4 } });
-    assert.equal(await select.getAttribute("aria-pressed"), "true");
+    await dock.getByText("Здесь нет привязки к витрине. Выберите выделенный компонент.", { exact: true }).waitFor();
+    assert.equal(await select.getAttribute("aria-pressed"), "false");
+    await dialog.waitFor();
+    await select.click();
     const modalField = page.waitForEvent("popup");
     await dialog.getByRole("textbox", { name: "Имя" }).click();
     const fieldPopup = await modalField;
@@ -99,7 +104,7 @@ export async function smoke(chromium: BrowserType, url: string, displayName: str
       page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
       try {
         await page.goto(url);
-        assert.ok((await page.title()).includes(displayName));
+        await page.waitForFunction(name => document.title.includes(name), displayName);
         await page.getByRole("link", { name: "Открыть пример" }).click();
         await page.getByRole("heading", { name: "Эйра Полуночная" }).waitFor();
         const width = await page.evaluate(() => document.documentElement.scrollWidth);

@@ -4,7 +4,8 @@ import { createServer } from "node:http";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AxeBuilder } from "@axe-core/playwright";
 import type { BrowserType, Page } from "playwright";
-import { artifactPreviewFile, frameId, type CatalogSection } from "../../frontend/packages/design-catalog/src/model.ts";
+import { artifactPreviewHref, frameId, type CatalogSection } from "../../frontend/packages/design-catalog/src/model.ts";
+import { characterListStates } from "../../frontend/opendesign/prototypes/characters/v2/scenarios.ts";
 
 const profile = "screens/character-profile/name-taken";
 const field = "components/text-field/with-error";
@@ -123,19 +124,86 @@ async function saveProfile(page: Page, initial: string) {
   await page.getByRole("status").filter({ hasText: "Имя сохранено" }).waitFor();
 }
 
-async function assertPair(page: Page, id: string) {
+async function assertCharacters(page: Page, state: string) {
+  const { list, dialog } = characterListStates[state]!;
+  const screen = page.locator(".characters");
+  await screen.waitFor();
+  const search = screen.locator('input[type="search"]');
+  const expectedQuery = list === "search-results" ? "Кас" : list === "no-results" ? "Нет совпадений" : "";
+  assert.equal(await search.inputValue(), expectedQuery);
+  const cards = screen.locator(".character-card__name");
+  if (list === "loading" || list === "error" || list === "empty" || list === "no-results") {
+    const text = list === "loading" ? "Загружаем…" : list === "error" ? "Не удалось загрузить персонажей" : "Ничего не найдено.";
+    await screen.getByText(text, { exact: true }).waitFor();
+    assert.equal(await cards.count(), 0);
+  } else {
+    const names = [originalName, "Каспиан Верт", "Морвен из Пепельной Гряды"];
+    const expected = list === "paginated" ? names.slice(0, 2) : list === "paginated-last" ? names.slice(2)
+      : list === "paginated-middle" || list === "search-results" ? names.slice(1, 2) : names;
+    assert.deepEqual((await cards.allTextContents()).map(name => name.trim()), expected);
+  }
+  if (list.startsWith("paginated")) {
+    const label = list === "paginated" ? "1 / 2" : list === "paginated-middle" ? "2 / 3" : "2 / 2";
+    await screen.getByText(label, { exact: true }).waitFor();
+  }
+  if (list === "remove-error") await screen.getByText("Не удалось удалить персонажа. Попробуйте ещё раз.", { exact: true }).filter({ visible: true }).waitFor();
+  if (list === "removing") assert.equal(await screen.locator(".card button").first().getAttribute("aria-busy"), "true");
+  const modal = page.getByRole("dialog");
+  if (dialog === "closed") {
+    assert.equal(await modal.count(), 0);
+    return;
+  }
+  await modal.waitFor();
+  const input = modal.getByRole("textbox", { name: "Имя" });
+  const button = modal.getByRole("button", { name: "Создать" });
+  assert.equal(await button.isDisabled(), dialog === "saving");
+  if (dialog === "saving" || dialog === "create-failed") assert.equal(await input.inputValue(), "Ива");
+  if (dialog === "invalid" || dialog === "invalid-long") {
+    assert.equal(await input.getAttribute("aria-invalid"), "true");
+    const long = dialog === "invalid-long";
+    assert.equal((await input.inputValue()).length, long ? 61 : 0);
+    if (long) {
+      assert.ok(await input.evaluate(field => field.scrollLeft >= field.scrollWidth - field.clientWidth - 1),
+        "При открытии длинного имени должен быть виден конец строки с курсором.");
+    }
+    await modal.getByRole("alert").filter({ hasText: long ? "Максимум 60 символов" : "Минимум 2 символа" }).waitFor();
+  }
+  if (dialog === "create-failed") await modal.getByRole("alert").filter({ hasText: "Не удалось создать персонажа" }).waitFor();
+  if (state === "empty-invalid" || state === "list-create-failed") {
+    await input.fill("Ива Северная");
+    await input.press("Enter");
+    await modal.waitFor({ state: "hidden" });
+    await screen.getByText(/^Ива Северная(?: \(сценарий недоступен\))?$/u).waitFor();
+  }
+}
+
+async function componentContent(page: Page, id: string) {
+  if (id === "components/avatar/broken-image") {
+    await page.locator(".avatar__fallback:visible").waitFor();
+  }
+  const dialog = page.getByRole("dialog");
+  const scope = await dialog.count() ? dialog : page.getByRole("main");
+  const actions = scope.getByRole("button").or(scope.getByRole("link"))
+    .or(scope.getByRole("textbox")).or(scope.getByRole("searchbox"));
+  const controls = [];
+  for (const control of await actions.all()) {
+    const snapshot = await control.ariaSnapshot();
+    const href = await control.evaluate(node =>
+      node instanceof HTMLAnchorElement && node.hasAttribute("href") ? node.href : null);
+    // Пути в исходниках могут быть относительными. Пользователь должен попасть на один адрес.
+    controls.push({ content: snapshot.split("\n").filter(line => !line.trimStart().startsWith("- /url:")).join("\n"), href });
+  }
+  return { text: (await scope.innerText()).replace(/\s+/gu, " ").trim(), controls };
+}
+
+async function assertPair(page: Page, id: string, side: "vue" | "html") {
   if (id === profile) {
     await assertNameConflict(page);
     return;
   }
-  if (id === "screens/characters/empty-invalid") {
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("alert").filter({ hasText: "Минимум 2 символа" }).waitFor();
-    await dialog.getByRole("textbox", { name: "Имя" }).fill("Ива Северная");
-    await dialog.getByRole("button", { name: "Создать" }).click();
-    await dialog.waitFor({ state: "hidden" });
-    await page.getByText(/^Ива Северная(?: \(сценарий недоступен\))?$/u).waitFor();
-    return;
+  if (id.startsWith("screens/characters/")) {
+    if (side === "vue") assert.equal(await page.locator(".characters").getAttribute("data-design-screen"), id);
+    return assertCharacters(page, id.slice("screens/characters/".length));
   }
   if (id === "components/button/links") {
     const disabled = page.getByRole("link", { name: "Недоступная ссылка" });
@@ -149,7 +217,7 @@ async function assertPair(page: Page, id: string) {
     await page.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
     return;
   }
-  if (id.startsWith("components/text-field/")) {
+  if (id === field || id === "components/text-field/profile-name-taken") {
     const input = page.getByRole("textbox", { name: id === field ? "Имя" : "Имя персонажа" });
     const error = id === field ? "Минимум 2 символа" : conflict;
     const alert = page.getByRole("alert").filter({ hasText: error });
@@ -165,6 +233,34 @@ async function assertPair(page: Page, id: string) {
     await page.getByText("От 2 до 60 символов").waitFor();
     return;
   }
+  if (id === "screens/home/default") {
+    await page.getByRole("heading", { name: "Шаблон проекта" }).waitFor();
+    await page.getByText("Открыть пример", { exact: true }).click();
+    await page.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
+    return;
+  }
+  if (id.startsWith("screens/error/")) {
+    await page.getByRole("heading", { name: id.endsWith("404") ? "404" : "500" }).waitFor();
+    await page.getByText("На главную", { exact: true }).click();
+    await page.getByRole("heading", { name: "Шаблон проекта" }).waitFor();
+    return;
+  }
+  if (id === "components/card/with-action") {
+    await page.getByRole("button", { name: "Выполнить действие" }).click();
+    await page.getByRole("status").filter({ hasText: "Выполнено: 1" }).waitFor();
+    return;
+  }
+  if (id.startsWith("components/modal/")) {
+    const modal = page.getByRole("dialog");
+    await modal.getByRole("button", { name: "Отмена" }).click();
+    await modal.waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: "Открыть" }).click();
+    await modal.waitFor();
+    await page.keyboard.press("Escape");
+    await modal.waitFor({ state: "hidden" });
+    return;
+  }
+  if (!id.startsWith("screens/character-profile/")) return;
   const state = id.split("/").at(-1)!;
   if (state === "page-loading") {
     await page.getByRole("status").filter({ hasText: "Загружаем…" }).waitFor();
@@ -253,7 +349,7 @@ export async function smokeDesign(
     await preview.getByText("Доставлено", { exact: true }).waitFor();
 
     const cases = [
-      { id: profile, artifact: "opendesign-build/pages/prototypes/profile/v1/name-taken.html", alert: conflict },
+      { id: profile, artifact: "opendesign-build/pages/prototypes/profile/v2/index.html?state=name-taken", alert: conflict },
       { id: field, artifact: "prototypes/characters/v1/name-error.html", alert: "Минимум 2 символа" },
     ];
     for (const [site, size, mode] of [[root, "desktop", "overlay"], [nested, "mobile", "wipe"]] as const) {
@@ -271,8 +367,14 @@ export async function smokeDesign(
       compare: "1",
     });
     await page.goto(root + "#" + alternateProfile);
-    await preview.getByRole("heading", { name: "Каспиан Верт", exact: true }).waitFor();
     const comparisonFrames = page.locator(".preview__comparison iframe");
+    await comparisonFrames.nth(1).waitFor({ state: "attached" });
+    for (const pane of await comparisonFrames.all()) {
+      await pane.contentFrame().getByRole("heading", { name: "Каспиан Верт", exact: true }).waitFor();
+    }
+    alternateProfile.set("fixture", "unknown-fixture");
+    await page.goto(root + "#" + alternateProfile);
+    await comparisonFrames.first().waitFor({ state: "detached" });
     assert.equal(await comparisonFrames.count(), 0);
     await page.getByRole("button", { name: "Сравнить на эталонных данных" }).click();
     await comparisonFrames.nth(1).waitFor({ state: "attached" });
@@ -294,10 +396,9 @@ export async function smokeDesign(
     const catalogFrames = catalogSections.flatMap(section =>
       section.items.flatMap(item => Object.entries(item.frames).flatMap(([key, file]) => {
         const id = frameId(file);
-        return id ? [{ id, artifact: artifactPreviewFile(item, key) }] : [];
+        return id ? [{ id, artifact: artifactPreviewHref(item, key), section: section.id }] : [];
       })),
     );
-    assert.ok(catalogFrames.length > 10, "Каталог должен содержать Vue-фреймы.");
     const accessibility: { frame: string; violations: unknown[] }[] = [];
     for (const { id: file } of catalogFrames) {
       await page.goto(frame(file));
@@ -324,16 +425,22 @@ export async function smokeDesign(
     const pairs = catalogFrames.flatMap(({ id, artifact }) =>
       artifact ? [{ id, artifact }] : [],
     );
-    assert.ok(pairs.length >= 12, "Должны быть зарегистрированы пары экранов и полей.");
+    const required = catalogFrames.filter(({ section }) => section === "screens" || section === "components");
+    assert.deepEqual(required.filter(({ artifact }) => !artifact).map(({ id }) => id), [], "У состояния отсутствует HTML-макет");
+    assert.deepEqual(catalogFrames.filter(({ id }) => id.startsWith("screens/characters/")).map(({ id }) => id.slice("screens/characters/".length)).sort(),
+      Object.keys(characterListStates).sort(), "Каталог должен покрывать сценарии из утверждённого артефакта");
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       for (const pair of pairs) {
         let fieldSnapshot: Buffer | undefined;
         const profileBounds = [];
+        const content = [];
         for (const [side, url] of [["vue", frame(pair.id)], ["html", below(root, pair.artifact)]] as const) {
           await page.goto(url);
           await page.mouse.move(0, 0);
-          await page.locator("main > *").first().waitFor({ state: "attached" });
+          await page.locator("main > *").first().waitFor({ state: "attached" }).catch((cause) => {
+            throw new Error(`Нет содержимого у ${pair.id} · ${side}: ${url}`, { cause });
+          });
           await page.evaluate(() => document.fonts.ready);
           assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), url);
           const filename = pair.id.replaceAll("/", "-") + `-${side}-${viewport.width}.png`;
@@ -356,13 +463,15 @@ export async function smokeDesign(
           }
           const results = await new axe({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
           assert.deepEqual(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], url);
-          await assertPair(page, pair.id).catch((cause) => {
+          if (pair.id.startsWith("components/")) content.push(await componentContent(page, pair.id));
+          await assertPair(page, pair.id, side).catch((cause) => {
             throw new Error(`${pair.id} · ${side} · ${viewport.width}px`, { cause });
           });
         }
         if (pair.id === profile) {
           assert.deepEqual(profileBounds[0], profileBounds[1], `Геометрия формы профиля расходится на ${viewport.width}px.`);
         }
+        if (content.length) assert.deepEqual(content[0], content[1], `Текст или доступные действия расходятся: ${pair.id} · ${viewport.width}px`);
       }
     }
 
@@ -387,9 +496,6 @@ export async function smokeDesign(
     await page.getByRole("button", { name: "Сохранить" }).click();
     await page.locator("button[is-loading]").waitFor();
     await page.locator("button[is-loading]").waitFor({ state: "detached" });
-    await page.goto(frame("components/card/with-action"));
-    await page.getByRole("button").click();
-    assert.match(await page.getByRole("status").innerText(), /1/);
     await page.goto(frame("components/button/links"));
     const external = page.getByRole("link", { name: "Внешняя ссылка" });
     assert.equal(await external.getAttribute("href"), "https://example.com");
@@ -413,7 +519,6 @@ export async function smokeDesign(
     await page.goto(frame("screens/characters/remove-error"));
     const firstCardLink = page.getByRole("link", { name: originalName });
     const firstRemove = page.getByRole("button", { name: "Удалить" }).first();
-    await firstRemove.click();
     await page.getByRole("alert").filter({ hasText: "Не удалось удалить персонажа" }).waitFor();
     assert.ok(await firstCardLink.isVisible());
     assert.ok(await firstRemove.isEnabled());

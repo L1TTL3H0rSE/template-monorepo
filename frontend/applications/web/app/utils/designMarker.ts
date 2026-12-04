@@ -1,39 +1,44 @@
-import type { ObjectDirective } from "vue";
+import { inject, type DirectiveBinding, type ObjectDirective } from "vue";
 
 interface DesignMarker {
   frame: string;
   element?: string;
+  fixture?: string;
 }
 
-export function designMarkerAttrs(marker: DesignMarker, screen = false) {
-  return {
-    "data-design-frame": marker.frame,
-    "data-design-element": marker.element,
-    "data-design-screen": screen ? marker.frame : undefined,
-  };
-}
+export const designMarkersEnabled = Symbol("designMarkersEnabled");
 
-function mark(
-  element: HTMLElement,
-  {
-    value,
-    arg,
-  }: Parameters<
-    NonNullable<ObjectDirective<HTMLElement, DesignMarker>["mounted"]>
-  >[1],
-) {
-  const attrs = designMarkerAttrs(value, arg === "screen");
-  for (const [name, content] of Object.entries(attrs)) {
-    if (content === undefined) {
-      element.removeAttribute(name);
-    } else {
-      element.setAttribute(name, content);
+export function useDesignMarkers() {
+  const enabled = inject(designMarkersEnabled, true);
+
+  function designMarkerAttrs(marker: DesignMarker, screen = false) {
+    if (enabled) {
+      return {
+        "data-design-frame": marker.frame,
+        "data-design-element": marker.element,
+        "data-design-screen": screen ? marker.frame : undefined,
+        "data-design-fixture": marker.fixture,
+      };
     }
   }
-}
 
-export const vDesignFrame: ObjectDirective<HTMLElement, DesignMarker> = {
-  mounted: mark,
-  updated: mark,
-  getSSRProps: ({ value, arg }) => designMarkerAttrs(value, arg === "screen"),
-};
+  function mark(
+    element: HTMLElement,
+    { value, arg }: DirectiveBinding<DesignMarker>,
+  ) {
+    const attrs = designMarkerAttrs(value, arg === "screen");
+    for (const [name, content] of Object.entries(attrs ?? {})) {
+      if (content === undefined) {
+        element.removeAttribute(name);
+      } else {
+        element.setAttribute(name, content);
+      }
+    }
+  }
+
+  const vDesignFrame: ObjectDirective<HTMLElement, DesignMarker> = {
+    mounted: mark,
+    updated: mark,
+  };
+  return { designMarkerAttrs, vDesignFrame };
+}

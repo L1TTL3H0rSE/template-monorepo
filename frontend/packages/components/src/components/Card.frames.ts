@@ -1,5 +1,12 @@
 import type { FrameGroup } from "@starter/design-catalog/model";
 
+const states = {
+  elevated: "С тенью",
+  outlined: "С границей",
+  "with-footer": "С подвалом",
+  "with-action": "С действием",
+};
+
 export default {
   group: "components/card",
   section: "components",
@@ -8,12 +15,11 @@ export default {
   order: 2,
   width: 620,
   height: 360,
-  states: {
-    elevated: "С тенью",
-    outlined: "С границей",
-    "with-footer": "С подвалом",
-    "with-action": "С действием",
-  },
+  states,
   artifacts: {},
+  artifactScenarios: {
+    file: "design-system/frames/card.html",
+    states: Object.keys(states),
+  },
   primitive: "Card",
 } satisfies FrameGroup;

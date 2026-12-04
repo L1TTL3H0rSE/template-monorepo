@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Поля персонажа</title>
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
+  <style>
+    .sample { padding: var(--spacing-07); }
+    .text-field { max-width: 320px; }
+  </style>
+</head>
+<body>
+  <main class="sample" data-frame><div data-example></div></main>
+  <template data-state="search">
+    <div class="text-field" size="medium">
+      <input class="text-field__input" type="search" aria-label="Поиск по имени" placeholder="Поиск по имени" aria-describedby="hint">
+      <p class="text-field__description" id="hint">Поиск начинается с двух символов</p>
+    </div>
+  </template>
+  <template data-state="profile-name">
+    <div class="text-field" size="medium" data-design-element="profile-name">
+      <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
+      <input class="text-field__input" type="text" id="name" required value="Эйра Полуночная" aria-describedby="instruction">
+      <p class="text-field__instruction" id="instruction">От 2 до 60 символов</p>
+    </div>
+  </template>
+  <template data-state="profile-name-short">
+    <div class="text-field" size="medium" data-design-element="profile-name" invalid>
+      <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
+      <input class="text-field__input" type="text" id="name" required aria-invalid="true" aria-describedby="instruction error" data-clear-error="error">
+      <p class="text-field__instruction" id="instruction">От 2 до 60 символов</p>
+      <p class="text-field__description" id="error" role="alert">Минимум 2 символа</p>
+    </div>
+  </template>
+  <template data-state="profile-name-long">
+    <div class="text-field" size="medium" data-design-element="profile-name" invalid>
+      <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
+      <input class="text-field__input" type="text" id="name" required value="ААААААААААААААААААААААААААААААААААААААААААААААААААААААААААААА" aria-invalid="true" aria-describedby="instruction error" data-clear-error="error">
+      <p class="text-field__instruction" id="instruction">От 2 до 60 символов</p>
+      <p class="text-field__description" id="error" role="alert">Максимум 60 символов</p>
+    </div>
+  </template>
+  <script src="../../../design-system/samples.js"></script>
+</body>
+</html>

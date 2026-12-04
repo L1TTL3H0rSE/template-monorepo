@@ -1,4 +1,4 @@
-import type { FeedbackThread } from "../feedback";
+import { feedbackFrame, type FeedbackThread } from "../feedback.ts";
 
 export function feedbackLink(current: string, thread: FeedbackThread) {
   const { context } = thread;
@@ -8,7 +8,8 @@ export function feedbackLink(current: string, thread: FeedbackThread) {
     .replace(/\/latest(?=\/|$)/u, revision)
     .replace(/\/rev\/[^/]+(?=\/|$)/u, revision);
   const params = new URLSearchParams(url.hash.slice(1));
-  params.set("frame", context.frame);
+  params.delete("reference");
+  params.set("frame", feedbackFrame(context));
   params.set("thread", thread.id);
   params.set("device", context.viewport.width <= 640 ? "mobile" : "desktop");
   if (

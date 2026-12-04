@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  artifactPreviewFile,
+  artifactPreviewHref,
   assembleCatalog,
+  matchesArtifactFixture,
   registeredRoutes,
   withPublication,
   type FrameGroup,
@@ -62,6 +65,43 @@ test("описание связывает состояние, маршрут и 
       ),
     /Некорректная пара/,
   );
+});
+test("у сценариев общий исходник, а у каждого превью свои состояние и данные", () => {
+  const file = "prototypes/orders/v2/Мои заказы.html";
+  const group: FrameGroup = {
+    ...descriptor,
+    artifacts: {},
+    states: { empty: "Пусто", busy: "Загрузка" },
+    artifactScenarios: { file, states: ["empty", "busy"] },
+    activeRoute: "/orders",
+    artifactFixtures: ["sample-1"],
+    legacyArtifacts: descriptor.artifacts,
+  };
+  const item = assembleCatalog([group], sections).sections[0]!.items[0]!;
+  const preview = "opendesign-build/pages/" + file;
+  assert.equal(artifactPreviewFile(item, "empty"), preview);
+  assert.equal(item.artifacts?.busy, file);
+  assert.equal(item.legacyArtifacts?.empty, "prototypes/orders/empty.html");
+  assert.equal(artifactPreviewHref(item, "empty"), preview + "?state=empty");
+  assert.equal(
+    artifactPreviewHref(item, "busy", "sample-1"),
+    preview + "?state=busy&fixture=sample-1",
+  );
+  assert.equal(matchesArtifactFixture(item, "another"), false);
+  for (const [states, expected] of [
+    [["empty"], /Нет HTML-макета.*busy/u],
+    [["empty", "unknown"], /Неизвестный или повторный.*unknown/u],
+    [["empty", "busy", "empty"], /Неизвестный или повторный.*empty/u],
+  ] as const) {
+    assert.throws(
+      () =>
+        assembleCatalog(
+          [{ ...group, artifactScenarios: { file, states: [...states] } }],
+          sections,
+        ),
+      expected,
+    );
+  }
 });
 test("параметры примера сохраняют скаляры и текст, доступные контролам", () => {
   const values = playgroundValues(

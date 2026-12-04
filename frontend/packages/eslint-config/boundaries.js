@@ -157,7 +157,10 @@ export default function boundaries(configUrl) {
               (!imported || imported.root === project) &&
               !(
                 /\.frames?\.(?:vue|ts)$/u.test(local) &&
-                slash(relative(source, target)).startsWith("adapters/mock/")
+                (slash(relative(source, target)).startsWith("adapters/mock/") ||
+                  /^opendesign\/prototypes\/[\w-]+\/v\d+\/scenarios\.(?:json|ts)$/u.test(
+                    slash(relative(workspace, target)),
+                  ))
               ) &&
               !isPresentation(slash(relative(source, target)))))
         ) {

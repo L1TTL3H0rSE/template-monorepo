@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,6 +19,11 @@ jobs:
       - run: npm ci --prefix scripts/e2e --no-audit --no-fund
       - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs install --frozen-lockfile
         working-directory: frontend
+      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs check:design
+        working-directory: frontend
+      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs design:prepare
+        working-directory: frontend
+      - run: git diff --exit-code -- frontend/opendesign/design-system
       - run: node scripts/e2e/node_modules/playwright/cli.js install --with-deps chromium
       - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs --filter ./packages/components test --project browser
         working-directory: frontend

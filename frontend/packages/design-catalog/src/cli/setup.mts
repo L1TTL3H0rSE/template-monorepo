@@ -24,6 +24,7 @@ const systemFiles = [
   "DESIGN.md",
   "tokens.css",
   "components.html",
+  "samples.js",
   "catalog.json",
   "manifest.json",
 ];

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 import rawSource from "../src/design-tokens.json" with { type: "json" };
 
@@ -30,9 +30,14 @@ const source: {
 
 const banner =
   "Сгенерировано из src/design-tokens.json. Измените токен и запустите pnpm generate.";
+export function writeChanged(file: URL, content: string) {
+  if (!existsSync(file) || readFileSync(file, "utf8") !== content) {
+    writeFileSync(file, content);
+  }
+}
 const src = (file: string) => new URL("../src/" + file, import.meta.url);
 const scss = (file: string, content: string) =>
-  writeFileSync(
+  writeChanged(
     src("assets/scss/" + file),
     "// " + banner + "\n\n" + content + "\n",
   );
@@ -190,7 +195,7 @@ scss(
   ].join("\n"),
 );
 
-writeFileSync(
+writeChanged(
   src("utils/_breakpoints.ts"),
   [
     "/* " + banner + " */",
@@ -218,7 +223,7 @@ export const tokenCatalog = {
   modalWidths: named(modalWidths),
   typography: Object.fromEntries(typography),
 };
-writeFileSync(
+writeChanged(
   src("design-tokens.generated.json"),
   JSON.stringify(tokenCatalog, null, 2) + "\n",
 );

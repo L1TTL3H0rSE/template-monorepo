@@ -1,3 +1,5 @@
+import { isArtifactHtmlPath } from "./urls.ts";
+
 export interface FrameGroup {
   group: string;
   section: string;
@@ -8,8 +10,11 @@ export interface FrameGroup {
   controls?: CatalogControl[];
   keys?: Record<string, string>;
   artifacts?: Record<string, string>;
+  artifactScenarios?: { file: string; states: string[] };
+  legacyArtifacts?: Record<string, string>;
   activeRoute?: string;
   artifactFixture?: string;
+  artifactFixtures?: string[];
   routes?: Record<string, { state: string; fixture?: string }>;
   primitive?: string;
   width?: number;
@@ -31,9 +36,12 @@ export interface CatalogItem {
   referenceVersions?: Record<string, string>;
   activeRoute?: string;
   artifactFixture?: string;
+  artifactFixtures?: string[];
   controls: CatalogControl[];
   frames: Record<string, string>;
   artifacts?: Record<string, string>;
+  scenarioIds?: Record<string, string>;
+  legacyArtifacts?: Record<string, string>;
 }
 export interface CatalogSection {
   id: string;
@@ -75,6 +83,29 @@ export function artifactPreviewFile(item: CatalogItem, key: string) {
   const file = item.artifacts?.[key];
   return file && item.activeRoute ? "opendesign-build/pages/" + file : file;
 }
+export function matchesArtifactFixture(item: CatalogItem, fixture?: string) {
+  return (
+    !fixture ||
+    item.artifactFixture === fixture ||
+    !!item.artifactFixtures?.includes(fixture)
+  );
+}
+export function artifactPreviewHref(
+  item: CatalogItem,
+  key: string,
+  fixture?: string,
+) {
+  const file = artifactPreviewFile(item, key);
+  const state = item.scenarioIds?.[key];
+  if (!file || !state) {
+    return file;
+  }
+  const query = new URLSearchParams({ state });
+  if (fixture && item.artifactFixtures?.includes(fixture)) {
+    query.set("fixture", fixture);
+  }
+  return file + "?" + query;
+}
 
 export function assembleCatalog(
   descriptors: FrameGroup[],
@@ -100,9 +131,10 @@ export function assembleCatalog(
       states: { ...base.states },
       artifacts: { ...base.artifacts },
     };
-    for (const ext of descriptors.filter(
-      (e) => e.extend && e.group === base.group,
-    )) {
+    const extensions = descriptors.filter(
+      (entry) => entry.extend && entry.group === base.group,
+    );
+    for (const ext of extensions) {
       for (const state of Object.keys(ext.states)) {
         if (Object.hasOwn(group.states, state)) {
           throw new Error("Повторный фрейм: " + base.group + "/" + state);
@@ -129,6 +161,7 @@ export function assembleCatalog(
     const key = (id: string) => group.keys?.[id] ?? (controls.length ? id : "");
     const frames: Record<string, string> = {};
     const artifacts: Record<string, string> = {};
+    const scenarioIds: Record<string, string> = {};
     for (const { id } of options) {
       if (!/^[\w-]+$/u.test(id) || Object.hasOwn(frames, key(id))) {
         throw new Error("Некорректное состояние: " + group.group + "/" + id);
@@ -146,10 +179,42 @@ export function assembleCatalog(
       frames[key(id)] = legacyFrameFile(group.group + "/" + id);
     }
     for (const [id, path] of Object.entries(group.artifacts)) {
-      if (!Object.hasOwn(group.states, id) || !path.endsWith(".html")) {
+      if (!Object.hasOwn(group.states, id) || !isArtifactHtmlPath(path)) {
         throw new Error("Некорректная пара: " + group.group + "/" + id);
       }
       artifacts[key(id)] = path;
+    }
+    const scenarios = [base, ...extensions].flatMap(
+      (description) => description.artifactScenarios ?? [],
+    );
+    for (const { file, states } of scenarios) {
+      if (!isArtifactHtmlPath(file)) {
+        throw new Error("Некорректный исходник HTML-сценариев: " + file);
+      }
+      for (const id of states) {
+        if (
+          !Object.hasOwn(group.states, id) ||
+          Object.hasOwn(artifacts, key(id))
+        ) {
+          throw new Error(
+            "Неизвестный или повторный HTML-сценарий: " +
+              group.group +
+              "/" +
+              id,
+          );
+        }
+        artifacts[key(id)] = file;
+        scenarioIds[key(id)] = id;
+      }
+    }
+    if (scenarios.length) {
+      for (const id of Object.keys(group.states)) {
+        if (!Object.hasOwn(artifacts, key(id))) {
+          throw new Error(
+            "Нет HTML-макета для состояния " + group.group + "/" + id,
+          );
+        }
+      }
     }
     section.items.push({
       id: group.group.split("/").at(-1)!,
@@ -161,9 +226,19 @@ export function assembleCatalog(
       controls,
       frames,
       artifacts,
+      scenarioIds,
+      legacyArtifacts: Object.fromEntries(
+        Object.entries(group.legacyArtifacts ?? {}).map(([id, path]) => {
+          if (!Object.hasOwn(group.states, id)) {
+            throw new Error("Неизвестное состояние прежнего макета: " + id);
+          }
+          return [key(id), path];
+        }),
+      ),
       primitive: group.primitive,
       activeRoute: group.activeRoute,
       artifactFixture: group.artifactFixture,
+      artifactFixtures: group.artifactFixtures,
     });
   }
   for (const entry of descriptors) {
@@ -182,7 +257,8 @@ export function catalogUses(
     section.items.some(
       (item) =>
         Object.values(item.frames).includes(file) ||
-        Object.values(item.artifacts ?? {}).includes(file),
+        Object.values(item.artifacts ?? {}).includes(file) ||
+        Object.values(item.legacyArtifacts ?? {}).includes(file),
     ),
   );
 }

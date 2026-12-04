@@ -8,11 +8,18 @@ export interface FeedbackContext {
   selector?: string;
   /** Координаты внутри viewport, каждая в диапазоне от 0 до 1. */
   point?: { x: number; y: number };
+  scroll?: { x: number; y: number };
   showcaseRevision: string;
   frame: string;
   fixture?: string;
   side: "html" | "vue";
   mode?: string;
+}
+
+export function feedbackFrame(context: FeedbackContext) {
+  return context.mode === "product" && context.screen
+    ? context.screen
+    : context.frame;
 }
 
 export type FeedbackStatus = "open" | "in-progress" | "resolved";

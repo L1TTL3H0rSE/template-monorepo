@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Карточка персонажа</title>
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
+  <style>
+    main { padding: var(--spacing-07); }
+    .card { max-width: 420px; }
+    .character-card__item { display: flex; align-items: center; gap: var(--spacing-05); }
+    .character-card__meta { display: flex; flex-direction: column; gap: var(--spacing-02); min-width: 0; }
+    .character-card__name { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="card" variant="outlined" padding="compact">
+      <div class="card__body">
+        <div class="character-card__item">
+          <span class="avatar" size="large" aria-hidden="true"><span class="avatar__fallback">ЭП</span></span>
+          <div class="character-card__meta">
+            <h5 class="character-card__name"><a href="../../../opendesign-build/frame.html?frame=screens%2Fcharacter-profile%2Fview&amp;fixture=11111111-1111-1111-1111-111111111111">Эйра Полуночная</a></h5>
+            <span class="badge" tone="success" subtle>Опубликован</span>
+          </div>
+        </div>
+      </div>
+      <footer class="card__footer">
+        <button class="button" type="button" size="small" variant="text" color="error"><span class="button__label">Удалить</span></button>
+      </footer>
+    </section>
+    <p role="status" hidden></p>
+  </main>
+  <script>
+    document.querySelector(".card__footer button").addEventListener("click", () => {
+      document.querySelector(".card").remove();
+      const status = document.querySelector("[role=status]");
+      status.hidden = false;
+      status.textContent = "Карточка удалена.";
+    });
+  </script>
+</body>
+</html>

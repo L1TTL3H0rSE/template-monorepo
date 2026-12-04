@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   feedbackPin,
+  usesDocumentScroll,
   type FeedbackSurface,
 } from "../src/catalog/feedbackFrames.ts";
 import { feedbackLink } from "../src/catalog/feedbackLink.ts";
@@ -20,6 +21,7 @@ const thread: FeedbackThread = {
     mode: "wipe",
     viewport: { width: 390, height: 844 },
     point: { x: 0.25, y: 0.5 },
+    scroll: { x: 0, y: 100 },
   },
   comments: [],
   createdAt: "2026-12-03",
@@ -41,6 +43,32 @@ test("direct link keeps the pinned revision and exact compare state", () => {
     mode: "wipe",
     fixture: "taken-name",
   });
+});
+
+test("nested scrolling and sticky elements cannot produce document coordinates", () => {
+  const body = {};
+  const ancestor = { parentElement: body };
+  const target = { parentElement: ancestor } as unknown as HTMLElement;
+  const normal = {
+    position: "static",
+    overflowX: "visible",
+    overflowY: "visible",
+  };
+  let style = normal;
+  const surface = {
+    document: {
+      body,
+      defaultView: {
+        getComputedStyle: (element: unknown) =>
+          element === ancestor ? style : normal,
+      },
+    },
+  } as unknown as FeedbackSurface;
+  assert.equal(usesDocumentScroll(surface, target), true);
+  style = { ...normal, overflowY: "auto" };
+  assert.equal(usesDocumentScroll(surface, target), false);
+  style = { ...normal, position: "sticky" };
+  assert.equal(usesDocumentScroll(surface, target), false);
 });
 
 test("direct link restores the original single view after compare", () => {
@@ -65,6 +93,10 @@ test("direct link restores the original single view after compare", () => {
 
 test("coordinate fallback follows the scaled iframe and expires at another viewport", () => {
   const surface = {
+    document: {
+      querySelector: () => null,
+      defaultView: { scrollX: 0, scrollY: 200 },
+    },
     frame: {
       clientWidth: 390,
       clientHeight: 844,
@@ -75,16 +107,108 @@ test("coordinate fallback follows the scaled iframe and expires at another viewp
         height: 422,
       }),
     },
-  } as FeedbackSurface;
-  assert.deepEqual(feedbackPin(surface, thread.context), {
+  } as unknown as FeedbackSurface;
+  assert.deepEqual(feedbackPin(surface, thread.context).pin, {
     left: 128.75,
-    top: 311,
+    top: 261,
   });
-  assert.equal(
+  assert.match(
     feedbackPin(surface, {
       ...thread.context,
       viewport: { width: 1280, height: 800 },
-    }),
-    undefined,
+    }).reason!,
+    /исходный размер/u,
   );
+  assert.match(
+    feedbackPin(surface, { ...thread.context, scroll: undefined }).reason!,
+    /координат/u,
+  );
+});
+
+test("legacy product thread opens the captured screen with its fixture", () => {
+  const url = new URL(
+    feedbackLink("https://design.example/rev/older/#compare=1", {
+      ...thread,
+      context: {
+        ...thread.context,
+        mode: "product",
+        side: "vue",
+        frame: "components/text-field/with-error",
+        screen: "screens/character-profile/invalid",
+      },
+    }),
+  );
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(url.hash.slice(1))), {
+    frame: "screens/character-profile/invalid",
+    thread: "thread",
+    device: "mobile",
+    side: "vue",
+    fixture: "taken-name",
+  });
+});
+
+test("semantic product pin uses a visible marker at another viewport size", (t) => {
+  Object.defineProperty(globalThis, "CSS", {
+    configurable: true,
+    value: { escape: (value: string) => value },
+  });
+  t.after(() => Reflect.deleteProperty(globalThis, "CSS"));
+  let visible = true;
+  let offset = 0;
+  const element = {
+    contains: (target: unknown) => target === element,
+    checkVisibility: () => visible,
+    getBoundingClientRect: () => ({
+      width: 120,
+      height: 20,
+      left: 20,
+      top: 60 + offset,
+      right: 140,
+      bottom: 80 + offset,
+    }),
+  };
+  const surface = {
+    document: {
+      querySelector: (selector: string) =>
+        selector === '[data-design-element="save"]'
+          ? element
+          : {
+              dataset: {
+                designScreen: "screens/profile/edit",
+                designFixture: "taken-name",
+              },
+            },
+      elementFromPoint: () => element,
+    },
+    frame: {
+      clientWidth: 1280,
+      clientHeight: 800,
+      getBoundingClientRect: () => ({
+        left: 30,
+        top: 40,
+        width: 640,
+        height: 400,
+      }),
+    },
+  } as unknown as FeedbackSurface;
+  const context = {
+    ...thread.context,
+    mode: "product",
+    element: "save",
+    screen: "screens/profile/edit",
+  };
+  assert.deepEqual(feedbackPin(surface, context).pin, { left: 70, top: 75 });
+  assert.match(
+    feedbackPin(surface, { ...context, fixture: "other" }).reason!,
+    /изменились/u,
+  );
+  assert.match(
+    feedbackPin(surface, { ...context, screen: "screens/profile/view" })
+      .reason!,
+    /состояние/u,
+  );
+  offset = 800;
+  assert.match(feedbackPin(surface, context).reason!, /видимой области/u);
+  visible = false;
+  assert.match(feedbackPin(surface, context).reason!, /скрыт/u);
 });

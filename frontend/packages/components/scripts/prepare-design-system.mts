@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { discoverFrames } from "@starter/design-catalog/discover";
 import { compileString } from "sass-embedded";
 import ts from "typescript";
+import { parse } from "vue/compiler-sfc";
 import { createChecker } from "vue-component-meta";
 
 import { components } from "./component-contracts.mts";
-import { tokenCatalog } from "./generate-tokens.mts";
+import { tokenCatalog, writeChanged } from "./generate-tokens.mts";
 
 const source = new URL("../src/components/", import.meta.url);
 const target = new URL("../../../opendesign/design-system/", import.meta.url);
@@ -50,6 +53,8 @@ html:has(dialog.modal__window[open]) { overflow: hidden; }`,
 ];
 const catalog = [];
 const sections = [];
+const project = new URL("../", target);
+const frameGroups = discoverFrames([fileURLToPath(source)]);
 for (const file of componentFiles) {
   const name = file.slice(0, -4);
   const contract = components[name];
@@ -57,8 +62,12 @@ for (const file of componentFiles) {
     contract,
     `Добавьте описание HTML-контракта для ${name} в component-contracts.mts`,
   );
-  const sfc = readFileSync(new URL(file, source), "utf8");
-  const meta = checker.getComponentMeta(fileURLToPath(new URL(file, source)));
+  const url = new URL(file, source);
+  const { descriptor, errors } = parse(readFileSync(url, "utf8"), {
+    filename: file,
+  });
+  assert.equal(errors.length, 0, `${file}: ${errors.join("\n")}`);
+  const meta = checker.getComponentMeta(fileURLToPath(url));
   const props = meta.props
     .filter((property) => !property.global)
     .map((property) => {
@@ -136,13 +145,162 @@ for (const file of componentFiles) {
     description,
   }));
 
-  for (const style of sfc.matchAll(
-    /<style lang="scss">([\s\S]*?)<\/style>/gu,
-  )) {
-    styles.push(compile('@use "api" as *;\n' + style[1]!));
+  for (const style of descriptor.styles) {
+    assert.ok(
+      !style.scoped &&
+        !style.module &&
+        !style.src &&
+        (!style.lang || ["css", "scss"].includes(style.lang)),
+      `${file}: HTML-каталог поддерживает встроенные глобальные блоки CSS и SCSS.`,
+    );
+    styles.push(
+      style.lang === "scss"
+        ? compile('@use "api" as *;\n' + style.content)
+        : style.content.trim(),
+    );
   }
 
-  const { states, slots: _slots, example: _example, ...metadata } = contract;
+  const { slots: _slots, example: _example, ...metadata } = contract;
+  const scenarios = frameGroups.find(
+    ({ primitive }) => primitive === name,
+  )?.artifactScenarios;
+  assert.ok(scenarios, `${name}: укажите HTML-страницу в artifactScenarios.`);
+  const sampleUrl = new URL(scenarios.file, project);
+  const document = `<template>${readFileSync(sampleUrl, "utf8")}</template>`;
+  const samples = parse(document, { filename: scenarios.file });
+  assert.equal(
+    samples.errors.length,
+    0,
+    `${scenarios.file}: ${samples.errors.join("\n")}`,
+  );
+  const elementsInDocument = [
+    ...(samples.descriptor.template?.ast?.children ?? []),
+  ];
+  const states = new Map<string, string>();
+  const registered = new Set(scenarios.states);
+  for (const element of elementsInDocument) {
+    if (!("tag" in element)) {
+      continue;
+    }
+    if (element.tag !== "template") {
+      elementsInDocument.push(...element.children);
+      continue;
+    }
+    const marker = element.props.find(
+      (property) => property.name === "data-state",
+    );
+    if (!marker || !("value" in marker)) {
+      continue;
+    }
+    const state = marker.value?.content;
+    assert.ok(
+      state && /^[\w-]+$/u.test(state) && !states.has(state),
+      `${scenarios.file}: некорректный или повторный data-state="${state ?? ""}".`,
+    );
+    if (
+      element.props.some((property) => property.name === "data-gallery-only")
+    ) {
+      assert.ok(
+        !registered.has(state),
+        `${scenarios.file}: уберите data-gallery-only у зарегистрированного сценария "${state}".`,
+      );
+    } else {
+      assert.ok(
+        registered.has(state),
+        `${scenarios.file}: зарегистрируйте состояние "${state}" в artifactScenarios файла *.frames.ts.`,
+      );
+    }
+    const start: number | undefined = element.children[0]?.loc.start.offset;
+    const end = element.children.at(-1)?.loc.end.offset;
+    assert.ok(
+      start !== undefined && end !== undefined,
+      `${scenarios.file}: HTML-пример ${state} пуст.`,
+    );
+    let markup = document.slice(start, end);
+    const links: { from: number; to: number; text: string }[] = [];
+    const nodes = [...element.children];
+    const elements: { tag: string; attributes: Map<string, string> }[] = [];
+    for (const node of nodes) {
+      if ("tag" in node) {
+        nodes.push(...node.children);
+        const attributes = new Map<string, string>();
+        for (const property of node.props) {
+          if ("value" in property && property.value) {
+            const { content, loc } = property.value;
+            attributes.set(property.name, content);
+            if (
+              ["href", "src", "poster"].includes(property.name) &&
+              content.trim() &&
+              !/^(?:[\w+.-]+:|[#/])/u.test(content.trim())
+            ) {
+              const asset = new URL(
+                content,
+                "https://design.invalid/" + scenarios.file,
+              );
+              const link =
+                posix.relative("/design-system", asset.pathname) +
+                asset.search +
+                asset.hash;
+              links.push({
+                from: loc.start.offset - start,
+                to: loc.end.offset - start,
+                text: '"' + escape(link).replaceAll('"', "&quot;") + '"',
+              });
+            }
+          }
+        }
+        elements.push({ tag: node.tag, attributes });
+      }
+    }
+    for (const { from, to, text } of links.sort((a, b) => b.from - a.from)) {
+      markup = markup.slice(0, from) + text + markup.slice(to);
+    }
+    states.set(state, markup);
+    const targets = new Map(
+      elements.map(({ tag, attributes }) => [attributes.get("id"), tag]),
+    );
+    for (const { attributes } of elements) {
+      for (const attribute of [
+        "for",
+        "aria-describedby",
+        "aria-labelledby",
+        "data-open-dialog",
+        "data-clear-error",
+      ]) {
+        for (const id of attributes.get(attribute)?.split(/\s+/u) ?? []) {
+          assert.ok(
+            targets.has(id),
+            `${name}/${state}: ${attribute} ссылается на отсутствующий #${id}`,
+          );
+          if (attribute === "data-open-dialog") {
+            assert.equal(
+              targets.get(id),
+              "dialog",
+              `${name}/${state}: #${id} должен быть диалогом.`,
+            );
+          }
+          if (attribute === "data-clear-error") {
+            assert.ok(
+              attributes.get("aria-describedby")?.split(/\s+/u).includes(id),
+              `${name}/${state}: добавьте #${id} в aria-describedby поля.`,
+            );
+          }
+        }
+      }
+    }
+    if (name === "TextField" && state === "invalid") {
+      assert.ok(
+        elements.some(({ attributes }) => attributes.has("data-clear-error")),
+        "TextField/invalid: укажите ошибку, которую нужно скрыть после ввода.",
+      );
+    }
+  }
+  for (const state of scenarios.states) {
+    assert.ok(
+      states.has(state),
+      `${name}/${state}: отсутствует авторский HTML-пример.`,
+    );
+  }
   catalog.push({
     id: id(name),
     name,
@@ -150,7 +308,7 @@ for (const file of componentFiles) {
     slots,
     events,
     ...metadata,
-    states: Object.keys(states).map((state) => ({
+    states: [...states.keys()].map((state) => ({
       id: state,
       url: `components.html#${id(name)}-${state}`,
     })),
@@ -158,7 +316,7 @@ for (const file of componentFiles) {
   sections.push(
     `<section aria-labelledby="${id(name)}">\n<h2 id="${id(name)}">${name}</h2>\n` +
       `<p>${escape(metadata.behavior)}</p>\n` +
-      Object.entries(states)
+      [...states]
         .map(
           ([state, snippet]) =>
             `<h3 id="${id(name)}-${state}">${escape(state)}</h3>\n<div class="sample">${snippet}</div>\n` +
@@ -195,24 +353,13 @@ const html = `<!doctype html>
     <p><a href="catalog.json">Контракты, props и токены в JSON</a></p>
     ${sections.join("\n    ")}
   </main>
-  <script>
-    document.querySelectorAll("[data-open-dialog]").forEach((button) => {
-      button.addEventListener("click", () => document.getElementById(button.dataset.openDialog).showModal());
-    });
-    document.querySelector("#sample-name").addEventListener("input", (event) => {
-      const field = event.target;
-      field.closest(".text-field").removeAttribute("invalid");
-      field.removeAttribute("aria-invalid");
-      field.setAttribute("aria-describedby", "sample-name-instruction");
-      document.querySelector("#sample-name-error").hidden = true;
-    });
-  </script>
+  <script src="samples.js"></script>
 </body>
 </html>
 `;
-writeFileSync(new URL("tokens.css", target), styles.join("\n\n") + "\n");
-writeFileSync(new URL("components.html", target), html);
-writeFileSync(
+writeChanged(new URL("tokens.css", target), styles.join("\n\n") + "\n");
+writeChanged(new URL("components.html", target), html);
+writeChanged(
   new URL("catalog.json", target),
   JSON.stringify({ components: catalog, tokens: tokenCatalog }, null, 2) + "\n",
 );

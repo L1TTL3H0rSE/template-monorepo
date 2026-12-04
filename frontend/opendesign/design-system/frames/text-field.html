@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TextField</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <style>
+    .sample { padding: var(--spacing-07); }
+    .samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-05); }
+    .field-samples { display: grid; gap: var(--spacing-04); max-width: 320px; }
+    .card-sample { max-width: 420px; }
+  </style>
+</head>
+<body>
+  <main class="sample" data-frame><div class="field-samples" data-example></div></main>
+  <template data-state="default"><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-default">Имя персонажа</label>
+    <input class="text-field__input" id="name-medium-default" type="text" placeholder="Введите имя">
+  </div></template>
+  <template data-state="with-hint"><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-hint">Имя персонажа</label>
+    <input class="text-field__input" id="name-medium-hint" type="text" placeholder="Введите имя" aria-describedby="name-medium-hint-hint">
+    <p class="text-field__description" id="name-medium-hint-hint">От 2 до 60 символов</p>
+  </div></template>
+  <template data-state="required"><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-required">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
+    <input class="text-field__input" id="name-medium-required" type="text" placeholder="Введите имя" required>
+  </div></template>
+  <template data-state="disabled"><div class="text-field" size="medium" disabled>
+    <label class="text-field__label" for="name-medium-disabled">Имя персонажа</label>
+    <input class="text-field__input" id="name-medium-disabled" type="text" placeholder="Введите имя" disabled value="Недоступно">
+  </div></template>
+  <template data-state="sizes"><div class="text-field" size="small">
+    <label class="text-field__label" for="name-small-sizes">small</label>
+    <input class="text-field__input" id="name-small-sizes" type="text" placeholder="Введите имя">
+  </div><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-sizes">medium</label>
+    <input class="text-field__input" id="name-medium-sizes" type="text" placeholder="Введите имя">
+  </div><div class="text-field" size="large">
+    <label class="text-field__label" for="name-large-sizes">large</label>
+    <input class="text-field__input" id="name-large-sizes" type="text" placeholder="Введите имя">
+  </div></template>
+  <template data-state="hint" data-gallery-only><div class="text-field" size="medium"><label class="text-field__label" for="sample-search">Поиск по имени</label><input class="text-field__input" type="search" id="sample-search" aria-describedby="sample-search-hint"><p class="text-field__description" id="sample-search-hint">Поиск начинается с двух символов</p></div></template>
+  <template data-state="invalid" data-gallery-only><div class="text-field" size="medium" invalid><label class="text-field__label" for="sample-name">Имя <span class="text-field__required" aria-hidden="true">*</span></label><input class="text-field__input" id="sample-name" data-clear-error="sample-name-error" required aria-invalid="true" aria-describedby="sample-name-instruction sample-name-error"><p class="text-field__instruction" id="sample-name-instruction">От 2 до 60 символов</p><p class="text-field__description" id="sample-name-error" role="alert">Это имя уже занято. Введите другое.</p></div></template>
+  <script src="../samples.js"></script>
+</body>
+</html>

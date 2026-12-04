@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Avatar</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <style>
+    .sample { padding: var(--spacing-07); }
+    .samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-05); }
+    .field-samples { display: grid; gap: var(--spacing-04); max-width: 320px; }
+    .card-sample { max-width: 420px; }
+  </style>
+</head>
+<body>
+  <main class="sample" data-frame><div class="samples" data-example></div></main>
+  <template data-state="initials"><span class="avatar" size="medium" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span></template>
+  <template data-state="sizes"><span class="avatar" size="small" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span><span class="avatar" size="medium" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span><span class="avatar" size="large" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span><span class="avatar" size="huge" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span></template>
+  <template data-state="square"><span class="avatar" size="large" square><span class="avatar__fallback" aria-hidden="true">АФ</span></span></template>
+  <template data-state="broken-image"><span class="avatar" size="large" ><img class="avatar__image" alt="Аргус Филч" src="data:image/png;base64,AA==" data-avatar-image><span class="avatar__fallback" aria-hidden="true" hidden>АФ</span></span></template>
+  <script src="../samples.js"></script>
+</body>
+</html>

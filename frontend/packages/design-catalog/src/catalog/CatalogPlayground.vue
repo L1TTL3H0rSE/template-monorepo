@@ -1,27 +1,16 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, useId, watch } from "vue";
+import { computed, onScopeDispose, ref, shallowRef, useId, watch } from "vue";
 
-type Value = string | number | boolean;
-type Values = Record<string, Value>;
-type Slots = Record<string, string>;
-type Property = {
-  name: string;
-  control?: {
-    kind: "enum" | "boolean" | "string" | "number";
-    options: (string | number)[];
-    initial?: Value;
-  };
-};
-type ComponentContract = {
-  id: string;
-  name: string;
-  props: Property[];
-  slots: { name: string; description: string; initial?: string }[];
-  matrix?: {
-    axes?: string[];
-    excluded?: { match: Values; reason: string }[];
-  };
-};
+import {
+  matrixAxes,
+  matrixVariants,
+  playgroundContract,
+  sharedMatrixPrimitives,
+  type ComponentContract,
+  type Property,
+  type Slots,
+  type Values,
+} from "../playground";
 
 const props = defineProps<{
   primitive: string;
@@ -39,6 +28,8 @@ const error = ref("");
 const copyStatus = ref("");
 const showControls = ref(false);
 const showMatrix = ref(false);
+const revision = ref(0);
+const renderedRevision = ref(0);
 
 const initialValues = computed<Values>(() =>
   Object.fromEntries(
@@ -57,32 +48,10 @@ const initialSlots = computed<Slots>(() =>
 const controls = computed(() =>
   (contract.value?.props ?? []).filter(({ control }) => control),
 );
-const axes = computed(() => {
-  const names = contract.value?.matrix?.axes ?? ["variant", "size", "color"];
-  return names.flatMap((name) =>
-    controls.value.filter(
-      (property) => property.name === name && property.control?.kind === "enum",
-    ),
-  );
-});
-const variants = computed(() =>
-  axes.value
-    .reduce<Values[]>(
-      (rows, { name, control }) =>
-        rows.flatMap((row) =>
-          control!.options.map((value) => ({ ...row, [name]: value })),
-        ),
-      [{}],
-    )
-    .map((combination) => ({
-      combination,
-      label: Object.values(combination).join(" · "),
-      exclusion: contract.value?.matrix?.excluded?.find(({ match }) =>
-        Object.entries(match).every(
-          ([name, value]) => combination[name] === value,
-        ),
-      )?.reason,
-    })),
+const axes = computed(() => matrixAxes(contract.value));
+const variants = computed(() => matrixVariants(contract.value));
+const sharedMatrix = computed(() =>
+  sharedMatrixPrimitives.has(props.primitive),
 );
 
 const kebab = (name: string) =>
@@ -120,11 +89,17 @@ function reset() {
   copyStatus.value = "";
 }
 
-function previewUrl(next: Values, slotValues: Slots): string {
+function previewUrl(next: Values, slotValues: Slots, matrix = false): string {
   const url = new URL(props.frameUrl, window.location.href);
   url.searchParams.set("playground", "1");
   url.searchParams.set("props", JSON.stringify(next));
   url.searchParams.set("slots", JSON.stringify(slotValues));
+  if (matrix) {
+    url.searchParams.set("matrix", "1");
+  }
+  if (renderedRevision.value) {
+    url.searchParams.set("revision", String(renderedRevision.value));
+  }
   return url.href;
 }
 
@@ -178,31 +153,40 @@ async function copySnippet() {
   }
 }
 
+const hot = import.meta.hot;
+if (hot) {
+  const refresh = () => revision.value++;
+  hot.on("design:system-updated", refresh);
+  onScopeDispose(() => hot.off("design:system-updated", refresh));
+}
+
 watch(
-  () => [props.primitive, props.projectRoot],
-  async (_, __, onCleanup) => {
+  [() => props.primitive, () => props.projectRoot, revision],
+  async (
+    [primitive, projectRoot, nextRevision],
+    [previousPrimitive, previousRoot],
+    onCleanup,
+  ) => {
     const controller = new AbortController();
     onCleanup(() => controller.abort());
-    loading.value = true;
+    loading.value =
+      primitive !== previousPrimitive || projectRoot !== previousRoot;
     error.value = "";
-    contract.value = undefined;
+    if (loading.value) {
+      contract.value = undefined;
+    }
     try {
-      const response = await fetch(
+      const next = await playgroundContract(
         new URL(
-          props.projectRoot + "design-system/catalog.json",
+          projectRoot + "design-system/catalog.json",
           window.location.href,
         ),
-        { signal: controller.signal },
+        primitive,
+        controller.signal,
       );
-      if (!response.ok) {
-        throw new Error(String(response.status));
-      }
-      const catalog: { components: ComponentContract[] } =
-        await response.json();
       if (!controller.signal.aborted) {
-        contract.value = catalog.components.find(
-          ({ id, name }) => id === props.primitive || name === props.primitive,
-        );
+        contract.value = next;
+        renderedRevision.value = nextRevision;
         if (!contract.value) {
           error.value = "Описание компонента не найдено.";
         }
@@ -302,7 +286,13 @@ watch(
         @toggle="showMatrix = ($event.target as HTMLDetailsElement).open"
       >
         <summary>Матрица вариантов</summary>
-        <div v-if="showMatrix" class="playground__matrix">
+        <iframe
+          v-if="showMatrix && sharedMatrix"
+          class="playground__matrix-frame"
+          :src="previewUrl(initialValues, initialSlots, true)"
+          :title="`Матрица вариантов: ${contract.name}`"
+        />
+        <div v-else-if="showMatrix" class="playground__matrix">
           <figure v-for="variant in variants" :key="variant.label">
             <figcaption>{{ variant.label }}</figcaption>
             <p v-if="variant.exclusion">{{ variant.exclusion }}</p>
@@ -347,8 +337,7 @@ watch(
   margin-block-start: var(--spacing-05);
 }
 
-.playground__controls,
-.playground__matrix {
+.playground__controls {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: var(--spacing-05);
@@ -373,6 +362,16 @@ watch(
   border: 1px solid var(--divider-default-color);
   border-radius: var(--radius-medium);
   background: var(--background-light-color);
+}
+
+.playground .playground__matrix-frame {
+  block-size: min(60vh, 36rem);
+  margin-block-start: var(--spacing-05);
+}
+
+.playground__matrix iframe {
+  display: block;
+  block-size: 18rem;
 }
 
 .playground figure,

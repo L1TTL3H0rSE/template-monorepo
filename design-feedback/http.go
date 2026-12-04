@@ -72,10 +72,18 @@ func (a api) listThreads(w http.ResponseWriter, r *http.Request) {
 	filter := "t.revision = ?"
 	args := []any{revision}
 	if frame := query.Get("frame"); frame != "" {
-		filter += " AND t.frame = ?"
+		filter += ` AND ((t.frame = ? AND
+			(COALESCE(json_extract(t.context, '$.mode'), '') <> 'product' OR
+			COALESCE(json_extract(t.context, '$.screen'), '') = '')`
 		args = append(args, frame)
-	}
-	if state := query.Get("state"); state != "" {
+		if state := query.Get("state"); state != "" {
+			filter += " AND t.state = ?"
+			args = append(args, state)
+		}
+		filter += `) OR (json_extract(t.context, '$.mode') = 'product' AND
+			json_extract(t.context, '$.screen') = ?))`
+		args = append(args, frame)
+	} else if state := query.Get("state"); state != "" {
 		filter += " AND t.state = ?"
 		args = append(args, state)
 	}

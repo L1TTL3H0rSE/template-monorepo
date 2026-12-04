@@ -220,7 +220,7 @@ watch(
     border: none;
     background: transparent;
     color: var(--text-secondary-color);
-    font-size: 1.5rem;
+    font-size: var(--type-h-4-font-size);
     line-height: 1;
     cursor: pointer;
 

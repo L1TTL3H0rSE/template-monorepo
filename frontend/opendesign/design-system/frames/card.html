@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Card</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <style>
+    .sample { padding: var(--spacing-07); }
+    .samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-05); }
+    .field-samples { display: grid; gap: var(--spacing-04); max-width: 320px; }
+    .card-sample { max-width: 420px; }
+  </style>
+</head>
+<body>
+  <main class="sample" data-frame><div class="card-sample" data-example></div></main>
+  <template data-state="elevated"><section class="card" variant="elevated" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p></div></section></template>
+  <template data-state="outlined"><section class="card" variant="outlined" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p></div></section></template>
+  <template data-state="with-footer"><section class="card" variant="elevated" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p></div><footer class="card__footer"><span>Обновлено сегодня</span></footer></section></template>
+  <template data-state="with-action"><section class="card" variant="elevated" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p><p role="status">Выполнено: 0</p></div><footer class="card__footer"><button class="button" type="button" data-count-action><span class="button__label">Выполнить действие</span></button></footer></section></template>
+  <script src="../samples.js"></script>
+</body>
+</html>

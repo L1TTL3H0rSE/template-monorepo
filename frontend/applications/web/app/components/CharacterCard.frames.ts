@@ -11,7 +11,7 @@ export default {
   states: {
     character: "Карточка персонажа",
   },
-  artifacts: {},
+  artifacts: { character: "prototypes/characters/v2/character-card.html" },
   primitive: "Card",
   extend: true,
 } satisfies FrameGroup;

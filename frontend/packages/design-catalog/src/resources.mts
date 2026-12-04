@@ -21,9 +21,31 @@ export function sourceFile(root: string, file: string) {
   return path;
 }
 
-function cssResources(css: string, collect: (url: string) => void) {
+const bundle = new URL("https://showcase.invalid/bundle/");
+
+function packageResource(raw: string, base: URL) {
+  const url = raw.trim();
+  if (!url || url.startsWith("#") || /^(?:[a-z][\w+.-]*:|\/\/)/iu.test(url)) {
+    return;
+  }
+  const resolved = new URL(url, base);
+  if (resolved.origin !== bundle.origin) {
+    return;
+  }
+  return {
+    url,
+    file: resolved.href.startsWith(bundle.href)
+      ? decodeURIComponent(resolved.pathname.slice(bundle.pathname.length))
+      : undefined,
+  };
+}
+
+function cssResources(
+  css: string,
+  collect: (url: string, stylesheet?: boolean) => void,
+) {
   const rules = postcss.parse(css);
-  function urls(value: string) {
+  function urls(value: string, stylesheet = false) {
     parseValue(value).walk((node) => {
       if (node.type !== "function" || node.value.toLowerCase() !== "url") {
         return;
@@ -34,6 +56,7 @@ function cssResources(css: string, collect: (url: string) => void) {
           child.type === "string"
             ? child.value
             : parseValue.stringify(node.nodes).trim(),
+          stylesheet,
         );
       }
       return false;
@@ -45,9 +68,9 @@ function cssResources(css: string, collect: (url: string) => void) {
       (node) => node.type !== "space" && node.type !== "comment",
     );
     if (first?.type === "string") {
-      collect(first.value);
+      collect(first.value, true);
     } else {
-      urls(rule.params);
+      urls(rule.params, true);
     }
   });
 }
@@ -56,7 +79,7 @@ function cssResources(css: string, collect: (url: string) => void) {
 function htmlResources(
   html: string,
   initialBase: URL,
-  check: (url: string, base: URL) => void,
+  check: (url: string, base: URL, kind?: "stylesheet" | "document") => void,
 ) {
   const elements: DefaultTreeAdapterTypes.Element[] = [];
   function visit(node: DefaultTreeAdapterTypes.Node) {
@@ -79,7 +102,8 @@ function htmlResources(
   const base = baseTag
     ? new URL(attr(baseTag, "href")!, initialBase)
     : initialBase;
-  const collect = (url: string) => check(url, base);
+  const collect = (url: string, stylesheet?: boolean) =>
+    check(url, base, stylesheet ? "stylesheet" : undefined);
   for (const element of elements) {
     const tag = element.tagName;
     for (const key of [
@@ -89,7 +113,19 @@ function htmlResources(
     ]) {
       const url = attr(element, key);
       if (url) {
-        collect(url);
+        if (tag === "iframe" && key === "src") {
+          check(url, base, "document");
+          continue;
+        }
+        collect(
+          url,
+          tag === "link" &&
+            key === "href" &&
+            attr(element, "rel")
+              ?.toLowerCase()
+              .split(/\s+/u)
+              .includes("stylesheet"),
+        );
       }
     }
     for (const key of ["srcset", "imagesrcset"]) {
@@ -117,6 +153,60 @@ function htmlResources(
   }
 }
 
+export function authoredStylesheets(
+  project: string,
+  pages: Iterable<string>,
+  excluded: (file: string) => boolean,
+) {
+  const documents = new Set<string>();
+  const stylesheets = new Set<string>();
+  const visit = (file: string, html: boolean) => {
+    const visited = html ? documents : stylesheets;
+    if (visited.has(file)) {
+      return;
+    }
+    visited.add(file);
+    const source = readFileSync(sourceFile(project, file), "utf8");
+    const page = new URL(file, bundle);
+    const collect = (
+      raw: string,
+      base: URL,
+      kind?: "stylesheet" | "document",
+    ) => {
+      if (!kind) {
+        return;
+      }
+      const resource = packageResource(raw, base);
+      if (!resource) {
+        return;
+      }
+      const next = resource.file;
+      if (!next) {
+        throw new Error(
+          `${file}: ресурс «${resource.url}» находится вне opendesign`,
+        );
+      }
+      if (
+        !excluded(next) &&
+        (kind === "stylesheet" || /\.html?$/iu.test(next))
+      ) {
+        visit(next, kind === "document");
+      }
+    };
+    if (html) {
+      htmlResources(source, page, collect);
+    } else {
+      cssResources(source, (url, stylesheet) =>
+        collect(url, page, stylesheet ? "stylesheet" : undefined),
+      );
+    }
+  };
+  for (const page of pages) {
+    visit(page, true);
+  }
+  return stylesheets;
+}
+
 export function validateResources(project: string, files: ReadonlySet<string>) {
   for (const file of files) {
     const path = sourceFile(project, file);
@@ -124,24 +214,13 @@ export function validateResources(project: string, files: ReadonlySet<string>) {
       continue;
     }
     const source = readFileSync(path, "utf8");
-    const page = new URL(file, "https://showcase.invalid/bundle/");
+    const page = new URL(file, bundle);
     function check(raw: string, base: URL) {
-      const url = raw.trim();
-      if (
-        !url ||
-        url.startsWith("#") ||
-        /^(?:[a-z][\w+.-]*:|\/\/)/iu.test(url)
-      ) {
-        return;
-      }
-      const resolved = new URL(url, base);
-      if (resolved.origin !== page.origin) {
-        return;
-      }
-      const prefix = "/bundle/";
-      const target = decodeURIComponent(resolved.pathname.slice(prefix.length));
-      if (!resolved.pathname.startsWith(prefix) || !files.has(target)) {
-        throw new Error(`${file}: ресурс «${url}» отсутствует в публикации`);
+      const resource = packageResource(raw, base);
+      if (resource && (!resource.file || !files.has(resource.file))) {
+        throw new Error(
+          `${file}: ресурс «${resource.url}» отсутствует в публикации`,
+        );
       }
     }
     if (/\.css$/iu.test(file)) {

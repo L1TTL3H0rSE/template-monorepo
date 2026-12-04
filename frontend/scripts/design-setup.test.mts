@@ -66,6 +66,7 @@ test("регистрирует папку и систему один раз, з�
     writeFile(join(build, "frame.html"), ""),
     writeFile(join(source, "DESIGN.md"), "# Starter"),
     writeFile(join(source, "components.html"), "<button>OK</button>"),
+    writeFile(join(source, "samples.js"), "document.body.dataset.ready = '1';"),
     writeFile(join(source, "catalog.json"), '{"components": []}'),
     writeFile(
       join(source, "manifest.json"),
@@ -166,6 +167,10 @@ test("регистрирует папку и систему один раз, з�
   assert.equal(
     await readFile(join(system.path, "tokens.css"), "utf8"),
     ":root { --color: red; }",
+  );
+  assert.equal(
+    await readFile(join(system.path, "samples.js"), "utf8"),
+    "document.body.dataset.ready = '1';",
   );
   await writeFile(tokens, ":root { --color: blue; }");
   assert.deepEqual(await setup(frontend, undefined), expected);

@@ -41,6 +41,7 @@ test("создаёт самостоятельный черновик и сохр
     });
   const created = run("orders", "--title", "Заказы <B2B>");
   assert.equal(created.status, 0, created.stderr);
+  assert.match(created.stdout, /pnpm design:prepare/u);
   assert.ok(
     created.stdout.includes(
       "http://localhost:7456/projects/abc/files/prototypes/orders/index.html",

@@ -34,7 +34,7 @@ export const sections: CatalogSection[] = [
         height: 700,
         controls: [],
         frames: {
-          "": "prototypes/profile/inline-edit.html",
+          "": "prototypes/profile/v2/index.html",
         },
       },
       {

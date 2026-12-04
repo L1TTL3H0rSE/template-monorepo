@@ -14,15 +14,19 @@ import {
 import { designScreenshot } from "../designScreenshot";
 import {
   createFeedbackClient,
+  feedbackFrame,
   type FeedbackContext,
   type FeedbackStatus,
   type FeedbackThread,
 } from "../feedback";
+import { catalogFrameHash } from "../urls";
 import {
   feedbackPin,
   feedbackSurfaces,
   pickFeedbackElement,
+  surfaceScroll,
   surfaceViewport,
+  usesDocumentScroll,
   type FeedbackSurface,
 } from "./feedbackFrames";
 import { feedbackLink } from "./feedbackLink";
@@ -39,6 +43,7 @@ const props = defineProps<{
   state: string;
   revision: string;
   fixture?: string;
+  defaultFixture?: string;
   device: "mobile" | "desktop";
   base: string;
   host?: HTMLElement | null;
@@ -53,6 +58,8 @@ const statusNames: Record<FeedbackStatus, string> = {
 const sideNames = { html: "HTML", vue: "Vue" };
 const panelId = useId();
 const draftText = useTemplateRef<HTMLTextAreaElement>("draft-text");
+const pickAction = useTemplateRef<HTMLButtonElement>("pick-action");
+const threadHeading = useTemplateRef<HTMLHeadingElement>("thread-heading");
 
 const panel = ref(false);
 const picking = ref(false);
@@ -61,18 +68,21 @@ const saving = ref(false);
 const loadError = ref("");
 const actionError = ref("");
 const copyStatus = ref("");
+const pickHint = ref("");
 const reload = ref(0);
 const threads = shallowRef<FeedbackThread[]>([]);
 const surfaces = shallowRef<FeedbackSurface[]>([]);
 const pins = shallowRef<
   { thread: FeedbackThread; left: number; top: number }[]
 >([]);
+const pinReasons = shallowRef<Record<string, string>>({});
 const threadId = ref("");
 const linkedThread = shallowRef<FeedbackThread>();
 
 const draft = shallowRef<Draft>();
 const author = ref("");
 const text = ref("");
+const opener = shallowRef<HTMLElement>();
 const replies = ref<Record<string, string>>({});
 const previous = new Map<
   string,
@@ -84,15 +94,30 @@ const client = computed(() => createFeedbackClient(props.base));
 const hasContext = computed(
   () => !!(props.base && props.revision && props.frame),
 );
+const currentFixture = computed(() => props.fixture ?? props.defaultFixture);
 
 const activeThread = computed(
   () =>
     threads.value.find((thread) => thread.id === threadId.value) ??
     linkedThread.value,
 );
-const activePin = computed(
-  () => !!pins.value.find((pin) => pin.thread.id === threadId.value),
-);
+const activePinReason = computed(() => {
+  const context = activeThread.value?.context;
+  if (!context) {
+    return;
+  }
+  if (
+    context.showcaseRevision !== props.revision ||
+    feedbackFrame(context) !== props.frame ||
+    (context.mode !== "product" && props.state && context.state !== props.state)
+  ) {
+    return "Метка относится к другому состоянию или ревизии.";
+  }
+  if (threadFixture(context) !== currentFixture.value) {
+    return "Метка относится к другому набору данных или данных для воспроизведения нет.";
+  }
+  return pinReasons.value[threadId.value];
+});
 
 function message(error: unknown) {
   return error instanceof Error
@@ -104,16 +129,24 @@ function updatePins() {
   cancelAnimationFrame(animation);
   animation = requestAnimationFrame(() => {
     const result: typeof pins.value = [];
+    const reasons: typeof pinReasons.value = {};
     for (const thread of threads.value) {
       const surface = surfaces.value.find(
         (candidate) => candidate.side === thread.context.side,
       );
-      const pin = surface && feedbackPin(surface, thread.context);
-      if (pin) {
-        result.push({ thread, ...pin });
+      if (threadFixture(thread.context) !== currentFixture.value) {
+        continue;
+      }
+      const placement = surface && feedbackPin(surface, thread.context);
+      if (placement?.pin) {
+        result.push({ thread, ...placement.pin });
+      } else {
+        reasons[thread.id] =
+          placement?.reason ?? "Откройте сторону, где оставили метку.";
       }
     }
     pins.value = result;
+    pinReasons.value = reasons;
   });
 }
 
@@ -126,9 +159,50 @@ function fromHash() {
 }
 
 function cancelPick(event: KeyboardEvent) {
-  if (event.key === "Escape") {
-    picking.value = false;
+  if (picking.value && !event.isComposing && event.key === "Escape") {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    togglePicking();
+    pickAction.value?.focus({ preventScroll: true });
   }
+}
+
+function escapeFeedback(event: KeyboardEvent) {
+  cancelPick(event);
+  if (
+    event.key === "Escape" &&
+    !event.isComposing &&
+    draft.value &&
+    !saving.value &&
+    event.target instanceof Node &&
+    draftText.value?.form?.contains(event.target)
+  ) {
+    event.preventDefault();
+    closeDraft();
+  }
+}
+
+function togglePicking() {
+  picking.value = !picking.value;
+  pickHint.value = "";
+}
+
+function threadFixture(context: FeedbackContext) {
+  return (
+    context.fixture ??
+    (context.mode === "product" ? undefined : props.defaultFixture)
+  );
+}
+
+function showsThread(context: FeedbackContext) {
+  return (
+    context.showcaseRevision === props.revision &&
+    feedbackFrame(context) === props.frame &&
+    (context.mode === "product" ||
+      !props.state ||
+      context.state === props.state) &&
+    (!context.fixture || threadFixture(context) === currentFixture.value)
+  );
 }
 
 function threadUrl(thread: FeedbackThread) {
@@ -162,11 +236,7 @@ function remember(key: string, value: string) {
 }
 
 function renderThread(thread: FeedbackThread) {
-  if (
-    thread.context.showcaseRevision === props.revision &&
-    thread.context.frame === props.frame &&
-    (!props.state || thread.context.state === props.state)
-  ) {
+  if (showsThread(thread.context)) {
     const rest = threads.value.filter((existing) => existing.id !== thread.id);
     threads.value = [thread, ...rest];
   } else {
@@ -187,6 +257,7 @@ async function startDraft(
   surface: FeedbackSurface,
   target = surface.document.body,
   event?: MouseEvent,
+  source?: HTMLElement,
 ) {
   if (draft.value || !hasContext.value) {
     return;
@@ -197,11 +268,25 @@ async function startDraft(
   }
   const key = crypto.randomUUID();
   const element = target.dataset.designElement;
+  const shownScreen = surface.document.querySelector<HTMLElement>(
+    "[data-design-screen]",
+  );
+  const frame =
+    (props.frame.startsWith("screens/") && shownScreen?.dataset.designScreen) ||
+    props.frame;
+  if (currentFixture.value && shownScreen?.dataset.designFixture === "") {
+    actionError.value =
+      "Фикстура изменилась во фрейме. Перезагрузите страницу, чтобы оставить комментарий на исходных данных.";
+    picking.value = false;
+    panel.value = true;
+    return;
+  }
+  const mousePoint = event && usesDocumentScroll(surface, target);
   const context: FeedbackContext = {
     showcaseRevision: props.revision,
-    frame: props.frame,
-    state: props.state,
-    fixture: props.fixture,
+    frame,
+    state: frame === props.frame ? props.state : frame.split("/").at(-1),
+    fixture: currentFixture.value,
     side: surface.side,
     mode: props.mode,
     viewport,
@@ -209,18 +294,21 @@ async function startDraft(
     selector: element
       ? `[data-design-element="${CSS.escape(element)}"]`
       : undefined,
-    point: event
+    point: mousePoint
       ? {
           x: Math.max(0, Math.min(1, event.clientX / viewport.width)),
           y: Math.max(0, Math.min(1, event.clientY / viewport.height)),
         }
       : undefined,
+    scroll: mousePoint ? surfaceScroll(surface) : undefined,
   };
   draft.value = { context, capture: "pending", key };
   text.value = "";
   picking.value = false;
+  pickHint.value = "";
   panel.value = true;
   actionError.value = "";
+  opener.value = source;
   await nextTick();
   draftText.value?.focus();
   let screenshot: Blob | undefined;
@@ -237,6 +325,19 @@ async function startDraft(
       capture: screenshot ? "ready" : "failed",
     };
   }
+}
+
+async function closeDraft() {
+  draft.value = undefined;
+  actionError.value = "";
+  await nextTick();
+  if (opener.value?.isConnected) {
+    opener.value.focus({ preventScroll: true });
+    if (opener.value.ownerDocument.activeElement === opener.value) {
+      return;
+    }
+  }
+  pickAction.value?.focus({ preventScroll: true });
 }
 
 async function send() {
@@ -268,6 +369,11 @@ async function send() {
     previous.delete(entry.key);
     draft.value = undefined;
     text.value = "";
+    if (feedbackFrame(thread.context) !== props.frame) {
+      location.hash = new URL(threadUrl(thread)).hash;
+    }
+    await nextTick();
+    threadHeading.value?.focus({ preventScroll: true });
   } catch (error) {
     actionError.value = message(error);
   } finally {
@@ -331,6 +437,7 @@ watch(
     () => props.revision,
     () => props.frame,
     () => props.state,
+    currentFixture,
     reload,
   ],
   async ([, revision, frame, state], _, onCleanup) => {
@@ -338,6 +445,7 @@ watch(
     threads.value = [];
     linkedThread.value = undefined;
     loadError.value = "";
+    actionError.value = "";
     picking.value = false;
     if (!hasContext.value) {
       return;
@@ -350,7 +458,7 @@ watch(
     try {
       const result = await client.value.list(revision, { frame, state });
       if (active) {
-        threads.value = result;
+        threads.value = result.filter(({ context }) => showsThread(context));
       }
     } catch (error) {
       if (active) {
@@ -384,7 +492,18 @@ watch(
     try {
       const thread = await client.value.thread(id);
       if (active) {
-        linkedThread.value = thread;
+        const requestedFrame = new URLSearchParams(location.hash.slice(1)).get(
+          "frame",
+        );
+        if (
+          thread.context.mode === "product" &&
+          requestedFrame === thread.context.frame &&
+          requestedFrame !== feedbackFrame(thread.context)
+        ) {
+          location.replace(threadUrl(thread));
+        } else {
+          renderThread(thread);
+        }
       }
     } catch (error) {
       if (active) {
@@ -438,23 +557,57 @@ watch([surfaces, picking], ([items, armed], _, onCleanup) => {
       attributes: true,
     });
 
-    function pick(event: MouseEvent) {
+    function pick(event: MouseEvent | KeyboardEvent) {
+      if (!picking.value || draft.value) {
+        return;
+      }
+      const keyboard = "key" in event;
+      if (
+        keyboard &&
+        (event.key !== "Enter" || event.isComposing || event.repeat)
+      ) {
+        cancelPick(event);
+        return;
+      }
       event.preventDefault();
       event.stopImmediatePropagation();
-      startDraft(surface, pickFeedbackElement(surface, event.target), event);
+      const target = pickFeedbackElement(surface, event.target);
+      const modal = document.querySelector(
+        '[role="dialog"][aria-modal="true"]',
+      );
+      if (modal && !modal.contains(target)) {
+        pickHint.value = "Выберите место внутри открытого диалога.";
+        return;
+      }
+      if (keyboard && !target.dataset.designElement) {
+        pickHint.value =
+          "У элемента нет метки. Выберите размеченный элемент или оставьте комментарий ко всему фрейму.";
+        return;
+      }
+      const focused = document.activeElement;
+      const source =
+        focused instanceof document.defaultView!.HTMLElement
+          ? focused
+          : undefined;
+      startDraft(
+        surface,
+        target,
+        !keyboard && event.detail > 0 ? event : undefined,
+        source,
+      );
     }
     document.addEventListener("scroll", updatePins, true);
     document.addEventListener("load", updatePins, true);
     if (armed) {
       document.addEventListener("click", pick, true);
-      document.addEventListener("keydown", cancelPick, true);
+      document.addEventListener("keydown", pick, true);
     }
     onCleanup(() => {
       observer.disconnect();
       document.removeEventListener("scroll", updatePins, true);
       document.removeEventListener("load", updatePins, true);
       document.removeEventListener("click", pick, true);
-      document.removeEventListener("keydown", cancelPick, true);
+      document.removeEventListener("keydown", pick, true);
     });
   }
   updatePins();
@@ -464,12 +617,12 @@ watch(threads, updatePins);
 onMounted(() => {
   fromHash();
   window.addEventListener("hashchange", fromHash);
-  window.addEventListener("keydown", cancelPick);
+  window.addEventListener("keydown", escapeFeedback);
 });
 onScopeDispose(() => {
   cancelAnimationFrame(animation);
   window.removeEventListener("hashchange", fromHash);
-  window.removeEventListener("keydown", cancelPick);
+  window.removeEventListener("keydown", escapeFeedback);
 });
 </script>
 
@@ -491,16 +644,20 @@ onScopeDispose(() => {
       </button>
       <button
         v-if="surfaces.length"
+        ref="pick-action"
         type="button"
         :aria-pressed="picking"
         :disabled="!!draft"
-        @click="picking = !picking"
+        @click="togglePicking"
       >
         {{ picking ? "Отменить выбор" : "Отметить место" }}
       </button>
     </div>
     <p v-if="picking" class="catalog-feedback__hint" role="status">
-      Нажмите на место в HTML или Vue.
+      {{
+        pickHint ||
+        "Нажмите на место в HTML или Vue либо выберите размеченный элемент клавишей Enter."
+      }}
     </p>
     <div v-show="panel" :id="panelId" class="catalog-feedback__panel">
       <div v-if="!draft" class="catalog-feedback__toolbar">
@@ -508,7 +665,14 @@ onScopeDispose(() => {
           v-for="surface in surfaces"
           :key="surface.side"
           type="button"
-          @click="startDraft(surface)"
+          @click="
+            startDraft(
+              surface,
+              undefined,
+              undefined,
+              $event.currentTarget as HTMLElement,
+            )
+          "
         >
           Комментарий к {{ sideNames[surface.side] }}
         </button>
@@ -564,23 +728,18 @@ onScopeDispose(() => {
           >
             {{ saving ? "Отправляем…" : "Отправить" }}
           </button>
-          <button
-            type="button"
-            :disabled="saving"
-            @click="
-              draft = undefined;
-              actionError = '';
-            "
-          >
+          <button type="button" :disabled="saving" @click="closeDraft">
             Отмена
           </button>
         </div>
       </form>
 
       <article v-if="activeThread && !draft" class="catalog-feedback__thread">
-        <h3>Тред · {{ sideNames[activeThread.context.side] }}</h3>
+        <h3 ref="thread-heading" tabindex="-1">
+          Тред · {{ sideNames[activeThread.context.side] }}
+        </h3>
         <p>
-          {{ activeThread.context.frame }} ·
+          {{ feedbackFrame(activeThread.context) }} ·
           {{ activeThread.context.viewport.width }}×{{
             activeThread.context.viewport.height
           }}
@@ -597,10 +756,16 @@ onScopeDispose(() => {
         <p v-if="activeThread.context.element">
           Элемент · {{ activeThread.context.element }}
         </p>
-        <p v-if="!activePin">
-          Метка недоступна на текущей стороне, размере или состоянии. Контекст
-          сохранён в треде.
+        <p
+          v-if="
+            feedbackFrame(activeThread.context) !== activeThread.context.frame
+          "
+        >
+          <a :href="catalogFrameHash(activeThread.context.frame)"
+            >Открыть фрейм компонента</a
+          >
         </p>
+        <p v-if="activePinReason">{{ activePinReason }}</p>
         <label>
           Статус
           <select

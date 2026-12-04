@@ -2,51 +2,35 @@ import { readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 
 import type { FrameGroup } from "@starter/design-catalog/model";
-import type { ViteDevServer } from "vite";
-import { createSSRApp, defineComponent, h } from "vue";
-import { renderToString } from "vue/server-renderer";
-export async function renderPage(
-  server: ViteDevServer,
+
+export function renderPage(
   project: string,
   file: string,
   preview: string,
   activeRoute: string,
   descriptors: FrameGroup[],
 ) {
-  const root = import.meta.dirname;
-  const { default: AppShell } = await server.ssrLoadModule(
-    "/@fs/" +
-      resolve(root, "../app/components/AppShell.vue").replaceAll("\\", "/"),
-  );
-  const { componentsPlugin } = await server.ssrLoadModule(
-    "@starter/components",
-  );
   const dir = posix.dirname(file);
   const target = (path: string) => posix.relative(dir, path);
-  const link = defineComponent({
-    props: { to: { type: String, required: true } },
-    setup(props, { slots }) {
-      return () => {
-        const group = descriptors.find((d) => d.routes?.[props.to]);
-        const state = group?.routes?.[props.to]?.state;
-        const active = props.to === activeRoute;
-        return group && state
-          ? h(
-              "a",
-              {
-                href:
-                  target("opendesign-build/frame.html") +
-                  "?" +
-                  new URLSearchParams({ frame: group.group + "/" + state }),
-                class: active ? "router-link-active" : undefined,
-                "aria-current": active ? "page" : undefined,
-              },
-              slots.default?.(),
-            )
-          : h("span", slots.default?.());
-      };
-    },
-  });
+  function link(route: string, label: string, className: string) {
+    const group = descriptors.find((descriptor) => descriptor.routes?.[route]);
+    const destination = group?.routes?.[route];
+    if (!group || !destination) {
+      return `<a class="${className}" role="link" aria-disabled="true">${label} (сценарий недоступен)</a>`;
+    }
+    const search = new URLSearchParams({
+      frame: group.group + "/" + destination.state,
+    });
+    if (destination.fixture) {
+      search.set("fixture", destination.fixture);
+    }
+    const href =
+      target("opendesign-build/frame.html") +
+      "?" +
+      search.toString().replaceAll("&", "&amp;");
+    const active = route === activeRoute;
+    return `<a href="${href}" class="${className}${active ? " router-link-active" : ""}"${active ? ' aria-current="page"' : ""}>${label}</a>`;
+  }
   const marker = "<!-- page-content -->";
   const source = readFileSync(resolve(project, file), "utf8");
   const match = /<body\b[^>]*>([\s\S]*?)<\/body>/iu.exec(source);
@@ -56,14 +40,26 @@ export async function renderPage(
   const inner = match[1]
     .slice(match[1].indexOf(marker) + marker.length)
     .replace(/<(\/?)(?:main)(?=[\s>])/giu, "<$1section");
-  const app = createSSRApp({
-    render: () =>
-      h(AppShell, null, {
-        default: () => h("div", { "data-artifact-body": "", innerHTML: inner }),
-      }),
-  });
-  app.use(componentsPlugin, { linkComponent: link });
-  const shell = await renderToString(app);
+  const shell = `
+  <div class="layout">
+    <header class="layout__header">
+      <div class="container layout__header-inner">
+        ${link("/", "Starter", "layout__brand")}
+        <nav class="layout__nav">
+          ${link("/", "Главная", "layout__link")}
+          ${link("/characters", "Персонажи", "layout__link")}
+        </nav>
+      </div>
+    </header>
+    <main class="layout__main container">
+      <div data-artifact-body>${inner}</div>
+    </main>
+    <footer class="layout__footer">
+      <div class="container">
+        <small>Шаблон проекта. Замените содержимое на своё.</small>
+      </div>
+    </footer>
+  </div>`;
   const base = posix.relative(posix.dirname(preview), dir) + "/";
   return source
     .replace(

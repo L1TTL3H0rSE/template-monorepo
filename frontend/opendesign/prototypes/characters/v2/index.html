@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Персонажи</title>
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
+  <link rel="stylesheet" href="characters.css">
+  <script defer src="characters.js"></script>
+</head>
+<body>
+  <!-- page-content -->
+  <main class="characters" aria-labelledby="characters-title">
+    <header class="characters__header">
+      <h1 id="characters-title">Персонажи</h1>
+      <button class="button" type="button" id="open" size="medium" variant="default" color="primary" data-design-element="create-character"><span class="button__label">Создать</span></button>
+    </header>
+    <div class="text-field characters__search" size="medium" data-design-element="character-search">
+      <input class="text-field__input" type="search" id="search" aria-label="Поиск по имени" placeholder="Поиск по имени" aria-describedby="hint">
+      <p class="text-field__description" id="hint">Поиск начинается с двух символов</p>
+    </div>
+    <p id="list-message" hidden></p>
+    <div class="characters__grid" id="cards"></div>
+    <nav class="characters__pagination" aria-label="Страницы" id="pagination" hidden>
+      <button class="button" type="button" id="previous" size="small" variant="outlined" color="primary" data-design-element="characters-previous-page"><span class="button__label">Назад</span></button>
+      <span id="page"></span>
+      <button class="button" type="button" id="next" size="small" variant="outlined" color="primary" data-design-element="characters-next-page"><span class="button__label">Вперёд</span></button>
+    </nav>
+    <template id="card">
+      <section class="card" variant="outlined" padding="compact">
+        <div class="card__body">
+          <div class="character-card__item">
+            <span class="avatar" size="large"><span class="avatar__fallback" aria-hidden="true"></span></span>
+            <div class="character-card__meta">
+              <h5 class="character-card__name"><a></a></h5>
+              <span class="badge" subtle></span>
+            </div>
+          </div>
+        </div>
+        <footer class="card__footer">
+          <button class="button" type="button" size="small" variant="text" color="error"><span class="button__label">Удалить</span><span class="button__loader" aria-hidden="true" hidden></span></button>
+          <p class="character-card__error" role="alert" hidden>Не удалось удалить персонажа. Попробуйте ещё раз.</p>
+        </footer>
+      </section>
+    </template>
+    <dialog class="modal__window" id="dialog" size="medium" aria-labelledby="dialog-title" data-design-element="create-character-dialog">
+      <form novalidate>
+        <header class="modal__header">
+          <h4 class="modal__title" id="dialog-title">Новый персонаж</h4>
+          <button class="modal__close" type="button" id="close" aria-label="Закрыть">×</button>
+        </header>
+        <div class="modal__body">
+          <div class="text-field" id="field" size="medium" data-design-element="create-character-name">
+            <label class="text-field__label" for="name">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
+            <input class="text-field__input" id="name" required autofocus>
+            <p class="text-field__description" id="name-error" role="alert" hidden></p>
+          </div>
+          <p id="create-error" role="alert" hidden>Не удалось создать персонажа. Попробуйте ещё раз.</p>
+        </div>
+        <footer class="modal__footer">
+          <button class="button" type="button" id="cancel" size="medium" variant="text" color="secondary"><span class="button__label">Отмена</span></button>
+          <button class="button" type="submit" id="submit" size="medium" variant="default" color="primary" data-design-element="submit-character"><span class="button__label">Создать</span><span class="button__loader" aria-hidden="true" hidden></span></button>
+        </footer>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

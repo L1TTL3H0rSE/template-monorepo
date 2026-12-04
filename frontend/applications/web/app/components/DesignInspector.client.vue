@@ -8,7 +8,7 @@ import { useEventListener, useMutationObserver } from "@vueuse/core";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 
 import {
-  localFrameUrl,
+  designFrameUrl,
   publicationUrl,
   type DesignToolsOptions,
 } from "~/utils/designTools";
@@ -32,7 +32,10 @@ const root = shallowRef<HTMLElement>();
 const modal = shallowRef<HTMLElement>();
 const dock = ref<HTMLElement>();
 const comment = ref<HTMLTextAreaElement>();
+const pickAction = ref<HTMLButtonElement>();
+const sentLink = ref<HTMLAnchorElement>();
 const screen = ref("");
+const fixture = ref<string>();
 const picking = ref(false);
 const draft = ref<Draft>();
 const opener = shallowRef<HTMLElement>();
@@ -42,10 +45,23 @@ const submitting = ref(false);
 const submitError = ref("");
 const threadLink = ref("");
 const panelOpen = ref(false);
+const pickHint = ref("");
 
-const screenLink = computed(() => localFrameUrl(props.options, screen.value));
-const elementLink = computed(
-  () => draft.value && localFrameUrl(props.options, draft.value.context.frame),
+const screenLink = computed(() =>
+  designFrameUrl(props.options, screen.value, { fixture: fixture.value }),
+);
+const elementLink = computed(() => {
+  const entry = draft.value?.context;
+  return entry && entry.frame !== entry.screen
+    ? designFrameUrl(props.options, entry.frame)
+    : undefined;
+});
+const screenTarget = computed(() =>
+  modal.value?.dataset.designFrame
+    ? modal.value
+    : modal.value
+      ? undefined
+      : root.value,
 );
 
 function updateScreen() {
@@ -53,6 +69,7 @@ function updateScreen() {
     document.querySelectorAll<HTMLElement>("[data-design-screen]"),
   ).at(-1);
   screen.value = root.value?.dataset.designScreen ?? "";
+  fixture.value = root.value?.dataset.designFixture || undefined;
   modal.value =
     document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]') ??
     undefined;
@@ -95,17 +112,40 @@ function persistDraft(value = draft.value) {
 
 function closePanel() {
   panelOpen.value = false;
-  opener.value?.focus({ preventScroll: true });
+  const target = opener.value;
+  if (target?.isConnected && (!modal.value || modal.value.contains(target))) {
+    target.focus({ preventScroll: true });
+    if (document.activeElement === target) {
+      return;
+    }
+  }
+  pickAction.value?.focus({ preventScroll: true });
 }
 
 function pick(event: MouseEvent | KeyboardEvent) {
-  if (!picking.value) {
+  if (event instanceof KeyboardEvent && (event.isComposing || event.repeat)) {
     return;
   }
   if (event instanceof KeyboardEvent && event.key === "Escape") {
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    picking.value = false;
+    if (picking.value) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      picking.value = false;
+      pickAction.value?.focus({ preventScroll: true });
+    } else if (
+      panelOpen.value &&
+      event.target instanceof Node &&
+      dock.value?.contains(event.target)
+    ) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!submitting.value) {
+        closePanel();
+      }
+    }
+    return;
+  }
+  if (!picking.value) {
     return;
   }
   if (
@@ -121,13 +161,21 @@ function pick(event: MouseEvent | KeyboardEvent) {
 
   const target = event.target.closest<HTMLElement>("[data-design-frame]");
   if (!target || (modal.value && !modal.value.contains(target))) {
+    picking.value = false;
+    pickHint.value =
+      screenTarget.value && feedback
+        ? "Здесь нет привязки к витрине. Выберите выделенный компонент или нажмите «Комментировать экран»."
+        : "Здесь нет привязки к витрине. Выберите выделенный компонент.";
     return;
   }
   picking.value = false;
   if (feedback) {
     return beginFeedback(target, event);
   }
-  const url = localFrameUrl(props.options, target.dataset.designFrame ?? "");
+  const frame = target.dataset.designFrame ?? "";
+  const url = designFrameUrl(props.options, frame, {
+    fixture: frame === screen.value ? fixture.value : undefined,
+  });
   if (url) {
     window.open(url, "_blank", "noopener,noreferrer");
   }
@@ -142,10 +190,14 @@ function togglePicking() {
     return;
   }
   panelOpen.value = false;
+  pickHint.value = "";
   picking.value = true;
 }
 
-async function openPanel() {
+async function openPanel(event?: MouseEvent) {
+  if (event?.currentTarget instanceof HTMLElement) {
+    opener.value = event.currentTarget;
+  }
   panelOpen.value = true;
   await nextTick();
   comment.value?.focus();
@@ -154,31 +206,42 @@ async function openPanel() {
 async function beginFeedback(
   target: HTMLElement,
   event?: MouseEvent | KeyboardEvent,
+  wholeScreen = false,
 ) {
   const frame = target.dataset.designFrame;
   if (!frame || !screen.value || !feedback) {
     return;
   }
   picking.value = false;
+  pickHint.value = "";
   const element = target.dataset.designElement;
-  const primaryTarget = event?.target;
+  const focused = document.activeElement;
+  const mousePoint =
+    !wholeScreen && event instanceof MouseEvent && event.detail > 0;
+  const primaryTarget =
+    event?.currentTarget instanceof HTMLElement
+      ? event.currentTarget
+      : focused instanceof HTMLElement && target.contains(focused)
+        ? focused
+        : target;
   const context: Draft["context"] = {
     url: window.location.href,
     appBuildId: feedback.appBuildId,
     screen: screen.value,
-    state: frame.split("/").at(-1),
+    state: screen.value.split("/").at(-1),
+    fixture: fixture.value,
     viewport: { width: window.innerWidth, height: window.innerHeight },
     element,
     selector: element
       ? `[data-design-element="${CSS.escape(element)}"]`
       : `[data-design-frame="${CSS.escape(frame)}"]`,
-    point:
-      event instanceof MouseEvent && event.detail > 0
-        ? {
-            x: event.clientX / window.innerWidth,
-            y: event.clientY / window.innerHeight,
-          }
-        : undefined,
+    point: mousePoint
+      ? {
+          x: event.clientX / window.innerWidth,
+          y: event.clientY / window.innerHeight,
+        }
+      : undefined,
+    scroll: mousePoint ? { x: window.scrollX, y: window.scrollY } : undefined,
     frame,
     side: "vue",
     mode: "product",
@@ -189,8 +252,7 @@ async function beginFeedback(
     text: draft.value?.text ?? "",
     context,
   };
-  opener.value =
-    primaryTarget instanceof HTMLElement ? primaryTarget : undefined;
+  opener.value = primaryTarget;
   draft.value = entry;
   submitError.value = "";
   threadLink.value = "";
@@ -274,18 +336,21 @@ async function send() {
       entry.key,
       screenshot.value,
     );
-    const link = publicationUrl(
-      feedback.showcase,
-      `rev/${revision}/index.html`,
-    );
-    link.hash = new URLSearchParams({
-      frame: entry.context.frame,
-      thread: thread.id,
-      device: entry.context.viewport.width <= 640 ? "mobile" : "desktop",
-    }).toString();
-    threadLink.value = link.href;
+    threadLink.value =
+      designFrameUrl(
+        props.options,
+        entry.context.screen ?? entry.context.frame,
+        {
+          revision,
+          thread: thread.id,
+          fixture: entry.context.fixture,
+          device: entry.context.viewport.width <= 640 ? "mobile" : "desktop",
+        },
+      ) ?? "";
     draft.value = undefined;
     screenshot.value = undefined;
+    await nextTick();
+    sentLink.value?.focus();
   } catch (error) {
     submitError.value =
       error instanceof Error
@@ -301,7 +366,7 @@ useMutationObserver(document.body, updateScreen, {
   childList: true,
   subtree: true,
   attributes: true,
-  attributeFilter: ["data-design-screen", "aria-modal"],
+  attributeFilter: ["data-design-screen", "data-design-fixture", "aria-modal"],
 });
 useEventListener(window, "click", pick, { capture: true });
 useEventListener(window, "keydown", pick, { capture: true });
@@ -343,6 +408,7 @@ watch(picking, (active, _, cleanup) => {
           >Редактор ↗</a
         >
         <button
+          ref="pickAction"
           type="button"
           :aria-pressed="picking"
           :disabled="submitting"
@@ -351,10 +417,10 @@ watch(picking, (active, _, cleanup) => {
           {{ picking ? "Отменить выбор" : "Выбрать компонент" }}
         </button>
         <button
-          v-if="feedback && !modal && root"
+          v-if="feedback && screenTarget"
           type="button"
           :disabled="submitting"
-          @click="beginFeedback(root)"
+          @click="beginFeedback(screenTarget, $event, true)"
         >
           Комментировать экран
         </button>
@@ -362,16 +428,16 @@ watch(picking, (active, _, cleanup) => {
           Черновик
         </button>
       </nav>
+      <p v-if="picking" role="status">
+        Нажмите на выделенный компонент или выберите его клавишей Enter.
+      </p>
+      <p v-else-if="pickHint" role="status">{{ pickHint }}</p>
       <form
         v-if="panelOpen && draft"
         aria-label="Комментарий к интерфейсу"
         @submit.prevent="send"
       >
         <p>{{ draft.context.frame }}</p>
-        <p>
-          Витрина откроет опубликованную фикстуру. Комментарий сохранит контекст
-          текущего экрана.
-        </p>
         <a
           v-if="elementLink"
           :href="elementLink"
@@ -421,7 +487,11 @@ watch(picking, (active, _, cleanup) => {
         </div>
       </form>
       <div v-if="panelOpen && threadLink" role="status">
-        <a :href="threadLink" target="_blank" rel="noopener noreferrer"
+        <a
+          ref="sentLink"
+          :href="threadLink"
+          target="_blank"
+          rel="noopener noreferrer"
           >Открыть созданный тред ↗</a
         >
         <button type="button" @click="closePanel">Закрыть</button>

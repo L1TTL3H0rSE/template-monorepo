@@ -6,6 +6,16 @@ export function designFrameFile(frame: string): string {
   return `opendesign-build/v1/${frame}.html`;
 }
 
+export function isArtifactHtmlPath(file: string) {
+  return (
+    file.endsWith(".html") &&
+    !/[:\\%?#\p{Cc}]/u.test(file) &&
+    file
+      .split("/")
+      .every((part) => part && !part.startsWith(".") && part === part.trim())
+  );
+}
+
 function designProject(project: string | undefined) {
   if (!project || !URL.canParse(project)) {
     return;
@@ -51,10 +61,7 @@ export function designEditorFileUrl(
   if (
     !target ||
     (!file.startsWith("prototypes/") && !file.startsWith("design-system/")) ||
-    !file.endsWith(".html") ||
-    file
-      .split("/")
-      .some((part) => !part || part.startsWith(".") || part.includes("\\"))
+    !isArtifactHtmlPath(file)
   ) {
     return;
   }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Badge</title>
+  <link rel="stylesheet" href="../tokens.css">
+  <style>
+    .sample { padding: var(--spacing-07); }
+    .samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-05); }
+    .field-samples { display: grid; gap: var(--spacing-04); max-width: 320px; }
+    .card-sample { max-width: 420px; }
+  </style>
+</head>
+<body>
+  <main class="sample" data-frame><div class="samples" data-example></div></main>
+  <template data-state="tones"><span class="badge" tone="neutral">neutral</span><span class="badge" tone="primary">primary</span><span class="badge" tone="success">success</span><span class="badge" tone="warning">warning</span><span class="badge" tone="error">error</span><span class="badge" tone="info">info</span></template>
+  <template data-state="subtle"><span class="badge" tone="neutral" subtle>neutral</span><span class="badge" tone="primary" subtle>primary</span><span class="badge" tone="success" subtle>success</span><span class="badge" tone="warning" subtle>warning</span><span class="badge" tone="error" subtle>error</span><span class="badge" tone="info" subtle>info</span></template>
+  <template data-state="default" data-gallery-only><span class="badge" tone="success">Доставлено</span></template>
+  <script src="../samples.js"></script>
+</body>
+</html>

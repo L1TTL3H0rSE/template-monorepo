@@ -2,10 +2,12 @@
 import { Button } from "@starter/components";
 
 import { characterProfileFrame } from "~/utils/designFrames";
-import { vDesignFrame } from "~/utils/designMarker";
+import { useDesignMarkers } from "~/utils/designMarker";
 
 const props = defineProps<{ error: string }>();
 const emit = defineEmits<{ retry: [] }>();
+
+const { vDesignFrame } = useDesignMarkers();
 </script>
 
 <template>

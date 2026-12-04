@@ -272,12 +272,14 @@ async function handleSideClick() {
   }
 
   &__loader {
+    --button-loader-size: 1rem;
+    --button-loader-offset: calc(var(--button-loader-size) / -2);
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 1rem;
-    height: 1rem;
-    margin: -0.5rem 0 0 -0.5rem;
+    width: var(--button-loader-size);
+    height: var(--button-loader-size);
+    margin: var(--button-loader-offset) 0 0 var(--button-loader-offset);
     border: 2px solid currentcolor;
     border-right-color: transparent;
     border-radius: $radius-round;

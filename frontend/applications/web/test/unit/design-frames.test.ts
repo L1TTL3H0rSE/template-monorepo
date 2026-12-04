@@ -6,9 +6,10 @@ import {
 } from "@starter/design-catalog/urls";
 import { describe, expect, it } from "vitest";
 
+import { characterListStates } from "../../../../opendesign/prototypes/characters/v2/scenarios.ts";
 import { catalog, descriptors } from "../../design/catalog";
 
-import { characterFrame, characterListStates } from "~/utils/designFrames";
+import { characterFrame } from "~/utils/designFrames";
 
 describe("переход в OpenDesign", () => {
   it("открывает исходный HTML состояния в редакторе своего проекта", () => {

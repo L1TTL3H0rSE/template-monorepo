@@ -20,6 +20,7 @@ export function catalogStates(sections: CatalogSection[]) {
           values,
           file,
           artifact: item.artifacts?.[key],
+          legacyArtifact: item.legacyArtifacts?.[key],
           context,
           title,
           terms: [context, title, file].join(" ").toLowerCase(),

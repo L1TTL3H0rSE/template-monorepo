@@ -51,7 +51,7 @@
 | [`frontend/eventual-consistency.md`](frontend/eventual-consistency.md) | Запись видна не сразу: оверлей и опрос |
 | [`frontend/performance.md`](frontend/performance.md) | Загрузка, main thread, рендеринг, измерение бандла, lab и field |
 | [`frontend/testing.md`](frontend/testing.md) | Ложное покрытие `.vue`, разделение окружений |
-| [`frontend/nuxt-application.md`](frontend/nuxt-application.md) | Слои приложения, SSR, runtime config |
+| [`frontend/nuxt-application.md`](frontend/nuxt-application.md) | Слои приложения, SPA, runtime config |
 
 ## Как пользоваться этими документами
 

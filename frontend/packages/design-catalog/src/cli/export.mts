@@ -145,8 +145,15 @@ export function exportDesign(frontend: string, slug?: string) {
       writeFileSync(
         join(next, "index.html"),
         `<!doctype html>
-<html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${url}">
-<title>Просмотр прототипа</title><a href="${url}">Открыть прототип</a></html>
+<html lang="ru"><meta charset="utf-8"><title>Просмотр прототипа</title>
+<noscript><meta http-equiv="refresh" content="0;url=${url}"></noscript>
+<a href="${url}">Открыть прототип</a>
+<script>
+const entry = new URL(document.querySelector("a").href);
+entry.search = location.search;
+entry.hash = location.hash;
+location.replace(entry.href);
+</script></html>
 `,
       );
     }

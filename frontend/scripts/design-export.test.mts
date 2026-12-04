@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -15,6 +16,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { exportDesign } from "../packages/design-catalog/src/cli/export.mts";
+import { authoredStylesheets } from "../packages/design-catalog/src/resources.mts";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "design-export-"));
@@ -68,6 +70,29 @@ function fixture() {
   manifest();
   return { root, manifest, write };
 }
+
+test("проверка стилей обходит утверждённые страницы, iframe и импорты CSS", (t) => {
+  const { root, write } = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  write(
+    "prototypes/profile/view.html",
+    `
+    <iframe src="nested.html"></iframe>
+    <link rel="stylesheet" href="archived.css">
+    <link rel="preload" href="draft.css" as="style">
+    <a href="draft.html">Черновик</a>
+  `,
+  );
+  const styles = authoredStylesheets(
+    realpathSync(join(root, "opendesign")),
+    ["prototypes/profile/view.html"],
+    (file) => file.endsWith("/archived.css"),
+  );
+  assert.deepEqual(
+    [...styles],
+    ["prototypes/profile/style.CSS", "prototypes/profile/theme.css"],
+  );
+});
 
 test("оба режима экспорта требуют версию и выбранный вариант из DECISION.md", (t) => {
   const { root, manifest, write } = fixture();

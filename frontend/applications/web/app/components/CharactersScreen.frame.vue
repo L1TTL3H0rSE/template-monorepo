@@ -2,34 +2,57 @@
 import { usePagination } from "@starter/shared/data";
 import { computed, ref, watch } from "vue";
 
+import type { RemovalState } from "./CharacterCard.vue";
 import CharactersScreen from "./CharactersScreen.vue";
+import { characterListStates } from "../../../../opendesign/prototypes/characters/v2/scenarios.ts";
 import { exampleCharacters } from "../adapters/mock/characters";
 import { useCharacterForm } from "../composables/useCharacterForm";
-import { CharacterActionError } from "../contracts/character";
-import { characterListStates } from "../utils/designFrames";
 
 const props = defineProps<{ state: string }>();
 const { list, dialog } = characterListStates[props.state]!;
-const pagination = usePagination(
-  list === "paginated" ? 2 : exampleCharacters.length,
-);
+const paginated = list.startsWith("paginated");
+const pagination = usePagination(list === "paginated-middle" ? 1 : 2);
 const { page, offset, perPage, totalPages } = pagination;
 const records = ref(
-  ["list", "paginated", "remove-error"].includes(list)
-    ? [...exampleCharacters]
-    : [],
+  ["empty", "error", "loading"].includes(list) ? [] : [...exampleCharacters],
 );
 
-let rejectRemoval = list === "remove-error";
-const search = ref("");
+const removals = ref<Record<string, RemovalState | undefined>>({});
+const firstId = exampleCharacters[0]!.id;
+if (list === "remove-error") {
+  removals.value[firstId] = {
+    error: "Не удалось удалить персонажа. Попробуйте ещё раз.",
+  };
+}
+if (list === "removing") {
+  removals.value[firstId] = { pending: true };
+}
+const search = ref(
+  list === "search-results"
+    ? "Кас"
+    : list === "no-results"
+      ? "Нет совпадений"
+      : "",
+);
 const open = ref(dialog !== "closed");
 const pinnedSaving = ref(dialog === "saving");
 
 const { form, actionError, submit } = useCharacterForm({
-  name: pinnedSaving.value ? "Ива" : "",
+  name:
+    dialog === "invalid-long"
+      ? "А".repeat(61)
+      : pinnedSaving.value || dialog === "create-failed"
+        ? "Ива"
+        : "",
 });
 if (dialog === "invalid") {
   form.setErrors({ name: "Минимум 2 символа" });
+}
+if (dialog === "invalid-long") {
+  form.setErrors({ name: "Максимум 60 символов" });
+}
+if (dialog === "create-failed") {
+  actionError.value = "Не удалось создать персонажа. Попробуйте ещё раз.";
 }
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase();
@@ -38,18 +61,22 @@ const filtered = computed(() => {
     : records.value.filter((item) => item.name.toLowerCase().includes(query));
 });
 const items = computed(() =>
-  list === "paginated"
+  paginated
     ? filtered.value.slice(offset.value, offset.value + perPage.value)
     : filtered.value,
 );
 
 watch(search, pagination.reset);
 watch(() => filtered.value.length, pagination.setTotal, { immediate: true });
+if (list === "paginated-middle" || list === "paginated-last") {
+  pagination.next();
+}
 
 let nextId = 1;
 async function create() {
   if (
     await submit(async (draft) => {
+      await new Promise((resolve) => setTimeout(resolve, 180));
       records.value.unshift({
         id: `fixture-${nextId++}`,
         name: draft.name,
@@ -63,12 +90,7 @@ async function create() {
   }
 }
 async function remove(id: string) {
-  if (rejectRemoval) {
-    rejectRemoval = false;
-    throw new CharacterActionError(
-      "Не удалось удалить персонажа. Попробуйте ещё раз.",
-    );
-  }
+  await new Promise((resolve) => setTimeout(resolve, 180));
   records.value = records.value.filter((item) => item.id !== id);
 }
 
@@ -81,17 +103,19 @@ watch(open, () => {
   <CharactersScreen
     v-model:search="search"
     v-model:open="open"
+    v-model:removals="removals"
     v-model:name="form.values.name"
     :items="items"
     :pending="list === 'loading'"
     :error="list === 'error' ? 'Не удалось загрузить персонажей' : null"
     :page="page"
-    :total-pages="list === 'paginated' ? totalPages : 1"
+    :total-pages="paginated ? totalPages : 1"
     :name-error="form.errors.name"
     :create-error="actionError"
     :saving="pinnedSaving || form.submitting.value"
     :create="create"
     :remove="remove"
+    @update:name="form.setErrors({})"
     @previous="pagination.previous"
     @next="pagination.next"
   />

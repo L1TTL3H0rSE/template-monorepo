@@ -49,30 +49,41 @@ async function checkControls(page: Page) {
   assert.equal(copied.replaceAll("\r\n", "\n"), code);
 
   await page.getByText("Матрица вариантов", { exact: true }).click();
-  const matrix = page.locator(".playground__matrix");
+  const matrixFrame = page.locator(
+    'iframe[title="Матрица вариантов: Button"]',
+  );
+  const matrix = matrixFrame.contentFrame();
   await matrix.locator("figure").first().waitFor();
+  assert.equal(await matrixFrame.count(), 1);
   assert.equal(await matrix.locator("figure").count(), 72);
-  assert.equal(await matrix.locator("figure iframe").count(), 54);
+  assert.equal(await matrix.locator("figure button").count(), 54);
   assert.equal(await matrix.locator("figure p").count(), 18);
-  const matrixUrl = await matrix
-    .locator('iframe[title="Button: default · small · primary"]')
-    .getAttribute("src");
-  assert.ok(matrixUrl);
-  const cell = await page.context().newPage();
-  try {
-    await cell.goto(matrixUrl);
-    const smallButton = cell.getByRole("button", { name: "Сохранить" });
-    assert.equal(await smallButton.getAttribute("size"), "small");
-    assert.equal(await smallButton.getAttribute("color"), "primary");
-  } finally {
-    await cell.close();
-  }
+  const smallButton = matrix
+    .locator("figure")
+    .filter({ hasText: "default · small · primary" })
+    .getByRole("button", { name: "Сохранить" });
+  assert.equal(await smallButton.getAttribute("size"), "small");
+  assert.equal(await smallButton.getAttribute("color"), "primary");
 
   await page.getByRole("button", { name: "Сбросить параметры" }).click();
   assert.equal(
     await page.getByLabel("label", { exact: true }).inputValue(),
     "Сохранить",
   );
+
+  await page.getByRole("button", { name: "Диалог", exact: true }).click();
+  await page.getByText("Матрица вариантов", { exact: true }).click();
+  const dialogs = page.locator(".playground__matrix iframe");
+  await dialogs.last().waitFor();
+  assert.equal(await dialogs.count(), 3);
+  const smallDialog = dialogs.nth(0).contentFrame().getByRole("dialog");
+  const largeDialog = dialogs.nth(2).contentFrame().getByRole("dialog");
+  await smallDialog.waitFor();
+  await largeDialog.waitFor();
+  await dialogs.nth(0).scrollIntoViewIfNeeded();
+  await smallDialog.getByRole("button", { name: "Закрыть" }).click();
+  await smallDialog.waitFor({ state: "hidden" });
+  assert.ok(await largeDialog.isVisible());
 }
 
 const copyText = "Профиль для проверки выделения";
@@ -263,14 +274,15 @@ export async function smokeDesignDev(
     const longArtifact = join(workspace, "opendesign", artifactName);
     await writeFile(
       longArtifact,
-      `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="../design-system/tokens.css"><main class="container">
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="../design-system/tokens.css"></head>
+      <body><!-- page-content --><main class="container">
       ${longContent().replace("OPEN_DIALOG", 'onclick="document.getElementsByTagName(&quot;dialog&quot;)[0].showModal()"')}
       <dialog class="modal__window" aria-label="Длинный диалог">
         <button type="button">Начало диалога</button>
         ${longBody}
         <button type="button">Последнее действие диалога</button>
       </dialog>
-    </main>`,
+    </main></body></html>`,
       { flag: "wx" },
     );
     created.push(longArtifact);
@@ -278,19 +290,17 @@ export async function smokeDesignDev(
       flag: "wx",
     });
     created.push(renderer);
-    await writeFile(
-      descriptor,
-      `export default {
+    const descriptorSource = `export default {
   group: "components/${filename.toLowerCase()}",
   section: "components",
   title: "${title}",
   description: "Две независимые фикстуры",
   order: 999,
   states: { a: "Фикстура А", b: "Фикстура Б" },
-  artifacts: { a: "${artifactName}" },
-};\n`,
-      { flag: "wx" },
-    );
+  activeRoute: "/characters",
+  artifactScenarios: { file: "${artifactName}", states: ["a", "b"] },
+};\n`;
+    await writeFile(descriptor, descriptorSource, { flag: "wx" });
     created.push(descriptor);
 
     await page
@@ -332,6 +342,30 @@ export async function smokeDesignDev(
     await choose("a", "Исходное А");
 
     await checkLongPreviews(page, url, "components/" + filename.toLowerCase());
+    const updatedArtifact = artifactName.replace(".html", "-updated.html");
+    const updatedFile = join(workspace, "opendesign", updatedArtifact);
+    const wrapped = (file: string) =>
+      new URL("__design__/opendesign-build/pages/" + file + "?state=a", url).href;
+    assert.equal(
+      (await page.request.get(wrapped(updatedArtifact))).status(),
+      404,
+    );
+    const heading = "Макет заменён без перезапуска";
+    await writeFile(
+      updatedFile,
+      `<!doctype html><html lang="ru"><head><meta charset="utf-8"></head><body><!-- page-content --><main><h1>${heading}</h1></main></body></html>`,
+      { flag: "wx" },
+    );
+    created.push(updatedFile);
+    await writeFile(
+      descriptor,
+      descriptorSource.replace(artifactName, updatedArtifact),
+    );
+    const htmlPreview = page.frameLocator(
+      'section[aria-labelledby="comparison-html"] iframe',
+    );
+    await htmlPreview.getByRole("heading", { name: heading }).waitFor();
+    assert.equal((await page.request.get(wrapped(artifactName))).status(), 404);
     await checkOrders(page, workspace);
 
     assert.deepEqual(errors, []);
@@ -341,6 +375,7 @@ export async function smokeDesignDev(
       matrix: 72,
       controls: true,
       hmr: true,
+      wrappedArtifacts: true,
       fixtures: "A → B → A",
     };
   } finally {

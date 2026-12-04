@@ -1,5 +1,12 @@
 import type { FrameGroup } from "@starter/design-catalog/model";
 
+const states = {
+  initials: "Инициалы",
+  sizes: "Размеры",
+  square: "Квадрат",
+  "broken-image": "Ошибка изображения",
+};
+
 export default {
   group: "components/avatar",
   section: "components",
@@ -8,12 +15,11 @@ export default {
   order: 4,
   width: 620,
   height: 360,
-  states: {
-    initials: "Инициалы",
-    sizes: "Размеры",
-    square: "Квадрат",
-    "broken-image": "Ошибка изображения",
-  },
+  states,
   artifacts: {},
+  artifactScenarios: {
+    file: "design-system/frames/avatar.html",
+    states: Object.keys(states),
+  },
   primitive: "Avatar",
 } satisfies FrameGroup;

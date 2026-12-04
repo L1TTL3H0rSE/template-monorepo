@@ -20,8 +20,6 @@ async function onCreate() {
   }
 }
 
-// Первая загрузка через onMounted, а не в setup: провайдер mock работает и на
-// сервере, но реальный HTTP-запрос из SSR ушёл бы без токена пользователя.
 onMounted(() => void store.load());
 </script>
 
@@ -40,6 +38,7 @@ onMounted(() => void store.load());
     :create-error="actionError"
     :create="onCreate"
     :remove="store.remove"
+    @update:name="form.setErrors({})"
     @previous="store.pagination.previous()"
     @next="store.pagination.next()"
   />

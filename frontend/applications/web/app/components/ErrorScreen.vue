@@ -2,12 +2,14 @@
 import { Button } from "@starter/components";
 import { computed } from "vue";
 
-import { vDesignFrame } from "~/utils/designMarker";
+import { useDesignMarkers } from "~/utils/designMarker";
 
 const props = defineProps<{
   statusCode: number;
   goHome: () => unknown;
 }>();
+
+const { vDesignFrame } = useDesignMarkers();
 
 // Наружу показывается статус и общая формулировка. Текст внутренней ошибки не
 // выводится: он адресован разработчику и часто содержит детали инфраструктуры.
@@ -17,7 +19,7 @@ const title = computed(() =>
 </script>
 
 <template>
-  <div
+  <main
     v-design-frame:screen="{
       frame: `screens/error/${props.statusCode === 404 ? 404 : 500}`,
     }"
@@ -33,7 +35,7 @@ const title = computed(() =>
       label="На главную"
       :on-click="props.goHome"
     />
-  </div>
+  </main>
 </template>
 
 <style lang="scss" scoped>

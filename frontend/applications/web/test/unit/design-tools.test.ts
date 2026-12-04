@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
+  designFrameUrl,
   designToolsOptions,
   localFrameUrl,
   publicationUrl,
@@ -31,6 +32,34 @@ it("разделяет редактор, локальную витрину и о
   expect(pilot?.editor).toBeUndefined();
   expect(publicationUrl(config.designShowcaseUrl, "revisions.json").href).toBe(
     "https://showcase.example/designer/revisions.json",
+  );
+});
+
+it("открывает продуктовый экран на заданной ревизии или по latest", () => {
+  const pilot = designToolsOptions(
+    { ...config, designFeedbackEnabled: true },
+    false,
+  )!;
+  const frame = "screens/character-profile/view";
+  const published = new URL(
+    designFrameUrl(pilot, frame, { fixture: "character" })!,
+  );
+  expect(published.pathname).toBe(
+    "/designer/rev/" + config.designShowcaseRevision + "/index.html",
+  );
+  expect(
+    Object.fromEntries(new URLSearchParams(published.hash.slice(1))),
+  ).toEqual({
+    frame,
+    fixture: "character",
+    side: "vue",
+  });
+  const latest = new URL(
+    designFrameUrl(pilot, "components/button/primary", { revision: "" })!,
+  );
+  expect(latest.pathname).toBe("/designer/latest/index.html");
+  expect(new URLSearchParams(latest.hash.slice(1)).get("frame")).toBe(
+    "components/button/primary",
   );
 });
 

@@ -4,14 +4,14 @@ import {
   characterListStates,
   listLabels,
   dialogLabels,
-} from "./characterStates.ts";
+} from "../../../../opendesign/prototypes/characters/v2/scenarios.ts";
 
 export default {
   group: "screens/characters",
   section: "screens",
   title: "Персонажи",
   description:
-    "Поиск по имени, карточки персонажей и форма создания. Пагинация и отказ удаления доступны в Vue.",
+    "Поиск, страницы списка, создание и удаление персонажа. Каждое состояние доступно в HTML и Vue.",
   order: 0,
   width: 1000,
   height: 630,
@@ -29,7 +29,13 @@ export default {
       list + "/" + dialog,
     ]),
   ),
-  artifacts: { "empty-invalid": "prototypes/characters/v1/empty-invalid.html" },
+  artifactScenarios: {
+    file: "prototypes/characters/v2/index.html",
+    states: Object.keys(characterListStates),
+  },
+  legacyArtifacts: {
+    "empty-invalid": "prototypes/characters/v1/empty-invalid.html",
+  },
   activeRoute: "/characters",
   routes: { "/characters": { state: "list" } },
   controls: [

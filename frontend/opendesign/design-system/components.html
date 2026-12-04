@@ -21,71 +21,200 @@
 <h2 id="avatar">Avatar</h2>
 <p>Используйте инициалы, если фотографии нет или она не загрузилась. Скрывайте декоративные инициалы от скринридера, если имя уже указано рядом.</p>
 <h3 id="avatar-initials">initials</h3>
-<div class="sample"><span class="avatar" size="medium" aria-hidden="true"><span class="avatar__fallback">ЭП</span></span> Эйра Полуночная</div>
-<details><summary>Разметка</summary><pre><code>&lt;span class="avatar" size="medium" aria-hidden="true"&gt;&lt;span class="avatar__fallback"&gt;ЭП&lt;/span&gt;&lt;/span&gt; Эйра Полуночная</code></pre></details>
+<div class="sample"><span class="avatar" size="medium" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span></div>
+<details><summary>Разметка</summary><pre><code>&lt;span class="avatar" size="medium" &gt;&lt;span class="avatar__fallback" aria-hidden="true"&gt;АФ&lt;/span&gt;&lt;/span&gt;</code></pre></details>
+<h3 id="avatar-sizes">sizes</h3>
+<div class="sample"><span class="avatar" size="small" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span><span class="avatar" size="medium" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span><span class="avatar" size="large" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span><span class="avatar" size="huge" ><span class="avatar__fallback" aria-hidden="true">АФ</span></span></div>
+<details><summary>Разметка</summary><pre><code>&lt;span class="avatar" size="small" &gt;&lt;span class="avatar__fallback" aria-hidden="true"&gt;АФ&lt;/span&gt;&lt;/span&gt;&lt;span class="avatar" size="medium" &gt;&lt;span class="avatar__fallback" aria-hidden="true"&gt;АФ&lt;/span&gt;&lt;/span&gt;&lt;span class="avatar" size="large" &gt;&lt;span class="avatar__fallback" aria-hidden="true"&gt;АФ&lt;/span&gt;&lt;/span&gt;&lt;span class="avatar" size="huge" &gt;&lt;span class="avatar__fallback" aria-hidden="true"&gt;АФ&lt;/span&gt;&lt;/span&gt;</code></pre></details>
 <h3 id="avatar-square">square</h3>
-<div class="sample"><span class="avatar" size="large" square aria-hidden="true"><span class="avatar__fallback">АФ</span></span> Аргус Филч</div>
-<details><summary>Разметка</summary><pre><code>&lt;span class="avatar" size="large" square aria-hidden="true"&gt;&lt;span class="avatar__fallback"&gt;АФ&lt;/span&gt;&lt;/span&gt; Аргус Филч</code></pre></details>
+<div class="sample"><span class="avatar" size="large" square><span class="avatar__fallback" aria-hidden="true">АФ</span></span></div>
+<details><summary>Разметка</summary><pre><code>&lt;span class="avatar" size="large" square&gt;&lt;span class="avatar__fallback" aria-hidden="true"&gt;АФ&lt;/span&gt;&lt;/span&gt;</code></pre></details>
+<h3 id="avatar-broken-image">broken-image</h3>
+<div class="sample"><span class="avatar" size="large" ><img class="avatar__image" alt="Аргус Филч" src="data:image/png;base64,AA==" data-avatar-image><span class="avatar__fallback" aria-hidden="true" hidden>АФ</span></span></div>
+<details><summary>Разметка</summary><pre><code>&lt;span class="avatar" size="large" &gt;&lt;img class="avatar__image" alt="Аргус Филч" src="data:image/png;base64,AA==" data-avatar-image&gt;&lt;span class="avatar__fallback" aria-hidden="true" hidden&gt;АФ&lt;/span&gt;&lt;/span&gt;</code></pre></details>
 </section>
     <section aria-labelledby="badge">
 <h2 id="badge">Badge</h2>
 <p>Статус имеет текст. Цвет помогает различить статусы, когда видна подпись. Для изменения, о котором нужно сообщить, используйте отдельную область с role=status.</p>
+<h3 id="badge-tones">tones</h3>
+<div class="sample"><span class="badge" tone="neutral">neutral</span><span class="badge" tone="primary">primary</span><span class="badge" tone="success">success</span><span class="badge" tone="warning">warning</span><span class="badge" tone="error">error</span><span class="badge" tone="info">info</span></div>
+<details><summary>Разметка</summary><pre><code>&lt;span class="badge" tone="neutral"&gt;neutral&lt;/span&gt;&lt;span class="badge" tone="primary"&gt;primary&lt;/span&gt;&lt;span class="badge" tone="success"&gt;success&lt;/span&gt;&lt;span class="badge" tone="warning"&gt;warning&lt;/span&gt;&lt;span class="badge" tone="error"&gt;error&lt;/span&gt;&lt;span class="badge" tone="info"&gt;info&lt;/span&gt;</code></pre></details>
+<h3 id="badge-subtle">subtle</h3>
+<div class="sample"><span class="badge" tone="neutral" subtle>neutral</span><span class="badge" tone="primary" subtle>primary</span><span class="badge" tone="success" subtle>success</span><span class="badge" tone="warning" subtle>warning</span><span class="badge" tone="error" subtle>error</span><span class="badge" tone="info" subtle>info</span></div>
+<details><summary>Разметка</summary><pre><code>&lt;span class="badge" tone="neutral" subtle&gt;neutral&lt;/span&gt;&lt;span class="badge" tone="primary" subtle&gt;primary&lt;/span&gt;&lt;span class="badge" tone="success" subtle&gt;success&lt;/span&gt;&lt;span class="badge" tone="warning" subtle&gt;warning&lt;/span&gt;&lt;span class="badge" tone="error" subtle&gt;error&lt;/span&gt;&lt;span class="badge" tone="info" subtle&gt;info&lt;/span&gt;</code></pre></details>
 <h3 id="badge-default">default</h3>
 <div class="sample"><span class="badge" tone="success">Доставлено</span></div>
 <details><summary>Разметка</summary><pre><code>&lt;span class="badge" tone="success"&gt;Доставлено&lt;/span&gt;</code></pre></details>
-<h3 id="badge-subtle">subtle</h3>
-<div class="sample"><span class="badge" tone="warning" subtle>В очереди</span></div>
-<details><summary>Разметка</summary><pre><code>&lt;span class="badge" tone="warning" subtle&gt;В очереди&lt;/span&gt;</code></pre></details>
 </section>
     <section aria-labelledby="button">
 <h2 id="button">Button</h2>
 <p>Для действия используйте button, для перехода — a с href. Кнопке с иконкой нужно доступное имя. Во время запроса поставьте is-loading и aria-busy и заблокируйте повтор. Покажите отказ рядом с действием и разрешите повтор.</p>
 <h3 id="button-primary">primary</h3>
-<div class="sample"><button class="button" type="button" size="medium" color="primary"><span class="button__label">Сохранить</span></button></div>
-<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" size="medium" color="primary"&gt;&lt;span class="button__label"&gt;Сохранить&lt;/span&gt;&lt;/button&gt;</code></pre></details>
-<h3 id="button-link">link</h3>
-<div class="sample"><a class="button" variant="outlined" size="medium" color="primary" href="#text-field"><span class="button__label">К текстовому полю</span></a></div>
-<details><summary>Разметка</summary><pre><code>&lt;a class="button" variant="outlined" size="medium" color="primary" href="#text-field"&gt;&lt;span class="button__label"&gt;К текстовому полю&lt;/span&gt;&lt;/a&gt;</code></pre></details>
+<div class="sample"><button class="button" type="button" size="medium" color="primary"><span class="button__label">Действие</span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" size="medium" color="primary"&gt;&lt;span class="button__label"&gt;Действие&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<h3 id="button-sizes">sizes</h3>
+<div class="sample"><button class="button" type="button" size="small"><span class="button__label">small</span></button><button class="button" type="button" size="medium"><span class="button__label">medium</span></button><button class="button" type="button" size="large"><span class="button__label">large</span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" size="small"&gt;&lt;span class="button__label"&gt;small&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" size="medium"&gt;&lt;span class="button__label"&gt;medium&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" size="large"&gt;&lt;span class="button__label"&gt;large&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<h3 id="button-variants">variants</h3>
+<div class="sample"><button class="button" type="button" variant="default"><span class="button__label">default</span></button><button class="button" type="button" variant="outlined"><span class="button__label">outlined</span></button><button class="button" type="button" variant="text"><span class="button__label">text</span></button><button class="button" type="button" variant="icon"><span class="button__label">icon</span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" variant="default"&gt;&lt;span class="button__label"&gt;default&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" variant="outlined"&gt;&lt;span class="button__label"&gt;outlined&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" variant="text"&gt;&lt;span class="button__label"&gt;text&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" variant="icon"&gt;&lt;span class="button__label"&gt;icon&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<h3 id="button-colors">colors</h3>
+<div class="sample"><button class="button" type="button" color="primary"><span class="button__label">primary</span></button><button class="button" type="button" color="secondary"><span class="button__label">secondary</span></button><button class="button" type="button" color="success"><span class="button__label">success</span></button><button class="button" type="button" color="warning"><span class="button__label">warning</span></button><button class="button" type="button" color="error"><span class="button__label">error</span></button><button class="button" type="button" color="info"><span class="button__label">info</span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" color="primary"&gt;&lt;span class="button__label"&gt;primary&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" color="secondary"&gt;&lt;span class="button__label"&gt;secondary&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" color="success"&gt;&lt;span class="button__label"&gt;success&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" color="warning"&gt;&lt;span class="button__label"&gt;warning&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" color="error"&gt;&lt;span class="button__label"&gt;error&lt;/span&gt;&lt;/button&gt;&lt;button class="button" type="button" color="info"&gt;&lt;span class="button__label"&gt;info&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<h3 id="button-disabled">disabled</h3>
+<div class="sample"><button class="button" type="button" disabled><span class="button__label">Действие</span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" disabled&gt;&lt;span class="button__label"&gt;Действие&lt;/span&gt;&lt;/button&gt;</code></pre></details>
 <h3 id="button-loading">loading</h3>
-<div class="sample"><button class="button" type="button" size="medium" color="primary" is-loading aria-busy="true" disabled><span class="button__label">Сохранить</span><span class="button__loader" aria-hidden="true"></span></button></div>
-<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" size="medium" color="primary" is-loading aria-busy="true" disabled&gt;&lt;span class="button__label"&gt;Сохранить&lt;/span&gt;&lt;span class="button__loader" aria-hidden="true"&gt;&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<div class="sample"><button class="button" type="button" size="medium" color="primary" is-loading aria-busy="true"><span class="button__label">Действие</span><span class="button__loader" aria-hidden="true"></span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" size="medium" color="primary" is-loading aria-busy="true"&gt;&lt;span class="button__label"&gt;Действие&lt;/span&gt;&lt;span class="button__loader" aria-hidden="true"&gt;&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<h3 id="button-async-click">async-click</h3>
+<div class="sample"><button class="button" type="button" data-async-save><span class="button__label">Сохранить</span></button></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" data-async-save&gt;&lt;span class="button__label"&gt;Сохранить&lt;/span&gt;&lt;/button&gt;</code></pre></details>
+<h3 id="button-link">link</h3>
+<div class="sample"><a class="button" variant="outlined" size="medium" color="primary" href="components.html#text-field"><span class="button__label">К текстовому полю</span></a></div>
+<details><summary>Разметка</summary><pre><code>&lt;a class="button" variant="outlined" size="medium" color="primary" href="components.html#text-field"&gt;&lt;span class="button__label"&gt;К текстовому полю&lt;/span&gt;&lt;/a&gt;</code></pre></details>
 </section>
     <section aria-labelledby="card">
 <h2 id="card">Card</h2>
 <p>Текст, действие и ссылка остаются самостоятельными элементами. Для значимой карточки можно связать заголовок с областью через aria-labelledby.</p>
+<h3 id="card-elevated">elevated</h3>
+<div class="sample"><section class="card" variant="elevated" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p></div></section></div>
+<details><summary>Разметка</summary><pre><code>&lt;section class="card" variant="elevated" padding="regular"&gt;&lt;header class="card__header"&gt;&lt;h5 class="card__title"&gt;Карточка персонажа&lt;/h5&gt;&lt;/header&gt;&lt;div class="card__body"&gt;&lt;p&gt;Содержимое карточки персонажа.&lt;/p&gt;&lt;/div&gt;&lt;/section&gt;</code></pre></details>
+<h3 id="card-outlined">outlined</h3>
+<div class="sample"><section class="card" variant="outlined" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p></div></section></div>
+<details><summary>Разметка</summary><pre><code>&lt;section class="card" variant="outlined" padding="regular"&gt;&lt;header class="card__header"&gt;&lt;h5 class="card__title"&gt;Карточка персонажа&lt;/h5&gt;&lt;/header&gt;&lt;div class="card__body"&gt;&lt;p&gt;Содержимое карточки персонажа.&lt;/p&gt;&lt;/div&gt;&lt;/section&gt;</code></pre></details>
 <h3 id="card-with-footer">with-footer</h3>
-<div class="sample"><article class="card" variant="outlined" padding="regular" aria-labelledby="sample-card-title"><header class="card__header"><h3 class="card__title" id="sample-card-title">Карточка персонажа</h3></header><div class="card__body"><p>Персонаж опубликован.</p></div><footer class="card__footer"><a href="#avatar">Подробнее</a></footer></article></div>
-<details><summary>Разметка</summary><pre><code>&lt;article class="card" variant="outlined" padding="regular" aria-labelledby="sample-card-title"&gt;&lt;header class="card__header"&gt;&lt;h3 class="card__title" id="sample-card-title"&gt;Карточка персонажа&lt;/h3&gt;&lt;/header&gt;&lt;div class="card__body"&gt;&lt;p&gt;Персонаж опубликован.&lt;/p&gt;&lt;/div&gt;&lt;footer class="card__footer"&gt;&lt;a href="#avatar"&gt;Подробнее&lt;/a&gt;&lt;/footer&gt;&lt;/article&gt;</code></pre></details>
+<div class="sample"><section class="card" variant="elevated" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p></div><footer class="card__footer"><span>Обновлено сегодня</span></footer></section></div>
+<details><summary>Разметка</summary><pre><code>&lt;section class="card" variant="elevated" padding="regular"&gt;&lt;header class="card__header"&gt;&lt;h5 class="card__title"&gt;Карточка персонажа&lt;/h5&gt;&lt;/header&gt;&lt;div class="card__body"&gt;&lt;p&gt;Содержимое карточки персонажа.&lt;/p&gt;&lt;/div&gt;&lt;footer class="card__footer"&gt;&lt;span&gt;Обновлено сегодня&lt;/span&gt;&lt;/footer&gt;&lt;/section&gt;</code></pre></details>
+<h3 id="card-with-action">with-action</h3>
+<div class="sample"><section class="card" variant="elevated" padding="regular"><header class="card__header"><h5 class="card__title">Карточка персонажа</h5></header><div class="card__body"><p>Содержимое карточки персонажа.</p><p role="status">Выполнено: 0</p></div><footer class="card__footer"><button class="button" type="button" data-count-action><span class="button__label">Выполнить действие</span></button></footer></section></div>
+<details><summary>Разметка</summary><pre><code>&lt;section class="card" variant="elevated" padding="regular"&gt;&lt;header class="card__header"&gt;&lt;h5 class="card__title"&gt;Карточка персонажа&lt;/h5&gt;&lt;/header&gt;&lt;div class="card__body"&gt;&lt;p&gt;Содержимое карточки персонажа.&lt;/p&gt;&lt;p role="status"&gt;Выполнено: 0&lt;/p&gt;&lt;/div&gt;&lt;footer class="card__footer"&gt;&lt;button class="button" type="button" data-count-action&gt;&lt;span class="button__label"&gt;Выполнить действие&lt;/span&gt;&lt;/button&gt;&lt;/footer&gt;&lt;/section&gt;</code></pre></details>
 </section>
     <section aria-labelledby="modal">
 <h2 id="modal">Modal</h2>
 <p>Дайте диалогу доступное имя. При открытии перенесите фокус внутрь, ограничьте Tab и Shift+Tab активным диалогом. По Escape закройте диалог и верните фокус на кнопку открытия. Заблокируйте прокрутку фона. Нативный dialog с showModal выполняет управление фокусом и блокирует взаимодействие с фоном.</p>
 <h3 id="modal-default">default</h3>
-<div class="sample"><button class="button" color="primary" type="button" data-open-dialog="sample-dialog"><span class="button__label">Открыть диалог</span></button><dialog class="modal__window" id="sample-dialog" aria-labelledby="sample-dialog-title"><form method="dialog"><header class="modal__header"><h3 class="modal__title" id="sample-dialog-title">Удалить персонажа?</h3><button class="modal__close" aria-label="Закрыть" value="cancel">×</button></header><div class="modal__body"><p>Удалённого персонажа нельзя восстановить.</p></div><footer class="modal__footer"><button class="button" variant="text" color="secondary" value="cancel" autofocus><span class="button__label">Отмена</span></button><button class="button" color="error" value="confirm"><span class="button__label">Удалить</span></button></footer></form></dialog></div>
-<details><summary>Разметка</summary><pre><code>&lt;button class="button" color="primary" type="button" data-open-dialog="sample-dialog"&gt;&lt;span class="button__label"&gt;Открыть диалог&lt;/span&gt;&lt;/button&gt;&lt;dialog class="modal__window" id="sample-dialog" aria-labelledby="sample-dialog-title"&gt;&lt;form method="dialog"&gt;&lt;header class="modal__header"&gt;&lt;h3 class="modal__title" id="sample-dialog-title"&gt;Удалить персонажа?&lt;/h3&gt;&lt;button class="modal__close" aria-label="Закрыть" value="cancel"&gt;×&lt;/button&gt;&lt;/header&gt;&lt;div class="modal__body"&gt;&lt;p&gt;Удалённого персонажа нельзя восстановить.&lt;/p&gt;&lt;/div&gt;&lt;footer class="modal__footer"&gt;&lt;button class="button" variant="text" color="secondary" value="cancel" autofocus&gt;&lt;span class="button__label"&gt;Отмена&lt;/span&gt;&lt;/button&gt;&lt;button class="button" color="error" value="confirm"&gt;&lt;span class="button__label"&gt;Удалить&lt;/span&gt;&lt;/button&gt;&lt;/footer&gt;&lt;/form&gt;&lt;/dialog&gt;</code></pre></details>
+<div class="sample"><button class="button" type="button" data-open-dialog="confirm-medium"><span class="button__label">Открыть</span></button>
+    <dialog class="modal__window" id="confirm-medium" size="medium" aria-labelledby="confirm-medium-title" data-start-open>
+      <form method="dialog">
+        <header class="modal__header"><h3 class="modal__title" id="confirm-medium-title">Удалить персонажа?</h3><button class="modal__close" aria-label="Закрыть" value="cancel">×</button></header>
+        <div class="modal__body"><p>Действие необратимо.</p></div>
+        <footer class="modal__footer"><button class="button" variant="text" color="secondary" value="cancel" autofocus><span class="button__label">Отмена</span></button><button class="button" color="error" value="confirm"><span class="button__label">Удалить</span></button></footer>
+      </form>
+    </dialog></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" data-open-dialog="confirm-medium"&gt;&lt;span class="button__label"&gt;Открыть&lt;/span&gt;&lt;/button&gt;
+    &lt;dialog class="modal__window" id="confirm-medium" size="medium" aria-labelledby="confirm-medium-title" data-start-open&gt;
+      &lt;form method="dialog"&gt;
+        &lt;header class="modal__header"&gt;&lt;h3 class="modal__title" id="confirm-medium-title"&gt;Удалить персонажа?&lt;/h3&gt;&lt;button class="modal__close" aria-label="Закрыть" value="cancel"&gt;×&lt;/button&gt;&lt;/header&gt;
+        &lt;div class="modal__body"&gt;&lt;p&gt;Действие необратимо.&lt;/p&gt;&lt;/div&gt;
+        &lt;footer class="modal__footer"&gt;&lt;button class="button" variant="text" color="secondary" value="cancel" autofocus&gt;&lt;span class="button__label"&gt;Отмена&lt;/span&gt;&lt;/button&gt;&lt;button class="button" color="error" value="confirm"&gt;&lt;span class="button__label"&gt;Удалить&lt;/span&gt;&lt;/button&gt;&lt;/footer&gt;
+      &lt;/form&gt;
+    &lt;/dialog&gt;</code></pre></details>
+<h3 id="modal-large">large</h3>
+<div class="sample"><button class="button" type="button" data-open-dialog="confirm-large"><span class="button__label">Открыть</span></button>
+    <dialog class="modal__window" id="confirm-large" size="large" aria-labelledby="confirm-large-title" data-start-open>
+      <form method="dialog">
+        <header class="modal__header"><h3 class="modal__title" id="confirm-large-title">Редактирование анкеты</h3><button class="modal__close" aria-label="Закрыть" value="cancel">×</button></header>
+        <div class="modal__body"><p>Действие необратимо.</p></div>
+        <footer class="modal__footer"><button class="button" variant="text" color="secondary" value="cancel" autofocus><span class="button__label">Отмена</span></button><button class="button" color="error" value="confirm"><span class="button__label">Удалить</span></button></footer>
+      </form>
+    </dialog></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" data-open-dialog="confirm-large"&gt;&lt;span class="button__label"&gt;Открыть&lt;/span&gt;&lt;/button&gt;
+    &lt;dialog class="modal__window" id="confirm-large" size="large" aria-labelledby="confirm-large-title" data-start-open&gt;
+      &lt;form method="dialog"&gt;
+        &lt;header class="modal__header"&gt;&lt;h3 class="modal__title" id="confirm-large-title"&gt;Редактирование анкеты&lt;/h3&gt;&lt;button class="modal__close" aria-label="Закрыть" value="cancel"&gt;×&lt;/button&gt;&lt;/header&gt;
+        &lt;div class="modal__body"&gt;&lt;p&gt;Действие необратимо.&lt;/p&gt;&lt;/div&gt;
+        &lt;footer class="modal__footer"&gt;&lt;button class="button" variant="text" color="secondary" value="cancel" autofocus&gt;&lt;span class="button__label"&gt;Отмена&lt;/span&gt;&lt;/button&gt;&lt;button class="button" color="error" value="confirm"&gt;&lt;span class="button__label"&gt;Удалить&lt;/span&gt;&lt;/button&gt;&lt;/footer&gt;
+      &lt;/form&gt;
+    &lt;/dialog&gt;</code></pre></details>
+<h3 id="modal-persistent-backdrop">persistent-backdrop</h3>
+<div class="sample"><button class="button" type="button" data-open-dialog="confirm-persistent"><span class="button__label">Открыть</span></button>
+    <dialog class="modal__window" id="confirm-persistent" size="medium" aria-labelledby="confirm-persistent-title" data-start-open data-persistent-backdrop>
+      <form method="dialog">
+        <header class="modal__header"><h3 class="modal__title" id="confirm-persistent-title">Удалить персонажа?</h3><button class="modal__close" aria-label="Закрыть" value="cancel">×</button></header>
+        <div class="modal__body"><p>Действие необратимо.</p></div>
+        <footer class="modal__footer"><button class="button" variant="text" color="secondary" value="cancel" autofocus><span class="button__label">Отмена</span></button><button class="button" color="error" value="confirm"><span class="button__label">Удалить</span></button></footer>
+      </form>
+    </dialog></div>
+<details><summary>Разметка</summary><pre><code>&lt;button class="button" type="button" data-open-dialog="confirm-persistent"&gt;&lt;span class="button__label"&gt;Открыть&lt;/span&gt;&lt;/button&gt;
+    &lt;dialog class="modal__window" id="confirm-persistent" size="medium" aria-labelledby="confirm-persistent-title" data-start-open data-persistent-backdrop&gt;
+      &lt;form method="dialog"&gt;
+        &lt;header class="modal__header"&gt;&lt;h3 class="modal__title" id="confirm-persistent-title"&gt;Удалить персонажа?&lt;/h3&gt;&lt;button class="modal__close" aria-label="Закрыть" value="cancel"&gt;×&lt;/button&gt;&lt;/header&gt;
+        &lt;div class="modal__body"&gt;&lt;p&gt;Действие необратимо.&lt;/p&gt;&lt;/div&gt;
+        &lt;footer class="modal__footer"&gt;&lt;button class="button" variant="text" color="secondary" value="cancel" autofocus&gt;&lt;span class="button__label"&gt;Отмена&lt;/span&gt;&lt;/button&gt;&lt;button class="button" color="error" value="confirm"&gt;&lt;span class="button__label"&gt;Удалить&lt;/span&gt;&lt;/button&gt;&lt;/footer&gt;
+      &lt;/form&gt;
+    &lt;/dialog&gt;</code></pre></details>
 </section>
     <section aria-labelledby="text-field">
 <h2 id="text-field">TextField</h2>
 <p>Свяжите label с input через for и id. Инструкцию оставляйте видимой при исправлении. Ошибка заменяет обычную подсказку и получает role=alert. Свяжите видимые описания с полем через aria-describedby, поставьте aria-invalid. Размер оформления оформляйте на обёртке.</p>
+<h3 id="text-field-default">default</h3>
+<div class="sample"><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-default">Имя персонажа</label>
+    <input class="text-field__input" id="name-medium-default" type="text" placeholder="Введите имя">
+  </div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium"&gt;
+    &lt;label class="text-field__label" for="name-medium-default"&gt;Имя персонажа&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-medium-default" type="text" placeholder="Введите имя"&gt;
+  &lt;/div&gt;</code></pre></details>
+<h3 id="text-field-with-hint">with-hint</h3>
+<div class="sample"><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-hint">Имя персонажа</label>
+    <input class="text-field__input" id="name-medium-hint" type="text" placeholder="Введите имя" aria-describedby="name-medium-hint-hint">
+    <p class="text-field__description" id="name-medium-hint-hint">От 2 до 60 символов</p>
+  </div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium"&gt;
+    &lt;label class="text-field__label" for="name-medium-hint"&gt;Имя персонажа&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-medium-hint" type="text" placeholder="Введите имя" aria-describedby="name-medium-hint-hint"&gt;
+    &lt;p class="text-field__description" id="name-medium-hint-hint"&gt;От 2 до 60 символов&lt;/p&gt;
+  &lt;/div&gt;</code></pre></details>
+<h3 id="text-field-required">required</h3>
+<div class="sample"><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-required">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
+    <input class="text-field__input" id="name-medium-required" type="text" placeholder="Введите имя" required>
+  </div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium"&gt;
+    &lt;label class="text-field__label" for="name-medium-required"&gt;Имя &lt;span class="text-field__required" aria-hidden="true"&gt;*&lt;/span&gt;&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-medium-required" type="text" placeholder="Введите имя" required&gt;
+  &lt;/div&gt;</code></pre></details>
+<h3 id="text-field-disabled">disabled</h3>
+<div class="sample"><div class="text-field" size="medium" disabled>
+    <label class="text-field__label" for="name-medium-disabled">Имя персонажа</label>
+    <input class="text-field__input" id="name-medium-disabled" type="text" placeholder="Введите имя" disabled value="Недоступно">
+  </div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium" disabled&gt;
+    &lt;label class="text-field__label" for="name-medium-disabled"&gt;Имя персонажа&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-medium-disabled" type="text" placeholder="Введите имя" disabled value="Недоступно"&gt;
+  &lt;/div&gt;</code></pre></details>
+<h3 id="text-field-sizes">sizes</h3>
+<div class="sample"><div class="text-field" size="small">
+    <label class="text-field__label" for="name-small-sizes">small</label>
+    <input class="text-field__input" id="name-small-sizes" type="text" placeholder="Введите имя">
+  </div><div class="text-field" size="medium">
+    <label class="text-field__label" for="name-medium-sizes">medium</label>
+    <input class="text-field__input" id="name-medium-sizes" type="text" placeholder="Введите имя">
+  </div><div class="text-field" size="large">
+    <label class="text-field__label" for="name-large-sizes">large</label>
+    <input class="text-field__input" id="name-large-sizes" type="text" placeholder="Введите имя">
+  </div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="small"&gt;
+    &lt;label class="text-field__label" for="name-small-sizes"&gt;small&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-small-sizes" type="text" placeholder="Введите имя"&gt;
+  &lt;/div&gt;&lt;div class="text-field" size="medium"&gt;
+    &lt;label class="text-field__label" for="name-medium-sizes"&gt;medium&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-medium-sizes" type="text" placeholder="Введите имя"&gt;
+  &lt;/div&gt;&lt;div class="text-field" size="large"&gt;
+    &lt;label class="text-field__label" for="name-large-sizes"&gt;large&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-large-sizes" type="text" placeholder="Введите имя"&gt;
+  &lt;/div&gt;</code></pre></details>
 <h3 id="text-field-hint">hint</h3>
 <div class="sample"><div class="text-field" size="medium"><label class="text-field__label" for="sample-search">Поиск по имени</label><input class="text-field__input" type="search" id="sample-search" aria-describedby="sample-search-hint"><p class="text-field__description" id="sample-search-hint">Поиск начинается с двух символов</p></div></div>
 <details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium"&gt;&lt;label class="text-field__label" for="sample-search"&gt;Поиск по имени&lt;/label&gt;&lt;input class="text-field__input" type="search" id="sample-search" aria-describedby="sample-search-hint"&gt;&lt;p class="text-field__description" id="sample-search-hint"&gt;Поиск начинается с двух символов&lt;/p&gt;&lt;/div&gt;</code></pre></details>
 <h3 id="text-field-invalid">invalid</h3>
-<div class="sample"><div class="text-field" size="medium" invalid><label class="text-field__label" for="sample-name">Имя <span class="text-field__required" aria-hidden="true">*</span></label><input class="text-field__input" id="sample-name" required aria-invalid="true" aria-describedby="sample-name-instruction sample-name-error"><p class="text-field__instruction" id="sample-name-instruction">От 2 до 60 символов</p><p class="text-field__description" id="sample-name-error" role="alert">Это имя уже занято. Введите другое.</p></div></div>
-<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium" invalid&gt;&lt;label class="text-field__label" for="sample-name"&gt;Имя &lt;span class="text-field__required" aria-hidden="true"&gt;*&lt;/span&gt;&lt;/label&gt;&lt;input class="text-field__input" id="sample-name" required aria-invalid="true" aria-describedby="sample-name-instruction sample-name-error"&gt;&lt;p class="text-field__instruction" id="sample-name-instruction"&gt;От 2 до 60 символов&lt;/p&gt;&lt;p class="text-field__description" id="sample-name-error" role="alert"&gt;Это имя уже занято. Введите другое.&lt;/p&gt;&lt;/div&gt;</code></pre></details>
+<div class="sample"><div class="text-field" size="medium" invalid><label class="text-field__label" for="sample-name">Имя <span class="text-field__required" aria-hidden="true">*</span></label><input class="text-field__input" id="sample-name" data-clear-error="sample-name-error" required aria-invalid="true" aria-describedby="sample-name-instruction sample-name-error"><p class="text-field__instruction" id="sample-name-instruction">От 2 до 60 символов</p><p class="text-field__description" id="sample-name-error" role="alert">Это имя уже занято. Введите другое.</p></div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium" invalid&gt;&lt;label class="text-field__label" for="sample-name"&gt;Имя &lt;span class="text-field__required" aria-hidden="true"&gt;*&lt;/span&gt;&lt;/label&gt;&lt;input class="text-field__input" id="sample-name" data-clear-error="sample-name-error" required aria-invalid="true" aria-describedby="sample-name-instruction sample-name-error"&gt;&lt;p class="text-field__instruction" id="sample-name-instruction"&gt;От 2 до 60 символов&lt;/p&gt;&lt;p class="text-field__description" id="sample-name-error" role="alert"&gt;Это имя уже занято. Введите другое.&lt;/p&gt;&lt;/div&gt;</code></pre></details>
 </section>
   </main>
-  <script>
-    document.querySelectorAll("[data-open-dialog]").forEach((button) => {
-      button.addEventListener("click", () => document.getElementById(button.dataset.openDialog).showModal());
-    });
-    document.querySelector("#sample-name").addEventListener("input", (event) => {
-      const field = event.target;
-      field.closest(".text-field").removeAttribute("invalid");
-      field.removeAttribute("aria-invalid");
-      field.setAttribute("aria-describedby", "sample-name-instruction");
-      document.querySelector("#sample-name-error").hidden = true;
-    });
-  </script>
+  <script src="samples.js"></script>
 </body>
 </html>
