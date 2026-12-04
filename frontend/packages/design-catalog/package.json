@@ -12,15 +12,18 @@
   "exports": {
     "./feedback": {
       "types": "./dist/feedback.d.ts",
+      "opendesign": "./src/feedback.ts",
       "import": "./dist/feedback.js"
     },
     "./model": "./src/model.ts",
     "./screenshot": {
       "types": "./dist/designScreenshot.d.ts",
+      "opendesign": "./src/designScreenshot.ts",
       "import": "./dist/designScreenshot.js"
     },
     "./urls": {
       "types": "./dist/urls.d.ts",
+      "opendesign": "./src/urls.ts",
       "import": "./dist/urls.js"
     },
     "./discover": "./src/discover.mts",
@@ -39,11 +42,13 @@
     "@vitejs/plugin-vue": "catalog:"
   },
   "devDependencies": {
+    "@axe-core/playwright": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
     "zod": "catalog:",
     "@starter/eslint-config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "playwright": "catalog:",
     "typescript": "catalog:",
     "vue-tsc": "catalog:"
   }

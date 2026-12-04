@@ -8,18 +8,22 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "opendesign": "./src/index.ts",
       "import": "./dist/index.js"
     },
     "./data": {
       "types": "./dist/data/index.d.ts",
+      "opendesign": "./src/data/index.ts",
       "import": "./dist/data/index.js"
     },
     "./forms": {
       "types": "./dist/forms/index.d.ts",
+      "opendesign": "./src/forms/index.ts",
       "import": "./dist/forms/index.js"
     },
     "./search": {
       "types": "./dist/search/index.d.ts",
+      "opendesign": "./src/search/index.ts",
       "import": "./dist/search/index.js"
     }
   },

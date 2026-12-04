@@ -5,6 +5,7 @@ import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { AxeBuilder } from "@axe-core/playwright";
 import type { BrowserType, Page } from "playwright";
 import { artifactPreviewHref, frameId, type CatalogSection } from "../../frontend/packages/design-catalog/src/model.ts";
+import { analyzeDesignState, type AuditResult } from "../../frontend/packages/design-catalog/src/accessibility.mts";
 import { characterListStates } from "../../frontend/opendesign/prototypes/characters/v2/scenarios.ts";
 
 const profile = "screens/character-profile/name-taken";
@@ -399,7 +400,7 @@ export async function smokeDesign(
         return id ? [{ id, artifact: artifactPreviewHref(item, key), section: section.id }] : [];
       })),
     );
-    const accessibility: { frame: string; violations: unknown[] }[] = [];
+    const accessibility: AuditResult[] = [];
     for (const { id: file } of catalogFrames) {
       await page.goto(frame(file));
       await page.locator("#frame > *").first().waitFor({ state: "attached" });
@@ -409,15 +410,9 @@ export async function smokeDesign(
       });
       assert.equal(await page.getByRole("heading", { name: "Фрейм недоступен" }).count(), 0, file);
       assert.ok(await page.locator("body").evaluate(el => getComputedStyle(el).getPropertyValue("--spacing-06").trim()), file);
-      const results = await new axe({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      const results = await analyzeDesignState(axe, page, { id: file, side: "vue" });
       if (results.violations.length) {
-        accessibility.push({
-          frame: file,
-          violations: results.violations.map(({ id, nodes }) => ({
-            id,
-            targets: nodes.map(node => ({ target: node.target, detail: node.failureSummary })),
-          })),
-        });
+        accessibility.push(results);
       }
     }
     assert.deepEqual(accessibility, [], "Нарушения доступности во Vue-фреймах.");
@@ -461,8 +456,8 @@ export async function smokeDesign(
               fieldSnapshot = snapshot;
             }
           }
-          const results = await new axe({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
-          assert.deepEqual(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], url);
+          const results = await analyzeDesignState(axe, page, { id: pair.id, side });
+          assert.deepEqual(results.violations, [], url);
           if (pair.id.startsWith("components/")) content.push(await componentContent(page, pair.id));
           await assertPair(page, pair.id, side).catch((cause) => {
             throw new Error(`${pair.id} · ${side} · ${viewport.width}px`, { cause });

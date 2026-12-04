@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { h, nextTick, ref } from "vue";
 
 import "../src/assets/scss/global.scss";
+import ModalFrame from "../src/components/Modal.frame.vue";
 import Modal from "../src/components/Modal.vue";
 
 enableAutoUnmount(afterEach);
@@ -67,6 +68,16 @@ function expectScrollLocked(locked: boolean) {
 }
 
 describe("Modal", () => {
+  it("закрывает и повторно открывает диалог во фрейме default", async () => {
+    mount(ModalFrame, { props: { state: "default" }, attachTo: document.body });
+    const dialog = page.getByRole("dialog", { name: "Удалить персонажа?" });
+    await expect.element(dialog).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(dialog).not.toBeInTheDocument();
+    await page.getByRole("button", { name: "Открыть" }).click();
+    await expect.element(dialog).toBeVisible();
+  });
+
   it("переносит фокус, зацикливает Tab и Shift+Tab и возвращает фокус по Escape", async () => {
     mountDialogs();
     const opener = page.getByRole("button", { name: "Открыть форму" });

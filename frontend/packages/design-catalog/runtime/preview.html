@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Черновой предпросмотр</title>
+  </head>
+  <body>
+    <main style="padding: var(--spacing-07)">
+      <a href="./index.html">Открыть каталог</a>
+      <h1>Черновой предпросмотр</h1>
+      <form action="./preview.html">
+        <label for="component">Компонент</label>
+        <select id="component" name="component" style="max-inline-size: 100%" required>
+          <option value="">Выберите файл</option>
+        </select>
+        <button type="submit">Открыть</button>
+      </form>
+      <p id="status" role="status"></p>
+      <div id="preview"></div>
+    </main>
+    <script type="module" src="./preview.ts"></script>
+  </body>
+</html>

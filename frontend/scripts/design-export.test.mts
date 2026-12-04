@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { exportDesign } from "../packages/design-catalog/src/cli/export.mts";
 import { authoredStylesheets } from "../packages/design-catalog/src/resources.mts";
+import { cssTokenViolations } from "../packages/design-catalog/src/styleTokens.mts";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "design-export-"));
@@ -81,13 +82,21 @@ test("проверка стилей обходит утверждённые ст
     <link rel="stylesheet" href="archived.css">
     <link rel="preload" href="draft.css" as="style">
     <a href="draft.html">Черновик</a>
+    <template><style>.bad { color: #fed; border-radius: 8px; }</style></template>
+    <i style="border-color: currentColor"></i>
   `,
   );
+  const violations: string[] = [];
   const styles = authoredStylesheets(
     realpathSync(join(root, "opendesign")),
     ["prototypes/profile/view.html"],
     (file) => file.endsWith("/archived.css"),
+    (file, css) => violations.push(...cssTokenViolations(file, css)),
   );
+  assert.deepEqual(violations, [
+    "prototypes/profile/view.html: color: #fed",
+    "prototypes/profile/view.html: border-radius: 8px",
+  ]);
   assert.deepEqual(
     [...styles],
     ["prototypes/profile/style.CSS", "prototypes/profile/theme.css"],

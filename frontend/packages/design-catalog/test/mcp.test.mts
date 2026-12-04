@@ -22,10 +22,9 @@ test("MCP возвращает контракт, значение токена �
   );
   t.after(() => client.close());
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name).sort(), [
-    "get_design",
-    "search_design",
-  ]);
+  for (const name of ["get_design", "search_design", "preview_modal"]) {
+    assert.ok(tools.some((tool) => tool.name === name));
+  }
   assert.ok(tools.every((tool) => tool.annotations?.readOnlyHint === true));
   async function call(name: string, args: Record<string, unknown>) {
     const result = CallToolResultSchema.parse(
@@ -54,6 +53,43 @@ test("MCP возвращает контракт, значение токена �
     "foundations/tokens/spacings",
   );
   const field = await call("get_design", { id: "components/text-field" });
+  const { used_by } = await call("used_by", { id: "components/button" });
+  assert.ok(
+    used_by.imports.some(
+      (use: { basis: string; file: string }) =>
+        use.basis === "vue-import" &&
+        use.file === "applications/web/app/components/CharacterCard.vue",
+    ),
+  );
+  assert.ok(
+    used_by.artifacts.some(
+      (use: { basis: string; states: string[] }) =>
+        use.basis === "html-pair" &&
+        use.states.includes("components/card/character"),
+    ),
+  );
+  const badge = await call("get_design", { id: "components/badge" });
+  assert.ok(
+    badge.used_by.imports.some(
+      (use: { file: string; binding: string }) =>
+        use.file.endsWith("/CharacterProfileScreen.vue") &&
+        use.binding === "StatusBadge",
+    ),
+  );
+  assert.ok(
+    badge.used_by.artifacts.some((use: { states: string[] }) =>
+      use.states.includes("screens/character-profile/page-error"),
+    ),
+  );
+  assert.equal(
+    (
+      await client.callTool({
+        name: "used_by",
+        arguments: { id: "screens/characters" },
+      })
+    ).isError,
+    true,
+  );
   assert.equal(field.contract.name, "TextField");
   assert.ok(
     field.states.some(
@@ -100,4 +136,28 @@ test("MCP возвращает контракт, значение токена �
     arguments: { id: "missing" },
   });
   assert.equal(missing.isError, true);
+
+  const uri = "ui://opendesign/modal.html";
+  const mimeType = "text/html;profile=mcp-app";
+  const preview = tools.find((tool) => tool.name === "preview_modal");
+  assert.deepEqual(preview?._meta?.ui, { resourceUri: uri });
+  const { resources } = await client.listResources();
+  assert.equal(
+    resources.find((resource) => resource.uri === uri)?.mimeType,
+    mimeType,
+  );
+  const {
+    contents: [resource],
+  } = await client.readResource({ uri });
+  assert.ok(resource && "text" in resource);
+  assert.equal(resource.mimeType, mimeType);
+  assert.match(resource.text, /--modal-width-medium:/u);
+  assert.match(resource.text, /dialog\.showModal\(\)/u);
+  assert.doesNotMatch(resource.text, /(?:href|src)="\.\.\//u);
+  const modal = await call("preview_modal", {});
+  assert.equal(modal.id, "components/modal/default");
+  assert.equal(
+    modal.url,
+    base + "#" + new URLSearchParams({ frame: modal.id, compare: "1" }),
+  );
 });

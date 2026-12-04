@@ -15,17 +15,11 @@ export type ComponentContract = {
   props: Property[];
   slots: { name: string; description: string; initial?: string }[];
   matrix?: {
+    mode?: "shared" | "isolated";
     axes?: string[];
     excluded?: { match: Values; reason: string }[];
   };
 };
-
-export const sharedMatrixPrimitives = new Set([
-  "Avatar",
-  "Badge",
-  "Button",
-  "Card",
-]);
 
 export async function playgroundContract(
   url: URL,

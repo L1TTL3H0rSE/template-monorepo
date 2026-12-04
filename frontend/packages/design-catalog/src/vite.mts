@@ -3,8 +3,11 @@ import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import vue from "@vitejs/plugin-vue";
-import { normalizePath, type UserConfig } from "vite";
+import { defaultClientConditions, normalizePath, type UserConfig } from "vite";
 
+import { designAuditHandler } from "./accessibility-dev.mts";
+import { auditResource } from "./auditRequest.ts";
+import type { CatalogSection } from "./model.ts";
 import { sourceFile } from "./resources.mts";
 
 type Asset = { fileName: string; source: string };
@@ -45,6 +48,10 @@ export function catalogVite(config: CatalogBuild): UserConfig {
     publicDir: false,
     resolve: {
       ...config.vite.resolve,
+      conditions: [
+        "opendesign",
+        ...(config.vite.resolve?.conditions ?? defaultClientConditions),
+      ],
       alias: [
         {
           find: "virtual:design-project",
@@ -94,6 +101,16 @@ export function catalogVite(config: CatalogBuild): UserConfig {
           }
         },
         configureServer(server) {
+          server.middlewares.use(
+            server.config.base + auditResource,
+            designAuditHandler(
+              server.config.base,
+              async () =>
+                (await server.ssrLoadModule(config.metadata)).catalog as {
+                  sections: CatalogSection[];
+                },
+            ),
+          );
           const prepare = config.prepare;
           const assetRoots = [
             "design-system",

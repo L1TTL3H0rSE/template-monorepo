@@ -80,6 +80,7 @@ function htmlResources(
   html: string,
   initialBase: URL,
   check: (url: string, base: URL, kind?: "stylesheet" | "document") => void,
+  inspectStyle?: (css: string) => void,
 ) {
   const elements: DefaultTreeAdapterTypes.Element[] = [];
   function visit(node: DefaultTreeAdapterTypes.Node) {
@@ -143,12 +144,14 @@ function htmlResources(
     const style = attr(element, "style");
     if (style) {
       cssResources(`a{${style}}`, collect);
+      inspectStyle?.(`a{${style}}`);
     }
     if (tag === "style") {
-      cssResources(
-        element.childNodes.map((n) => ("value" in n ? n.value : "")).join(""),
-        collect,
-      );
+      const css = element.childNodes
+        .map((n) => ("value" in n ? n.value : ""))
+        .join("");
+      cssResources(css, collect);
+      inspectStyle?.(css);
     }
   }
 }
@@ -157,12 +160,13 @@ export function authoredStylesheets(
   project: string,
   pages: Iterable<string>,
   excluded: (file: string) => boolean,
+  inspectStyle?: (file: string, css: string) => void,
 ) {
   const documents = new Set<string>();
   const stylesheets = new Set<string>();
   const visit = (file: string, html: boolean) => {
     const visited = html ? documents : stylesheets;
-    if (visited.has(file)) {
+    if (visited.has(file) || excluded(file)) {
       return;
     }
     visited.add(file);
@@ -186,15 +190,12 @@ export function authoredStylesheets(
           `${file}: ресурс «${resource.url}» находится вне opendesign`,
         );
       }
-      if (
-        !excluded(next) &&
-        (kind === "stylesheet" || /\.html?$/iu.test(next))
-      ) {
+      if (kind === "stylesheet" || /\.html?$/iu.test(next)) {
         visit(next, kind === "document");
       }
     };
     if (html) {
-      htmlResources(source, page, collect);
+      htmlResources(source, page, collect, (css) => inspectStyle?.(file, css));
     } else {
       cssResources(source, (url, stylesheet) =>
         collect(url, page, stylesheet ? "stylesheet" : undefined),

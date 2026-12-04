@@ -9,6 +9,15 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 import type { Lookup } from "./mcp-data.mts";
+import { isLocalShowcase } from "../accessibility-dev.mts";
+import { requestDesignAudit } from "../auditRequest.ts";
+import {
+  appMeta,
+  appMimeType,
+  modalResource,
+  modalResourceUri,
+  modalStateId,
+} from "./mcp-modal.mts";
 
 // MCP-клиент может запускать сервер из собственного рабочего каталога.
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -78,6 +87,16 @@ async function lookup(request: Lookup) {
 
 const server = new McpServer({ name: "opendesign", version: "1.0.0" });
 server.registerTool(
+  "used_by",
+  {
+    description:
+      "Найти прямые Vue-импорты компонента и HTML-пары зарегистрированных состояний, связанных с его использованием.",
+    inputSchema: { id: z.string().trim().min(1).max(512) },
+    annotations: { readOnlyHint: true },
+  },
+  ({ id }) => lookup({ id, usages: true }),
+);
+server.registerTool(
   "search_design",
   {
     description:
@@ -102,5 +121,50 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   lookup,
+);
+server.registerResource(
+  "OpenDesign Modal",
+  modalResourceUri,
+  { mimeType: appMimeType, _meta: appMeta },
+  () => modalResource(root),
+);
+server.registerTool(
+  "preview_modal",
+  {
+    description:
+      "Открыть интерактивный HTML-фрейм Modal в обычном состоянии. Возвращает карточку со ссылкой на это состояние в витрине.",
+    inputSchema: {},
+    annotations: { readOnlyHint: true },
+    _meta: { ui: { resourceUri: modalResourceUri } },
+  },
+  () => lookup({ id: modalStateId }),
+);
+server.registerTool(
+  "verify_design",
+  {
+    description:
+      "Запустить axe в локальной dev-витрине для одного зарегистрированного состояния и одной стороны. Возвращает правила и элементы с нарушениями.",
+    inputSchema: {
+      id: z.string().trim().min(1).max(512),
+      side: z.enum(["html", "vue"]),
+      device: z.enum(["mobile", "desktop"]).default("desktop"),
+      fixture: z.string().min(1).max(512).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  async (selection) => {
+    const base = showcaseUrl();
+    if (!base || !isLocalShowcase(new URL(base))) {
+      throw new Error(
+        "Для проверки откройте локальную dev-витрину этого проекта.",
+      );
+    }
+    const result = await requestDesignAudit(
+      base,
+      selection,
+      AbortSignal.timeout(45_000),
+    );
+    return { content: [{ type: "text", text: JSON.stringify(result) }] };
+  },
 );
 await server.connect(new StdioServerTransport());

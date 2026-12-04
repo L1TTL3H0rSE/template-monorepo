@@ -5,7 +5,6 @@ import {
   matrixAxes,
   matrixVariants,
   playgroundContract,
-  sharedMatrixPrimitives,
   type ComponentContract,
   type Property,
   type Slots,
@@ -50,9 +49,7 @@ const controls = computed(() =>
 );
 const axes = computed(() => matrixAxes(contract.value));
 const variants = computed(() => matrixVariants(contract.value));
-const sharedMatrix = computed(() =>
-  sharedMatrixPrimitives.has(props.primitive),
-);
+const sharedMatrix = computed(() => contract.value?.matrix?.mode === "shared");
 
 const kebab = (name: string) =>
   name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();

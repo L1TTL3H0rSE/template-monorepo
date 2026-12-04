@@ -7,9 +7,13 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "opendesign": "./src/index.ts",
       "import": "./dist/index.js"
     },
-    "./styles": "./dist/style.css",
+    "./styles": {
+      "opendesign": "./src/assets/scss/global.scss",
+      "default": "./dist/style.css"
+    },
     "./design-tokens": "./src/design-tokens.generated.json",
     "./scss/*": "./src/assets/scss/*"
   },

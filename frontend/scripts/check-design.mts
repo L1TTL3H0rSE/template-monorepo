@@ -7,6 +7,7 @@ import {
 } from "../applications/web/design/catalog.ts";
 import { styleTokenViolations } from "../packages/components/scripts/check-style-tokens.mts";
 import { authoredStylesheets } from "../packages/design-catalog/src/resources.mts";
+import { cssTokenViolations } from "../packages/design-catalog/src/styleTokens.mts";
 
 const project = new URL("../opendesign/", import.meta.url);
 const manifest: DesignPublication = JSON.parse(
@@ -30,11 +31,15 @@ const pages = new Set(
     (file) => !file.startsWith("opendesign-build/") && /\.html?$/iu.test(file),
   ),
 );
+const inline: string[] = [];
 const styles = authoredStylesheets(
   realpathSync(fileURLToPath(project)),
   pages,
   (file) => {
-    if (file === "design-system/tokens.css") {
+    if (
+      file === "design-system/tokens.css" ||
+      file === "design-system/components.html"
+    ) {
       return true;
     }
     const [, slug, version] =
@@ -42,13 +47,14 @@ const styles = authoredStylesheets(
     const selected = slug && manifest.artifacts[slug]?.version;
     return !!selected && selected !== version;
   },
+  (file, css) => inline.push(...cssTokenViolations("opendesign/" + file, css)),
 );
-const violations = styleTokenViolations(
-  Array.from(styles, (file) => "opendesign/" + file),
+const violations = inline.concat(
+  styleTokenViolations(Array.from(styles, (file) => "opendesign/" + file)),
 );
 if (violations.length) {
   console.error(
-    "Используйте токены для отступов и размеров шрифта.\n" +
+    "Используйте токены для цветов, радиусов, отступов и размеров шрифта.\n" +
       violations.join("\n"),
   );
   process.exitCode = 1;

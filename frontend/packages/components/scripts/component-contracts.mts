@@ -6,6 +6,7 @@ interface ComponentContract {
     slots?: Record<string, string>;
   };
   matrix?: {
+    mode?: "shared" | "isolated";
     axes?: string[];
     excluded?: { match: Record<string, ControlValue>; reason: string }[];
   };
@@ -17,6 +18,7 @@ interface ComponentContract {
 
 export const components: Record<string, ComponentContract> = {
   Avatar: {
+    matrix: { mode: "shared" },
     example: { props: { name: "Эйра Полуночная" } },
     modifiers: { size: ["small", "medium", "large", "huge"], square: [true] },
     slots: {},
@@ -31,7 +33,7 @@ export const components: Record<string, ComponentContract> = {
   },
   Badge: {
     example: { props: { label: "В очереди" } },
-    matrix: { axes: ["tone"] },
+    matrix: { mode: "shared", axes: ["tone"] },
     modifiers: {
       tone: ["neutral", "primary", "success", "warning", "error", "info"],
       subtle: [true],
@@ -48,6 +50,7 @@ export const components: Record<string, ComponentContract> = {
   Button: {
     example: { props: { label: "Сохранить" } },
     matrix: {
+      mode: "shared",
       excluded: [
         {
           match: { variant: "icon" },
@@ -74,6 +77,7 @@ export const components: Record<string, ComponentContract> = {
       "Для действия используйте button, для перехода — a с href. Кнопке с иконкой нужно доступное имя. Во время запроса поставьте is-loading и aria-busy и заблокируйте повтор. Покажите отказ рядом с действием и разрешите повтор.",
   },
   Card: {
+    matrix: { mode: "shared" },
     example: {
       props: { title: "Карточка персонажа" },
       slots: { default: "Персонаж опубликован." },

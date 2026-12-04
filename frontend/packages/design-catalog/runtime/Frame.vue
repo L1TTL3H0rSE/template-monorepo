@@ -13,7 +13,6 @@ import {
   matrixVariants,
   playgroundContract,
   playgroundValues,
-  sharedMatrixPrimitives,
   type Values,
 } from "../src/playground";
 
@@ -43,7 +42,7 @@ const playground = computed(() => {
   } catch {
     return () => h("p", { role: "alert" }, "Некорректные параметры фрейма");
   }
-  if (query.get("matrix") === "1" && sharedMatrixPrimitives.has(primitive)) {
+  if (query.get("matrix") === "1") {
     return defineAsyncComponent(async () => {
       const contract = await playgroundContract(
         new URL(
@@ -54,8 +53,8 @@ const playground = computed(() => {
         ),
         primitive,
       );
-      if (!contract) {
-        throw new Error("Описание компонента не найдено.");
+      if (contract?.matrix?.mode !== "shared") {
+        return preview(component, values, slotValues);
       }
       const rows = matrixVariants(contract).map(
         ({ label, combination, exclusion }) =>

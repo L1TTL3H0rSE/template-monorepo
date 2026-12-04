@@ -8,6 +8,7 @@ declare module "virtual:design-project" {
   export const registry: ReturnType<typeof createRegistry>;
   export const shell: Component;
   export const primitives: Record<string, () => Promise<Component>>;
+  export const previewComponents: Record<string, () => Promise<Component>>;
   export function install(app: App): void;
 }
 declare module "virtual:design-metadata" {

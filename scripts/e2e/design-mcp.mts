@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import type { BrowserType } from "playwright";
+import type { BrowserType, Page } from "playwright";
 
 import { launch, stop } from "./runtime.mts";
 
@@ -21,6 +21,64 @@ interface DesignMatch {
   title: string;
   url: string;
 }
+type DesignAudit = {
+  id: string;
+  side: "html" | "vue";
+  violations: { rule: string; targets: { element: string }[] }[];
+};
+
+export async function smokeModalSandbox(page: Page, html: string) {
+  const requests: string[] = [];
+  const onRequest = (request: { url(): string }) => requests.push(request.url());
+  page.on("request", onRequest);
+  try {
+    await page.setContent('<iframe title="OpenDesign Modal" sandbox="allow-scripts" height="400" width="600"></iframe>');
+    await page.evaluate((source) => {
+      const frame = document.querySelector("iframe")!;
+      window.addEventListener("message", (event) => {
+        if (event.source !== frame.contentWindow) return;
+        if (event.data.method === "ui/initialize") {
+          frame.contentWindow!.postMessage({
+            jsonrpc: "2.0",
+            id: event.data.id,
+            result: {
+              protocolVersion: "2026-01-26",
+              hostInfo: { name: "template-verification", version: "1" },
+              hostCapabilities: {},
+            },
+          }, "*");
+        }
+        if (event.data.method === "ui/notifications/initialized") {
+          frame.dataset.initialized = "true";
+        }
+      });
+      frame.srcdoc = source.replace("<head>", `<head>
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">`);
+    }, html);
+    await page.locator("iframe[data-initialized]").waitFor();
+    const app = page.frameLocator("iframe");
+    const dialog = app.getByRole("dialog", { name: "Удалить персонажа?" });
+    await dialog.waitFor();
+    assert.equal(await dialog.evaluate((node) => getComputedStyle(node).maxWidth), "512px");
+    assert.equal(await dialog.evaluate(() => {
+      try {
+        void parent.document;
+        return false;
+      } catch {
+        return true;
+      }
+    }), true);
+    await dialog.getByRole("button", { name: "Закрыть" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await app.getByRole("button", { name: "Открыть" }).click();
+    await dialog.waitFor();
+    await dialog.getByRole("button", { name: "Отмена" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    assert.deepEqual(requests, []);
+  } finally {
+    page.off("request", onRequest);
+  }
+}
 
 export async function smokeDesignMcp(
   chromium: BrowserType,
@@ -30,7 +88,7 @@ export async function smokeDesignMcp(
   signal: AbortSignal,
 ) {
   const showcase = new URL("/__opendesign/", origin).href;
-  const proc = launch(process.execPath, [pnpm, "design:mcp"], {
+  const proc = launch(process.execPath, [pnpm, "--silent", "run", "design:mcp"], {
     cwd: workspace,
     env: { CI: "true" },
     stdin: "pipe",
@@ -67,7 +125,7 @@ export async function smokeDesignMcp(
     try {
       const { value, done } = await Promise.race([
         lines.next(),
-        delay(10_000, undefined, { signal: timer.signal }).then(() => {
+        delay(45_000, undefined, { signal: timer.signal }).then(() => {
           throw new Error(`MCP не ответил на ${method}`);
         }),
       ]);
@@ -108,7 +166,7 @@ export async function smokeDesignMcp(
     assert.ok(handshake.serverInfo.name);
     send("notifications/initialized");
     const { tools } = await rpc<{ tools: { name: string }[] }>("tools/list");
-    for (const name of ["search_design", "get_design"]) {
+    for (const name of ["search_design", "get_design", "verify_design"]) {
       assert.ok(tools.some((tool) => tool.name === name), `MCP не объявил ${name}`);
     }
     const search = () => call<{ matches: DesignMatch[] }>("search_design", { query: state, kind: "state" });
@@ -119,6 +177,20 @@ export async function smokeDesignMcp(
     browser = await chromium.launch({ headless: true });
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     context.setDefaultTimeout(30_000);
+    const modalPage = await context.newPage();
+    const modalPreview = await call<DesignMatch>("preview_modal", {});
+    assert.equal(modalPreview.id, "components/modal/default");
+    const { contents: [resource] } = await rpc<{ contents: { mimeType: string; text: string }[] }>(
+      "resources/read", { uri: "ui://opendesign/modal.html" },
+    );
+    assert.ok(resource, "MCP должен вернуть HTML-ресурс модалки");
+    assert.equal(resource.mimeType, "text/html;profile=mcp-app");
+    await smokeModalSandbox(modalPage, resource.text);
+    const modalResponse = await modalPage.goto(modalPreview.url);
+    assert.ok(modalResponse?.ok(), `Nuxt не открыл ${modalPreview.url}`);
+    await modalPage.frameLocator('section[aria-labelledby="comparison-html"] iframe')
+      .getByRole("dialog", { name: "Удалить персонажа?" }).waitFor();
+    await modalPage.close();
     const page = await context.newPage();
     const baselineResponse = await page.goto(baseline.url);
     assert.ok(baselineResponse?.ok(), `Nuxt не открыл ${baseline.url}`);
@@ -174,7 +246,36 @@ export async function smokeDesignMcp(
       await linkedPage.frameLocator(`section[aria-labelledby="${panel}"] iframe`)
         .getByRole("textbox", { name: label }).waitFor();
     }
-    return { server: handshake.serverInfo.name, frame: frameId, url: detail.url, html: true, vue: true };
+    const modal = "components/modal/default";
+    const clean = await call<DesignAudit>("verify_design", { id: modal, side: "html", device: "mobile" });
+    assert.equal(clean.id, modal);
+    assert.equal(clean.side, "html");
+    assert.deepEqual(clean.violations, []);
+    await edit(
+      "packages/components/src/components/Modal.vue",
+      `:aria-label="props.title || (!$slots.header ? 'Диалог' : undefined)"`,
+      "",
+    );
+    const modalDetail = await call<DesignMatch>("get_design", { id: modal });
+    const auditPage = await context.newPage();
+    await auditPage.routeWebSocket("**/*", () => undefined);
+    await auditPage.goto(modalDetail.url);
+    await auditPage.frameLocator('section[aria-labelledby="comparison-vue"] iframe')
+      .locator('[role="dialog"]:not([aria-label]):not([aria-labelledby])').waitFor();
+    const result = await call<DesignAudit>("verify_design", { id: modal, side: "vue" });
+    assert.equal(result.id, modal);
+    assert.equal(result.side, "vue");
+    const unnamed = result.violations.find(({ rule }) => rule === "aria-dialog-name");
+    assert.ok(unnamed?.targets.some(({ element }) => element.includes("modal__window")), JSON.stringify(result));
+    const [auditResponse] = await Promise.all([
+      auditPage.waitForResponse((response) => response.url().includes("/__design_audit__?")),
+      auditPage.getByRole("button", { name: "Проверить доступность Vue", exact: true }).click(),
+    ]);
+    assert.ok(auditResponse.ok(), await auditResponse.text());
+    assert.deepEqual(await auditResponse.json(), result);
+    await auditPage.getByText("aria-dialog-name", { exact: true }).waitFor();
+    await auditPage.locator('[aria-live="polite"] p').filter({ hasText: modal }).waitFor();
+    return { server: handshake.serverInfo.name, frame: frameId, url: detail.url, html: true, vue: true, modalInSandbox: true, accessibility: result };
   } finally {
     signal.removeEventListener("abort", abort);
     reader.close();

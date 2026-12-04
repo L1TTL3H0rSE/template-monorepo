@@ -19,8 +19,7 @@ const project = resolve(workspace, "opendesign");
 const app = resolve(import.meta.dirname, "../app");
 const components = resolve(workspace, "packages/components");
 const source = resolve(components, "src");
-const shared = resolve(workspace, "packages/shared/src");
-const designCatalog = resolve(workspace, "packages/design-catalog/src");
+const scssApi = import.meta.resolve("@starter/components/scss/api.scss");
 const execute = promisify(execFile);
 const legacyPages = [
   "prototypes/characters/v1/empty-invalid.html",
@@ -62,37 +61,7 @@ export default catalogVite({
   metadata: resolve(import.meta.dirname, "metadata.ts"),
   vite: {
     resolve: {
-      alias: [
-        { find: "~", replacement: app },
-        {
-          find: /^@starter\/components$/u,
-          replacement: resolve(source, "index.ts"),
-        },
-        {
-          find: /^@starter\/components\/scss\//u,
-          replacement: source.replaceAll("\\", "/") + "/assets/scss/",
-        },
-        {
-          find: "@starter/components/styles",
-          replacement: resolve(source, "assets/scss/global.scss"),
-        },
-        {
-          find: /^@starter\/shared\/(data|forms|search)$/u,
-          replacement: shared.replaceAll("\\", "/") + "/$1/index.ts",
-        },
-        {
-          find: "@starter/design-catalog/feedback",
-          replacement: resolve(designCatalog, "feedback.ts"),
-        },
-        {
-          find: "@starter/design-catalog/screenshot",
-          replacement: resolve(designCatalog, "designScreenshot.ts"),
-        },
-        {
-          find: "@starter/design-catalog/urls",
-          replacement: resolve(designCatalog, "urls.ts"),
-        },
-      ],
+      alias: [{ find: "~", replacement: app }],
     },
     define: {
       __COMPONENTS_BUILD_FINGERPRINT__: JSON.stringify("design-source"),
@@ -100,7 +69,7 @@ export default catalogVite({
     css: {
       preprocessorOptions: {
         scss: {
-          additionalData: '@use "@starter/components/scss/api.scss" as *;',
+          additionalData: `@use "${scssApi}" as *;`,
         },
       },
     },

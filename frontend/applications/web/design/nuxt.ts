@@ -103,6 +103,16 @@ export default function openDesignModule(_options: unknown, nuxt: Nuxt) {
         res.writeHead(503).end();
         return;
       }
+      if (!showcase && pathname === base + "__design_audit__") {
+        res
+          .writeHead(503, { "Content-Type": "application/json; charset=utf-8" })
+          .end(
+            JSON.stringify({
+              error: "Сначала откройте dev-витрину в браузере.",
+            }),
+          );
+        return;
+      }
 
       const httpServer = listener;
       showcase ??= import("vite")

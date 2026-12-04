@@ -17,6 +17,8 @@ import CatalogPlayground from "./CatalogPlayground.vue";
 import CatalogSearch from "./CatalogSearch.vue";
 import CatalogViewport from "./CatalogViewport.vue";
 import { catalogStates, type CatalogState } from "./states";
+import type { AuditResult, AuditSelection } from "../accessibility.mts";
+import { requestDesignAudit } from "../auditRequest";
 import {
   artifactPreviewHref,
   matchesArtifactFixture,
@@ -69,6 +71,11 @@ const showArtifact = ref(initial.showArtifact);
 const compare = ref(initial.compare);
 const device = ref<Device>(initial.device);
 const artifactRevision = ref(0);
+const audit = shallowRef<AuditResult>();
+const auditError = ref("");
+const auditing = ref(false);
+let auditController: AbortController | undefined;
+let auditSelection = 0;
 
 const key = computed(() => values.value.join("/"));
 const implementation = computed(() => item.value.frames[key.value]!);
@@ -90,7 +97,8 @@ const referenceVersion = computed(() =>
     ? archivedArtifact.value?.version
     : item.value.referenceVersions?.[artifact.value ?? implementation.value],
 );
-const embedded = !__DESIGN_DEV__ && window.self !== window.top;
+const development = __DESIGN_DEV__;
+const embedded = !development && window.self !== window.top;
 const editorUrl = computed(() => {
   if (reference.value && (compare.value || showArtifact.value)) {
     return;
@@ -150,6 +158,50 @@ const frame = computed(() =>
     ? artifactFrame.value
     : vueFrame.value,
 );
+const auditSide = computed(() =>
+  (showArtifact.value && artifactFrame.value) || !frameId(implementation.value)
+    ? "html"
+    : "vue",
+);
+
+async function checkAccessibility(side: AuditSelection["side"]) {
+  const controller = new AbortController();
+  const selection = auditSelection;
+  auditController = controller;
+  auditing.value = true;
+  audit.value = undefined;
+  auditError.value = "";
+  try {
+    const result = await requestDesignAudit(
+      document.baseURI,
+      {
+        id: frameId(implementation.value) ?? implementation.value,
+        side,
+        device: device.value,
+        fixture: fixture.value,
+      },
+      controller.signal,
+    );
+    if (!controller.signal.aborted && selection === auditSelection) {
+      audit.value = result;
+    }
+  } catch (error) {
+    if (!controller.signal.aborted && selection === auditSelection) {
+      auditError.value = error instanceof Error ? error.message : String(error);
+    }
+  } finally {
+    auditing.value = false;
+  }
+}
+
+if (development) {
+  watch([implementation, comparing, auditSide, fixture, device], () => {
+    auditSelection++;
+    audit.value = undefined;
+    auditError.value = "";
+  });
+  onScopeDispose(() => auditController?.abort());
+}
 
 function defaults(item: CatalogItem) {
   return item.controls.map((control) => control.options[0]!.id);
@@ -441,6 +493,7 @@ if (window.self === window.top) {
       </svg>
     </div>
     <h1>Витрина интерфейсов</h1>
+    <a v-if="development" href="./preview.html">Черновой предпросмотр</a>
     <label v-if="revision && versions" class="revision"
       >Ревизия
       <select
@@ -696,6 +749,56 @@ if (window.self === window.top) {
             <input v-model.number="blend" type="range" min="0" max="100" />
             {{ blend }}%</label
           >
+        </div>
+        <div v-if="development" class="preview__devices">
+          <button
+            v-if="!comparing"
+            type="button"
+            :disabled="auditing"
+            @click="checkAccessibility(auditSide)"
+          >
+            Проверить доступность
+          </button>
+          <template v-else>
+            <button
+              type="button"
+              :disabled="auditing"
+              @click="checkAccessibility('html')"
+            >
+              Проверить доступность HTML
+            </button>
+            <button
+              type="button"
+              :disabled="auditing"
+              @click="checkAccessibility('vue')"
+            >
+              Проверить доступность Vue
+            </button>
+          </template>
+        </div>
+        <div v-if="development" aria-live="polite">
+          <p v-if="auditing">Проверяем доступность…</p>
+          <p v-else-if="auditError">{{ auditError }}</p>
+          <template v-else-if="audit">
+            <p>
+              {{ audit.side.toUpperCase() }} · <code>{{ audit.id }}</code> ·
+              {{
+                audit.violations.length
+                  ? "Найдены нарушения axe"
+                  : "axe не нашёл нарушений"
+              }}
+            </p>
+            <ul v-if="audit.violations.length">
+              <li v-for="{ rule, targets } in audit.violations" :key="rule">
+                <code>{{ rule }}</code>
+                <ul>
+                  <li v-for="{ element, detail } in targets" :key="element">
+                    <code>{{ element }}</code> · {{ detail }}
+                  </li>
+                </ul>
+              </li>
+            </ul>
+          </template>
         </div>
         <template v-if="artifactFrame">
           <div

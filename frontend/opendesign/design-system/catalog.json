@@ -55,6 +55,9 @@
       ],
       "slots": [],
       "events": [],
+      "matrix": {
+        "mode": "shared"
+      },
       "modifiers": {
         "size": [
           "small",
@@ -140,6 +143,7 @@
       "slots": [],
       "events": [],
       "matrix": {
+        "mode": "shared",
         "axes": [
           "tone"
         ]
@@ -365,6 +369,7 @@
       ],
       "events": [],
       "matrix": {
+        "mode": "shared",
         "excluded": [
           {
             "match": {
@@ -506,6 +511,9 @@
         }
       ],
       "events": [],
+      "matrix": {
+        "mode": "shared"
+      },
       "modifiers": {
         "variant": [
           "elevated",

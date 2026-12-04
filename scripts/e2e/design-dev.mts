@@ -234,6 +234,7 @@ export async function smokeDesignDev(
   const base = join(web, "app", "components", filename);
   const renderer = base + ".frame.vue";
   const descriptor = base + ".frames.ts";
+  const draftComponent = base + ".vue";
   const created: string[] = [];
   const browser = await chromium.launch({ headless: true });
   let closeServer: (() => Promise<void>) | undefined;
@@ -270,6 +271,25 @@ export async function smokeDesignDev(
     assert.match(artifactHtml, /data-artifact-body/u);
     assert.match(artifactHtml, /id="name-instruction"/u);
     await page.goto(url);
+    await writeFile(
+      draftComponent,
+      '<script setup lang="ts">withDefaults(defineProps<{ label?: string }>(), { label: "Без именованного фрейма" });</script><template><button type="button">{{ label }}</button></template>',
+      { flag: "wx" },
+    );
+    created.push(draftComponent);
+    await page.getByRole("link", { name: "Черновой предпросмотр" }).click();
+    const component = page.getByLabel("Компонент", { exact: true });
+    const open = page.getByRole("button", { name: "Открыть", exact: true });
+    await component.selectOption(`../app/components/${filename}.vue`);
+    await open.click();
+    await page.getByRole("button", { name: "Без именованного фрейма" }).waitFor();
+    await component.selectOption("../app/components/CharactersScreen.vue");
+    await open.click();
+    const missingData = page.getByRole("status");
+    await missingData.filter({ hasText: "Обязательные свойства" }).waitFor();
+    assert.match(await missingData.innerText(), /\bitems\b.*\bsearch\b.*\bopen\b/u);
+    assert.equal(await page.locator("#preview").locator(":scope > *").count(), 0);
+    await page.getByRole("link", { name: "Открыть каталог" }).click();
     await checkControls(page);
 
     const title = "Проверка обнаружения фрейма";
@@ -377,6 +397,7 @@ export async function smokeDesignDev(
       orders: true,
       matrix: 72,
       controls: true,
+      earlyPreview: true,
       hmr: true,
       wrappedArtifacts: true,
       fixtures: "A → B → A",

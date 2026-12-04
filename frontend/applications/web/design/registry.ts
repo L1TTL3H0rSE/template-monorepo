@@ -20,6 +20,15 @@ export const primitives = import.meta.glob<Component>(
   "../../../packages/components/src/components/[A-Z]*.vue",
   { import: "default" },
 );
+export const previewComponents = import.meta.glob<Component>(
+  [
+    "../app/components/**/*.vue",
+    "../../../packages/components/src/components/**/*.vue",
+    "!**/*.frame.vue",
+    "!**/*.examples/**/*.vue",
+  ],
+  { import: "default" },
+);
 export const shell = AppShell;
 export function install(app: App) {
   app.use(componentsPlugin, { linkComponent: FrameLink });

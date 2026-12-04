@@ -4,6 +4,7 @@ import { parentPort, workerData } from "node:worker_threads";
 
 import { parse, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
+import { usageIndex } from "./used-by.mts";
 import { projectCatalog, workspace } from "./workspace.mts";
 import { catalogStates, type CatalogState } from "../catalog/states.ts";
 import { frameId, withPublication, type DesignPublication } from "../model.ts";
@@ -13,7 +14,8 @@ import { isArtifactHtmlPath } from "../urls.ts";
 
 export type Kind = "component" | "screen" | "state" | "token" | "prototype";
 export type Lookup =
-  { id: string } | { query: string; kind?: Kind; limit: number };
+  | { id: string; usages?: boolean }
+  | { query: string; kind?: Kind; limit: number };
 type Token = { name: string; value: string };
 type DesignSystem = {
   components: ComponentContract[];
@@ -203,6 +205,18 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
     const entry = entries.find((record) => record.summary.id === request.id);
     if (!entry) {
       throw new Error("Запись каталога не найдена: " + request.id);
+    }
+    if (entry.summary.kind === "component") {
+      const owner = states.find((state) => state.item.group === request.id)!;
+      const used_by = usageIndex(root, owner.item, states);
+      return request.usages
+        ? { ...entry.summary, used_by }
+        : { ...entry.summary, ...entry.detail(), used_by };
+    }
+    if (request.usages) {
+      throw new Error(
+        "Для used_by нужен ID группы компонентов из search_design.",
+      );
     }
     return { ...entry.summary, ...entry.detail() };
   }
