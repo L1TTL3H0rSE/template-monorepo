@@ -90,7 +90,7 @@ const referenceVersion = computed(() =>
     ? archivedArtifact.value?.version
     : item.value.referenceVersions?.[artifact.value ?? implementation.value],
 );
-const embedded = window.self !== window.top;
+const embedded = !__DESIGN_DEV__ && window.self !== window.top;
 const editorUrl = computed(() => {
   if (reference.value && (compare.value || showArtifact.value)) {
     return;

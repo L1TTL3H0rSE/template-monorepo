@@ -10,6 +10,7 @@ interface LaunchOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
   log?: string;
+  stdin?: "ignore" | "pipe";
 }
 
 export interface CommandOptions extends LaunchOptions {
@@ -61,12 +62,12 @@ export function removeOwned(parent: string, target: string) {
 }
 
 // Все процессы — отдельные группы; завершение pnpm не должно оставлять Nuxt.
-export function launch(command: string, args: string[], { cwd, env = {}, log }: LaunchOptions = {}) {
+export function launch(command: string, args: string[], { cwd, env = {}, log, stdin = "ignore" }: LaunchOptions = {}) {
   const fd = log ? openSync(log, "a") : undefined;
   const child = spawn(command, args, {
     cwd, env: { ...process.env, ...env }, windowsHide: true,
     detached: process.platform !== "win32",
-    stdio: ["ignore", fd ?? "pipe", fd ?? "pipe"],
+    stdio: [stdin, fd ?? "pipe", fd ?? "pipe"],
   });
   if (fd !== undefined) closeSync(fd);
   let stdout = "", stderr = "";

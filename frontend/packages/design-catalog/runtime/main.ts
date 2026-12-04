@@ -29,7 +29,7 @@ async function mount() {
   }
   createApp(Catalog, {
     sections: data.sections,
-    projectRoot: local ? "/__design__/" : "../",
+    projectRoot: local ? import.meta.env.BASE_URL + "__design__/" : "../",
     initialSearch: "",
     feedbackBase: window.openDesignCatalog?.feedbackBase,
     editorProject: local

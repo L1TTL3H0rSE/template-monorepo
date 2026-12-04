@@ -29,6 +29,7 @@
     "design:publish": "node packages/design-catalog/src/cli/publish.mts",
     "design:export": "node packages/design-catalog/src/cli/export.mts",
     "design:new": "node packages/design-catalog/src/cli/new.mts",
+    "design:mcp": "node packages/design-catalog/src/cli/mcp.mts",
     "design:dev": "pnpm --filter @starter/web exec vite --config design/vite.config.ts"
   },
   "devDependencies": {

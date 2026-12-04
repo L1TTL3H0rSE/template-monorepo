@@ -3,6 +3,7 @@ import { designCatalogUrl } from "@starter/design-catalog/urls";
 interface Config {
   opendesignProjectUrl: string;
   designLocalShowcaseUrl: string;
+  designDevShowcasePath?: string;
   designShowcaseUrl: string;
   designShowcaseRevision: string;
   designFeedbackApiBase: string;
@@ -38,12 +39,16 @@ function webAddress(value: string) {
 export function designToolsOptions(
   config: Config,
   development: boolean,
+  origin?: string,
 ): DesignToolsOptions | undefined {
   const editor = development
     ? webAddress(config.opendesignProjectUrl)
     : undefined;
   const localShowcase = development
-    ? webAddress(config.designLocalShowcaseUrl)
+    ? (webAddress(config.designLocalShowcaseUrl) ??
+      (!editor && origin && config.designDevShowcasePath
+        ? new URL(config.designDevShowcasePath, origin).href
+        : undefined))
     : undefined;
   const showcase = webAddress(config.designShowcaseUrl);
   const apiBase = config.designFeedbackApiBase;

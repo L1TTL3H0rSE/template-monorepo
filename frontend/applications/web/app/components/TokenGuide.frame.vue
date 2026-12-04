@@ -7,6 +7,7 @@ const scales = {
   Отступы: tokens.spacing,
   Радиусы: tokens.radii,
   Брейкпоинты: tokens.breakpoints,
+  "Ширина диалогов": tokens.modalWidths,
   Слои: tokens.layers,
 };
 </script>

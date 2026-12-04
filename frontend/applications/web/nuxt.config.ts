@@ -7,7 +7,7 @@ export default defineNuxtConfig({
     { path: "~/components", extensions: ["vue"], ignore: ["**/*.frame.vue"] },
   ],
 
-  modules: ["@pinia/nuxt", "@vueuse/nuxt"],
+  modules: ["@pinia/nuxt", "@vueuse/nuxt", "./design/nuxt"],
 
   css: ["@starter/components/styles"],
 
@@ -41,6 +41,7 @@ export default defineNuxtConfig({
     public: {
       opendesignProjectUrl: "",
       designLocalShowcaseUrl: "",
+      designDevShowcasePath: "",
       designShowcaseUrl: "",
       designShowcaseRevision: "",
       designFeedbackApiBase: "/design-feedback/v1",

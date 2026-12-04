@@ -39,6 +39,8 @@
     "@vitejs/plugin-vue": "catalog:"
   },
   "devDependencies": {
+    "@modelcontextprotocol/sdk": "catalog:",
+    "zod": "catalog:",
     "@starter/eslint-config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",

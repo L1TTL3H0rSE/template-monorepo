@@ -1,6 +1,48 @@
 import assert from "node:assert/strict";
 import type { BrowserType } from "playwright";
 
+export async function smokeOpenDesignDevTools(chromium: BrowserType, url: string) {
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    page.setDefaultTimeout(30_000);
+    const requests: string[] = [];
+    page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+    await page.goto(url);
+    await page.getByRole("button", { name: "Выбрать компонент" }).waitFor();
+    const [devtools] = await Promise.all([
+      page.waitForEvent("framenavigated", {
+        predicate: (frame) => frame.url().includes("/__nuxt_devtools__/client/"),
+      }),
+      page.keyboard.press("Alt+Shift+d"),
+    ]);
+    await devtools.getByText("Get Started", { exact: true }).click();
+    const tab = devtools.locator('a[href$="/modules/custom-opendesign"]');
+    await devtools.getByRole("button", { name: /^\d+$/u }).click();
+    await tab.waitFor();
+    assert.ok(!requests.some((path) => path.includes("/__opendesign/")));
+    const connected = page.waitForEvent("websocket", {
+      predicate: (ws) => new URL(ws.url()).pathname.endsWith("/opendesign-hmr"),
+    }).then(async (ws) => {
+      await ws.waitForEvent("framereceived", {
+        predicate: ({ payload }) => payload.toString().includes('"type":"connected"'),
+        timeout: 15_000,
+      });
+      return new URL(ws.url());
+    });
+    const [hmr] = await Promise.all([connected, tab.click()]);
+    const catalog = devtools.frameLocator('iframe[src$="/__opendesign/"]');
+    await catalog.getByRole("heading", { name: "Витрина интерфейсов" }).waitFor();
+    await catalog.frameLocator('iframe[src*="/frame.html"]').locator("#frame > *").first().waitFor();
+    assert.equal(hmr.host, new URL(url).host);
+    const frame = page.frames().find((item) => item.url().includes("/__opendesign/frame.html"));
+    assert.ok(frame);
+    assert.equal(new URL(frame.url()).origin, new URL(url).origin);
+  } finally {
+    await browser.close();
+  }
+}
+
 export async function smokeDesignInspector(chromium: BrowserType, url: string, displayName: string) {
   const browser = await chromium.launch({ headless: true });
   try {

@@ -11,7 +11,8 @@ import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, sna
 import { smokeDesign } from "./e2e/design.mts";
 import { smokeDesignFeedback } from "./e2e/design-feedback.mts";
 import { smokeDesignDev } from "./e2e/design-dev.mts";
-import { smoke, smokeDesignInspector } from "./e2e/browser.mts";
+import { smokeDesignMcp } from "./e2e/design-mcp.mts";
+import { smoke, smokeDesignInspector, smokeOpenDesignDevTools } from "./e2e/browser.mts";
 import { addOrdersService, verifyServices } from "./e2e/services.mts";
 import { goModules } from "./check-go.mts";
 import { readTemplateMetadata, type Identity, type TemplateMetadata } from "./template-identity.mts";
@@ -289,8 +290,12 @@ try {
         const response = await fetch(origin + "/characters", { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
         assert.equal(response.status, 200);
         assert.match(await response.text(), /<div id="__nuxt"><\/div>/u);
-        if (browserOK) await smokeDesignInspector(chromium, origin, target.displayName);
-        return { command: `pnpm --filter ${target.npmScope}/web dev`, port };
+        if (browserOK) {
+          await smokeOpenDesignDevTools(chromium, origin);
+          await smokeDesignInspector(chromium, origin, target.displayName);
+        }
+        const mcp = browserOK && await smokeDesignMcp(chromium, join(dir, "frontend"), pnpm, origin, signal);
+        return { command: `pnpm --filter ${target.npmScope}/web dev`, port, mcp };
       } finally { await stop(proc); }
     }, built);
     await stage(steps["mock-browser"], async () => {

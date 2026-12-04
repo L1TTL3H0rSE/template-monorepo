@@ -11,6 +11,7 @@ defineProps<{ error: NuxtError }>();
 const designTools = designToolsOptions(
   useRuntimeConfig().public,
   import.meta.dev,
+  import.meta.dev ? useRequestURL().origin : undefined,
 );
 provide(designMarkersEnabled, import.meta.dev || !!designTools);
 </script>

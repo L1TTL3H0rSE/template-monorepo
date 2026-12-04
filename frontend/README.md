@@ -21,8 +21,9 @@ frontend/
 ```bash
 pnpm install          # один lock-файл на весь workspace
 pnpm build:local      # сборка runtime-пакетов workspace
-pnpm dev              # сборка пакетов + запуск web
-pnpm design:dev       # витрина с HMR
+pnpm dev              # приложение и вкладка OpenDesign в Nuxt DevTools
+pnpm design:dev       # автономная витрина с HMR
+pnpm design:mcp       # stdio-сервер каталога для AI-клиента
 pnpm design:setup     # сборка и регистрация в локальном редакторе
 pnpm lint
 pnpm typecheck

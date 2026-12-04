@@ -1,4 +1,4 @@
-import type { CatalogSection } from "../model";
+import type { CatalogSection } from "../model.ts";
 
 export function catalogStates(sections: CatalogSection[]) {
   return sections.flatMap((section) =>

@@ -48,7 +48,7 @@ const playground = computed(() => {
       const contract = await playgroundContract(
         new URL(
           __DESIGN_DEV__
-            ? "/__design__/design-system/catalog.json"
+            ? import.meta.env.BASE_URL + "__design__/design-system/catalog.json"
             : "../design-system/catalog.json",
           location.href,
         ),

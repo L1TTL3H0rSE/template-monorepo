@@ -30,6 +30,12 @@ const types: Record<string, string> = {
   webp: "image/webp",
   woff2: "font/woff2",
 };
+
+function isWithin(root: string, file: string) {
+  const path = relative(root, file);
+  return path !== ".." && !path.startsWith(".." + sep) && !isAbsolute(path);
+}
+
 export function catalogVite(config: CatalogBuild): UserConfig {
   const root = fileURLToPath(new URL("../runtime", import.meta.url));
   return {
@@ -69,7 +75,10 @@ export function catalogVite(config: CatalogBuild): UserConfig {
       vue(),
       {
         name: "design-catalog-assets",
-        config(_config, { command }) {
+        async config(_config, { command }) {
+          if (command === "serve") {
+            await config.prepare?.run();
+          }
           return {
             define: {
               __DESIGN_DEV__: JSON.stringify(command === "serve"),
@@ -84,21 +93,24 @@ export function catalogVite(config: CatalogBuild): UserConfig {
             this.emitFile({ type: "asset", ...asset });
           }
         },
-        async configureServer(server) {
+        configureServer(server) {
           const prepare = config.prepare;
-          if (prepare) {
-            await prepare.run();
-          }
+          const assetRoots = [
+            "design-system",
+            "prototypes",
+            "publish.json",
+          ].map((file) => join(config.project, file));
           server.watcher.add([
             ...config.discoveryRoots,
-            ...["design-system", "prototypes", "publish.json"].map((file) =>
-              join(config.project, file),
-            ),
+            ...assetRoots,
             ...(prepare?.inputs ?? []),
           ]);
           let pending: Promise<Asset[]> | undefined;
           let preparing = false;
           let changed = false;
+          function refreshAssets() {
+            server.ws.send({ type: "custom", event: "design:system-updated" });
+          }
           async function regenerate() {
             preparing = true;
             let generated = false;
@@ -114,10 +126,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
                 }
               }
               if (generated) {
-                server.ws.send({
-                  type: "custom",
-                  event: "design:system-updated",
-                });
+                refreshAssets();
               }
             } finally {
               preparing = false;
@@ -125,77 +134,77 @@ export function catalogVite(config: CatalogBuild): UserConfig {
           }
           server.watcher.on("all", (event, file) => {
             pending = undefined;
-            if (
-              ["add", "change", "unlink"].includes(event) &&
-              prepare?.inputs.some((input) => {
-                const path = relative(input, file);
-                return (
-                  path !== ".." &&
-                  !path.startsWith(".." + sep) &&
-                  !isAbsolute(path)
-                );
-              })
-            ) {
+            if (!["add", "change", "unlink"].includes(event)) {
+              return;
+            }
+            if (prepare?.inputs.some((input) => isWithin(input, file))) {
               changed = true;
               if (!preparing) {
                 regenerate().catch((error: unknown) =>
                   server.config.logger.error(String(error)),
                 );
               }
+            } else if (assetRoots.some((root) => isWithin(root, file))) {
+              refreshAssets();
             }
           });
-          server.middlewares.use("/__design__/", async (req, res, next) => {
-            try {
-              const path = decodeURIComponent(
-                new URL(req.url ?? "/", "http://localhost").pathname,
-              ).slice(1);
-              let source: Buffer | string;
-              if (path === "opendesign-build/frame.html") {
-                res.writeHead(302, {
-                  Location:
-                    "/frame.html" +
-                    new URL(req.url ?? "/", "http://localhost").search,
-                });
-                res.end();
-                return;
-              }
-              if (path.startsWith("opendesign-build/")) {
-                const requested = (pending ??= Promise.resolve().then(() =>
-                  config.assets(),
-                ));
-                const assets = await requested.catch((error: unknown) => {
-                  if (pending === requested) {
-                    pending = undefined;
-                  }
-                  throw error;
-                });
-                const asset = assets.find(
-                  (a) => a.fileName === path.slice("opendesign-build/".length),
-                );
-                if (!asset) {
-                  res.writeHead(404);
+          server.middlewares.use(
+            server.config.base + "__design__/",
+            async (req, res, next) => {
+              try {
+                const path = decodeURIComponent(
+                  new URL(req.url ?? "/", "http://localhost").pathname,
+                ).slice(1);
+                let source: Buffer | string;
+                if (path === "opendesign-build/frame.html") {
+                  res.writeHead(302, {
+                    Location:
+                      server.config.base +
+                      "frame.html" +
+                      new URL(req.url ?? "/", "http://localhost").search,
+                  });
                   res.end();
                   return;
                 }
-                source = asset.source;
-              } else {
-                source = readFileSync(sourceFile(config.project, path));
+                if (path.startsWith("opendesign-build/")) {
+                  const requested = (pending ??= Promise.resolve().then(() =>
+                    config.assets(),
+                  ));
+                  const assets = await requested.catch((error: unknown) => {
+                    if (pending === requested) {
+                      pending = undefined;
+                    }
+                    throw error;
+                  });
+                  const asset = assets.find(
+                    (a) =>
+                      a.fileName === path.slice("opendesign-build/".length),
+                  );
+                  if (!asset) {
+                    res.writeHead(404);
+                    res.end();
+                    return;
+                  }
+                  source = asset.source;
+                } else {
+                  source = readFileSync(sourceFile(config.project, path));
+                }
+                res.setHeader(
+                  "Content-Type",
+                  types[extname(basename(path)).slice(1)] ??
+                    "application/octet-stream",
+                );
+                res.end(source);
+              } catch (error) {
+                if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+                  res.statusCode = 404;
+                  res.end();
+                } else {
+                  next(error);
+                }
               }
-              res.setHeader(
-                "Content-Type",
-                types[extname(basename(path)).slice(1)] ??
-                  "application/octet-stream",
-              );
-              res.end(source);
-            } catch (error) {
-              if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-                res.statusCode = 404;
-                res.end();
-              } else {
-                next(error);
-              }
-            }
-          });
+            },
+          );
         },
       },
     ],

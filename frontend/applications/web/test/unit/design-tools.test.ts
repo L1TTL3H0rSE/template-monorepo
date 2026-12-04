@@ -10,12 +10,33 @@ import {
 const config = {
   opendesignProjectUrl: "http://localhost:3001/projects/demo",
   designLocalShowcaseUrl: "http://localhost:5173/",
+  designDevShowcasePath: "/demo/__opendesign/",
   designShowcaseUrl: "https://showcase.example/designer",
   designShowcaseRevision: "a".repeat(64),
   designFeedbackApiBase: "/design-feedback/v1",
   designFeedbackEnabled: false,
   appBuildId: "build-1",
 };
+
+it("открывает встроенную витрину без настроек только в dev", () => {
+  const unconfigured = {
+    ...config,
+    opendesignProjectUrl: "",
+    designLocalShowcaseUrl: "",
+  };
+  const origin = "http://localhost:3000";
+  expect(designToolsOptions(unconfigured, false, origin)).toBeUndefined();
+  expect(designToolsOptions(unconfigured, true, origin)?.localShowcase).toBe(
+    origin + "/demo/__opendesign/",
+  );
+  expect(designToolsOptions(config, true, origin)?.localShowcase).toBe(
+    config.designLocalShowcaseUrl,
+  );
+  const editorOnly = { ...config, designLocalShowcaseUrl: "" };
+  expect(
+    designToolsOptions(editorOnly, true, origin)?.localShowcase,
+  ).toBeUndefined();
+});
 
 it("разделяет редактор, локальную витрину и обратную связь", () => {
   expect(designToolsOptions(config, false)).toBeUndefined();
