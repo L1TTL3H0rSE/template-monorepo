@@ -4,12 +4,12 @@ import { resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { ESLint } from "eslint";
+import { ESLint } from "@typescript-eslint/utils/ts-eslint";
 import pluginVue from "eslint-plugin-vue";
 import tseslint from "typescript-eslint";
 import vueParser from "vue-eslint-parser";
 
-import boundaries from "../boundaries.js";
+import boundaries from "../boundaries.mts";
 
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
 const manifest = (directory: string): { name: string } =>
@@ -25,7 +25,13 @@ test("workspace boundaries reject direct, relative, re-export, dynamic and type 
     cwd,
     overrideConfigFile: true,
     overrideConfig: [
-      { files: ["**/*.ts"], languageOptions: { parser: tseslint.parser } },
+      {
+        files: ["**/*.ts"],
+        languageOptions: {
+          parser: tseslint.parser,
+          parserOptions: { tsconfigRootDir: cwd },
+        },
+      },
       boundaries(pathToFileURL(resolve(cwd, "eslint.config.mts")).href),
     ],
   });
@@ -129,7 +135,7 @@ test("presentation boundary rejects Nuxt imports and auto-imports in nested Vue 
         files: ["**/*.vue"],
         languageOptions: {
           parser: vueParser,
-          parserOptions: { parser: tseslint.parser },
+          parserOptions: { parser: tseslint.parser, tsconfigRootDir: cwd },
         },
         plugins: { vue: pluginVue },
         rules: {

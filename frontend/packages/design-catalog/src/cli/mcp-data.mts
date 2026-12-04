@@ -6,11 +6,12 @@ import { parse, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import { projectCatalog, workspace } from "./workspace.mts";
 import { catalogStates, type CatalogState } from "../catalog/states.ts";
-import { frameId } from "../model.ts";
+import { frameId, withPublication, type DesignPublication } from "../model.ts";
 import type { ComponentContract } from "../playground.ts";
 import { sourceFile } from "../resources.mts";
+import { isArtifactHtmlPath } from "../urls.ts";
 
-export type Kind = "component" | "screen" | "state" | "token";
+export type Kind = "component" | "screen" | "state" | "token" | "prototype";
 export type Lookup =
   { id: string } | { query: string; kind?: Kind; limit: number };
 type Token = { name: string; value: string };
@@ -26,8 +27,11 @@ type DesignSystem = {
 type Entry = { id: string; kind: Kind; title: string; url?: string };
 type RecordEntry = { summary: Entry; terms: string; detail: () => object };
 
-function artifactSample(project: string, state: CatalogState) {
-  const file = state.artifact;
+function artifactSample(
+  project: string,
+  state: CatalogState,
+  file = state.artifact,
+) {
   if (!file) {
     return {};
   }
@@ -66,7 +70,12 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
   const system: DesignSystem = JSON.parse(
     readFileSync(join(project, "design-system/catalog.json"), "utf8"),
   );
-  const states = catalogStates(projectCatalog(root).sections);
+  const publication: DesignPublication = JSON.parse(
+    readFileSync(join(project, "publish.json"), "utf8"),
+  );
+  const states = catalogStates(
+    withPublication(projectCatalog(root), publication).sections,
+  );
   const entries: RecordEntry[] = [];
   function add(summary: Entry, terms: string, detail: () => object) {
     entries.push({
@@ -92,6 +101,20 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
   const guides = new Set<string>();
   for (const state of states) {
     const { item, section } = state;
+    if (section.id === "prototypes" && isArtifactHtmlPath(state.file)) {
+      const title = state.values.length
+        ? item.title + " · " + state.title
+        : item.title;
+      add(
+        { id: state.file, kind: "prototype", title, url: urlFor(state.file) },
+        [item.id, item.description, section.title].join(" "),
+        () => ({
+          description: item.description,
+          ...artifactSample(project, state, state.file),
+        }),
+      );
+      continue;
+    }
     const id = frameId(state.file);
     if (!id || !item.group) {
       continue;
@@ -132,6 +155,7 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
     add({ id, kind: "state", title: state.title, url }, terms, () => ({
       group: item.group,
       component: item.primitive,
+      vueExample: item.vueExamples?.[state.values.join("/")],
       ...artifactSample(project, state),
     }));
   }

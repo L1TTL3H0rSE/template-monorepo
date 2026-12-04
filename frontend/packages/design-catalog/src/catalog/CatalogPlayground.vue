@@ -212,6 +212,7 @@ watch(
     <p v-else-if="error" role="alert">{{ error }}</p>
     <template v-else-if="contract">
       <details
+        class="catalog-disclosure"
         @toggle="showControls = ($event.target as HTMLDetailsElement).open"
       >
         <summary>Параметры и код</summary>
@@ -283,6 +284,7 @@ watch(
       </details>
       <details
         v-if="axes.length"
+        class="catalog-disclosure"
         @toggle="showMatrix = ($event.target as HTMLDetailsElement).open"
       >
         <summary>Матрица вариантов</summary>
@@ -314,86 +316,71 @@ watch(
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .playground {
   display: grid;
-  gap: var(--spacing-04);
-}
+  gap: var(--space-control);
 
-.playground details {
-  padding: var(--spacing-05);
-  border: 1px solid var(--divider-default-color);
-  border-radius: var(--radius-medium);
-}
+  margin-block-start: var(--space-control);
 
-.playground summary {
-  cursor: pointer;
-}
+  &__body,
+  &__matrix {
+    display: grid;
+    gap: var(--space-toolbar);
+    margin-block-start: var(--space-toolbar);
+  }
 
-.playground__body,
-.playground__matrix {
-  display: grid;
-  gap: var(--spacing-05);
-  margin-block-start: var(--spacing-05);
-}
+  &__controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+    gap: var(--space-toolbar);
+  }
 
-.playground__controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
-  gap: var(--spacing-05);
-}
+  &__control {
+    display: grid;
+    gap: var(--space-tight);
+    align-content: start;
+    min-inline-size: 0;
+  }
 
-.playground__control {
-  display: grid;
-  gap: var(--spacing-02);
-  align-content: start;
-  min-inline-size: 0;
-}
+  &__controls input:not([type="checkbox"]),
+  &__controls select {
+    min-inline-size: 0;
+    inline-size: 100%;
+  }
 
-.playground__controls input:not([type="checkbox"]),
-.playground__controls select {
-  min-inline-size: 0;
-  inline-size: 100%;
-}
+  iframe {
+    inline-size: 100%;
+    min-block-size: 14rem;
+    border: 1px solid var(--line);
+    border-radius: var(--panel-radius);
+    background: var(--surface);
+  }
 
-.playground iframe {
-  inline-size: 100%;
-  min-block-size: 14rem;
-  border: 1px solid var(--divider-default-color);
-  border-radius: var(--radius-medium);
-  background: var(--background-light-color);
-}
+  & &__matrix-frame {
+    block-size: min(60vh, 36rem);
+    margin-block-start: var(--space-toolbar);
+  }
 
-.playground .playground__matrix-frame {
-  block-size: min(60vh, 36rem);
-  margin-block-start: var(--spacing-05);
-}
+  &__matrix iframe {
+    display: block;
+    block-size: 18rem;
+  }
 
-.playground__matrix iframe {
-  display: block;
-  block-size: 18rem;
-}
+  figure {
+    margin: 0;
+  }
 
-.playground figure,
-.playground pre {
-  margin: 0;
-}
+  figcaption,
+  figure p {
+    margin: 0 0 var(--space-tight);
+    font-size: var(--caption-size);
+  }
 
-.playground figcaption,
-.playground figure p {
-  margin: 0 0 var(--spacing-03);
-  font-size: var(--type-p-s-font-size);
-}
-
-.playground__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-04);
-}
-
-.playground pre {
-  overflow-x: auto;
-  padding: var(--spacing-05);
-  background: var(--background-secondary-color);
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-control);
+  }
 }
 </style>

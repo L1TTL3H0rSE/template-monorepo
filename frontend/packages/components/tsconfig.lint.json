@@ -5,6 +5,7 @@
   },
   "include": [
     "src/**/*",
+    "scripts/design-system/*.ts",
     "test/**/*.ts",
     "*.config.ts"
   ],

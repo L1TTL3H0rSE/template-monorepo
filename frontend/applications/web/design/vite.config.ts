@@ -44,7 +44,6 @@ export default catalogVite({
       resolve(components, "scripts"),
       resolve(components, "tsconfig.json"),
       resolve(project, "design-system/frames"),
-      resolve(project, "design-system/samples.js"),
     ],
     async run() {
       await execute(process.execPath, ["scripts/prepare-design-system.mts"], {
@@ -129,7 +128,7 @@ export default catalogVite({
       },
       {
         fileName: "shell.css",
-        source: compileString('@use "breakpoints" as *;\n' + shellStyles, {
+        source: compileString('@use "api" as *;\n' + shellStyles, {
           loadPaths: [resolve(source, "assets/scss")],
         }).css,
       },

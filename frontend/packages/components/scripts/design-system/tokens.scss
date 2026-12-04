@@ -1,0 +1,37 @@
+@use "global";
+@use "typography-classes";
+@use "html-responsive";
+
+dialog.modal__window:not([open]) {
+  display: none;
+}
+
+dialog.modal__window {
+  --modal-width: var(--modal-width-medium);
+  max-height: calc(100% - var(--spacing-09));
+  width: calc(100% - var(--spacing-09));
+  border: 0;
+  color: var(--text-primary-color);
+
+  &[size="small"] {
+    --modal-width: var(--modal-width-small);
+  }
+
+  &[size="large"] {
+    --modal-width: var(--modal-width-large);
+  }
+
+  &::backdrop {
+    background: var(--background-blackout-color);
+    backdrop-filter: blur(2px);
+  }
+
+  > form {
+    display: grid;
+    gap: var(--spacing-06);
+  }
+}
+
+html:has(dialog.modal__window[open]) {
+  overflow: hidden;
+}

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -65,6 +66,35 @@ test("MCP возвращает контракт, значение токена �
   assert.equal(hint.scenario, "with-hint");
   assert.match(hint.html, /aria-describedby=/u);
   assert.doesNotMatch(hint.html, /<template\b/u);
+  assert.equal(hint.vueExample, undefined);
+  const example = await call("get_design", {
+    id: "components/button/async-click",
+  });
+  const source = await readFile(
+    new URL(
+      "../../components/src/components/Button.examples/async-click.vue",
+      import.meta.url,
+    ),
+    "utf8",
+  );
+  assert.equal(example.vueExample, source.replaceAll("\r\n", "\n"));
+  const prototypes = await call("search_design", {
+    kind: "prototype",
+    query: "receipt доставлено",
+  });
+  assert.equal(prototypes.total, 2);
+  const receipt = await call("get_design", {
+    id: "prototypes/receipt/v1/screen/received.html",
+  });
+  assert.ok(
+    prototypes.matches.some(({ id }: { id: string }) => id === receipt.id),
+  );
+  assert.equal(receipt.kind, "prototype");
+  assert.match(receipt.html, /Доставлено/u);
+  assert.equal(
+    receipt.url,
+    base + "#" + new URLSearchParams({ frame: receipt.id }),
+  );
   const missing = await client.callTool({
     name: "get_design",
     arguments: { id: "missing" },

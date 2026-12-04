@@ -1,0 +1,15 @@
+main {
+  padding-block: var(--spacing-08);
+}
+section {
+  border-block-start: 1px solid var(--divider-default-color);
+  margin-block-start: var(--spacing-08);
+}
+.sample {
+  padding: var(--spacing-06);
+  background: var(--background-light-color);
+  border-radius: var(--radius-medium);
+}
+pre {
+  overflow-x: auto;
+}

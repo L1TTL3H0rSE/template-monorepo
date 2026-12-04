@@ -5,21 +5,21 @@
   "type": "module",
   "description": "Общие flat-конфигурации ESLint для всех пакетов и приложений.",
   "exports": {
-    ".": "./vue.js",
-    "./vue": "./vue.js",
-    "./nuxt": "./nuxt.js",
-    "./prettier": "./shared/prettier.js",
-    "./typed": "./typed.js",
-    "./boundaries": "./boundaries.js"
+    ".": "./vue.mts",
+    "./vue": "./vue.mts",
+    "./nuxt": "./nuxt.mts",
+    "./prettier": "./shared/prettier.mts",
+    "./typed": "./typed.mts",
+    "./boundaries": "./boundaries.mts"
   },
   "files": [
-    "vue.js",
-    "nuxt.js",
+    "vue.mts",
+    "nuxt.mts",
     "shared",
-    "setup.js",
-    "typed.js",
-    "conventions.js",
-    "boundaries.js"
+    "setup.mts",
+    "typed.mts",
+    "conventions.mts",
+    "boundaries.mts"
   ],
   "peerDependencies": {
     "eslint": ">=9"
@@ -40,6 +40,7 @@
     "test": "node --test test/*.test.mts"
   },
   "devDependencies": {
+    "@typescript-eslint/utils": "catalog:",
     "eslint": "catalog:",
     "typescript": "catalog:"
   }

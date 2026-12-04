@@ -434,8 +434,10 @@ body.starter-layout-lock {
     gap: var(--spacing-04);
   }
 }
+dialog.modal__window:not([open]) {
+  display: none;
+}
 
-dialog.modal__window:not([open]) { display: none; }
 dialog.modal__window {
   --modal-width: var(--modal-width-medium);
   max-height: calc(100% - var(--spacing-09));
@@ -443,11 +445,24 @@ dialog.modal__window {
   border: 0;
   color: var(--text-primary-color);
 }
-dialog.modal__window[size="small"] { --modal-width: var(--modal-width-small); }
-dialog.modal__window[size="large"] { --modal-width: var(--modal-width-large); }
-dialog.modal__window::backdrop { background: var(--background-blackout-color); backdrop-filter: blur(2px); }
-dialog.modal__window > form { display: grid; gap: var(--spacing-06); }
-html:has(dialog.modal__window[open]) { overflow: hidden; }
+dialog.modal__window[size=small] {
+  --modal-width: var(--modal-width-small);
+}
+dialog.modal__window[size=large] {
+  --modal-width: var(--modal-width-large);
+}
+dialog.modal__window::backdrop {
+  background: var(--background-blackout-color);
+  backdrop-filter: blur(2px);
+}
+dialog.modal__window > form {
+  display: grid;
+  gap: var(--spacing-06);
+}
+
+html:has(dialog.modal__window[open]) {
+  overflow: hidden;
+}
 
 .avatar__fallback {
   font-family: var(--type-h-st-1-font-family);

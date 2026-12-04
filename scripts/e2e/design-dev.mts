@@ -15,6 +15,9 @@ async function checkControls(page: Page) {
     .click();
   await page.getByRole("button", { name: "Кнопка", exact: true }).click();
   await page.getByText("Параметры и код", { exact: true }).click();
+  const panel = page.locator(".playground details[open]");
+  assert.ok(await panel.evaluate(el => parseFloat(getComputedStyle(el).paddingInlineStart) > 0));
+  assert.equal(await panel.evaluate(el => getComputedStyle(el).borderTopStyle), "solid");
 
   await page.getByLabel("label", { exact: true }).fill('Сохранить "имя"');
   await page

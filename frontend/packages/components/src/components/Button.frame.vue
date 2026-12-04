@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AsyncClickExample from "./Button.examples/async-click.vue";
 import Button from "./Button.vue";
 
 defineProps<{ state: string }>();
@@ -12,8 +13,6 @@ const colors = [
   "info",
 ] as const;
 const variants = ["default", "outlined", "text", "icon"] as const;
-
-const save = () => new Promise<void>((resolve) => setTimeout(resolve, 1500));
 </script>
 
 <template>
@@ -40,11 +39,7 @@ const save = () => new Promise<void>((resolve) => setTimeout(resolve, 1500));
       <Button href="https://example.com" label="Внешняя ссылка" />
       <Button to="/characters" disabled label="Недоступная ссылка" />
     </template>
-    <Button
-      v-else-if="state === 'async-click'"
-      label="Сохранить"
-      :on-click="save"
-    />
+    <AsyncClickExample v-else-if="state === 'async-click'" />
     <Button
       v-else
       label="Действие"

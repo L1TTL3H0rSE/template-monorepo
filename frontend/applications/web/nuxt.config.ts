@@ -4,7 +4,11 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
 
   components: [
-    { path: "~/components", extensions: ["vue"], ignore: ["**/*.frame.vue"] },
+    {
+      path: "~/components",
+      extensions: ["vue"],
+      ignore: ["**/*.frame.vue", "**/*.examples/**"],
+    },
   ],
 
   modules: ["@pinia/nuxt", "@vueuse/nuxt", "./design/nuxt"],

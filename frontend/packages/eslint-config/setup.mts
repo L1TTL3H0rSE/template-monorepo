@@ -1,3 +1,6 @@
+import type { TSESLint, TSESTree } from "@typescript-eslint/utils";
+import type { AST } from "vue-eslint-parser";
+
 const macros = [
   "defineOptions",
   "defineProps",
@@ -48,24 +51,24 @@ const groups = [
   "эффекты",
 ];
 
-function unwrap(node) {
+function unwrap(node: TSESTree.Expression | null | undefined) {
   while (
-    ["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(
-      node?.type,
-    )
+    node?.type === "TSAsExpression" ||
+    node?.type === "TSSatisfiesExpression" ||
+    node?.type === "TSNonNullExpression"
   ) {
     node = node.expression;
   }
   return node;
 }
 
-function callName(source, call) {
+function callName(source: TSESLint.SourceCode, call: TSESTree.CallExpression) {
   const callee = call.callee;
   const binding = callee.type === "MemberExpression" ? callee.object : callee;
   if (binding.type !== "Identifier") {
     return;
   }
-  let scope = source.getScope(binding);
+  let scope: TSESLint.Scope.Scope | null = source.getScope(binding);
   while (scope && !scope.set.has(binding.name)) {
     scope = scope.upper;
   }
@@ -73,19 +76,19 @@ function callName(source, call) {
   if (definition && definition.type !== "ImportBinding") {
     return;
   }
+  const importedFrom =
+    definition?.parent.type === "ImportDeclaration"
+      ? definition.parent.source.value
+      : undefined;
   if (callee.type === "Identifier") {
-    if (
-      definition?.node.type === "ImportSpecifier" &&
-      definition.parent.source.value === "vue"
-    ) {
-      return definition.node.imported.name ?? definition.node.imported.value;
+    if (definition?.node.type === "ImportSpecifier" && importedFrom === "vue") {
+      const imported = definition.node.imported;
+      return imported.type === "Identifier" ? imported.name : imported.value;
     }
     if (
       definition &&
       (state.test(callee.name) || callee.name === "computed") &&
-      !["vue", "pinia", "#app", "#imports"].includes(
-        definition.parent.source.value,
-      )
+      !["vue", "pinia", "#app", "#imports"].includes(importedFrom ?? "")
     ) {
       return;
     }
@@ -93,7 +96,8 @@ function callName(source, call) {
   }
   if (
     definition?.node.type === "ImportNamespaceSpecifier" &&
-    definition.parent.source.value === "vue" &&
+    importedFrom === "vue" &&
+    callee.type === "MemberExpression" &&
     !callee.computed &&
     callee.property.type === "Identifier"
   ) {
@@ -101,7 +105,11 @@ function callName(source, call) {
   }
 }
 
-function phase(source, statement, setup) {
+function phase(
+  source: TSESLint.SourceCode,
+  statement: TSESTree.Statement,
+  setup: boolean,
+) {
   const node =
     statement.type === "ExportNamedDeclaration"
       ? statement.declaration
@@ -128,11 +136,9 @@ function phase(source, statement, setup) {
   );
   const callable = node.type === "FunctionDeclaration" ? node : expr;
   if (
-    [
-      "FunctionDeclaration",
-      "ArrowFunctionExpression",
-      "FunctionExpression",
-    ].includes(callable?.type) &&
+    (callable?.type === "FunctionDeclaration" ||
+      callable?.type === "ArrowFunctionExpression" ||
+      callable?.type === "FunctionExpression") &&
     (declaration || callable === node)
   ) {
     return callable.async ? "асинхронные функции" : "функции";
@@ -172,11 +178,14 @@ function phase(source, statement, setup) {
   }
 }
 
-function setupBody(source, program) {
-  const setup = source.parserServices
-    .getDocumentFragment?.()
+function setupBody(source: TSESLint.SourceCode, program: TSESTree.Program) {
+  const services = source.parserServices as {
+    getDocumentFragment?(): AST.VDocumentFragment | null;
+  };
+  const setup = services
+    ?.getDocumentFragment?.()
     ?.children.find(
-      (node) =>
+      (node): node is AST.VElement =>
         node.type === "VElement" &&
         node.name === "script" &&
         node.startTag.attributes.some(
@@ -193,54 +202,64 @@ function setupBody(source, program) {
   );
 }
 
-function checkOrder(context, statements, setup) {
+function checkOrder(
+  context: Readonly<TSESLint.RuleContext<"order", []>>,
+  statements: TSESTree.Statement[],
+  setup: boolean,
+) {
   const source = context.sourceCode;
-  let preceding = [];
+  let preceding: { node: TSESTree.Statement; rank: number; group: string }[] =
+    [];
   for (const node of statements) {
     const group = phase(source, node, setup);
-    const rank = groups.indexOf(group);
-    if (rank < 0) {
+    if (!group) {
       preceding = [];
       continue;
     }
-    const dependency = preceding.findLastIndex(
-      ({ node: prior, group: priorGroup }) => {
-        // Зарегистрированный эффект может синхронно читать состояние через замыкание.
-        if (priorGroup === "эффекты" && rank < groups.indexOf("функции")) {
-          return true;
-        }
-        return source
-          .getDeclaredVariables(prior)
-          .some((binding) =>
-            binding.references.some(
-              ({ identifier }) =>
-                identifier.range[0] >= node.range[0] &&
-                identifier.range[0] < node.range[1],
-            ),
-          );
-      },
-    );
-    const misplaced = preceding
-      .slice(dependency + 1)
-      .find((prior) => prior.rank > rank);
-    if (misplaced) {
+    const rank = groups.indexOf(group);
+    let before: string | undefined;
+    for (let index = preceding.length - 1; index >= 0; index--) {
+      const prior = preceding[index]!;
+      // Зарегистрированный эффект может синхронно читать состояние через замыкание.
+      if (prior.group === "эффекты" && rank < groups.indexOf("функции")) {
+        break;
+      }
+      const referenced = source
+        .getDeclaredVariables(prior.node)
+        .some((binding) =>
+          binding.references.some(
+            ({ identifier }) =>
+              identifier.range[0] >= node.range[0] &&
+              identifier.range[0] < node.range[1],
+          ),
+        );
+      if (referenced) {
+        break;
+      }
+      if (prior.rank > rank) {
+        before = prior.group;
+      }
+    }
+    if (before) {
       context.report({
         node,
         messageId: "order",
-        data: { group, before: misplaced.group },
+        data: { group, before },
       });
     }
     preceding.push({ node, rank, group });
   }
 }
 
-const orderMeta = {
+const orderMeta: TSESLint.RuleModule<"order">["meta"] = {
   type: "suggestion",
   schema: [],
-  messages: { order: "Блок «{{group}}» ставим перед «{{before}}»." },
+  messages: {
+    order: "Блок «{{group}}» ставим перед «{{before}}».",
+  },
 };
 
-const setupOrder = {
+const setupOrder: TSESLint.RuleModule<"order"> = {
   meta: orderMeta,
   create(context) {
     return {
@@ -251,12 +270,14 @@ const setupOrder = {
   },
 };
 
-const setupSpacing = {
+const setupSpacing: TSESLint.RuleModule<"spacing"> = {
   meta: {
     type: "layout",
     schema: [],
     fixable: "whitespace",
-    messages: { spacing: "Разделите группы в script setup пустой строкой." },
+    messages: {
+      spacing: "Разделите группы в script setup пустой строкой.",
+    },
   },
   create(context) {
     const source = context.sourceCode;
@@ -266,7 +287,10 @@ const setupSpacing = {
         for (const [index, node] of statements.entries()) {
           const previous = statements[index - 1];
           const group = phase(source, node, true);
-          const previousGroup = previous && phase(source, previous, true);
+          if (!previous) {
+            continue;
+          }
+          const previousGroup = phase(source, previous, true);
           if (
             !previousGroup ||
             !group ||
@@ -304,13 +328,16 @@ const setupSpacing = {
   },
 };
 
-const composableOrder = {
+const composableOrder: TSESLint.RuleModule<"order"> = {
   meta: orderMeta,
   create(context) {
     return {
       "Program:exit"(program) {
         for (const statement of program.body) {
-          const node = statement.declaration ?? statement;
+          const node =
+            "declaration" in statement
+              ? (statement.declaration ?? statement)
+              : statement;
           if (
             node.type === "FunctionDeclaration" &&
             useName.test(node.id?.name ?? "")
@@ -323,9 +350,8 @@ const composableOrder = {
               if (
                 id.type === "Identifier" &&
                 useName.test(id.name) &&
-                ["ArrowFunctionExpression", "FunctionExpression"].includes(
-                  fn?.type,
-                ) &&
+                (fn?.type === "ArrowFunctionExpression" ||
+                  fn?.type === "FunctionExpression") &&
                 fn.body.type === "BlockStatement"
               ) {
                 checkOrder(context, fn.body.body, false);

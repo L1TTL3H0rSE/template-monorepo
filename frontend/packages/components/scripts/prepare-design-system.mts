@@ -4,7 +4,7 @@ import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { discoverFrames } from "@starter/design-catalog/discover";
-import { compileString } from "sass-embedded";
+import { compile, compileString } from "sass-embedded";
 import ts from "typescript";
 import { parse } from "vue/compiler-sfc";
 import { createChecker } from "vue-component-meta";
@@ -33,24 +33,10 @@ const escape = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const id = (name: string) =>
   name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
-const compile = (scss: string) => compileString(scss, { loadPaths }).css;
-const styles = [
-  "/* " + banner + " */",
-  compile('@use "global"; @use "typography-classes"; @use "html-responsive";'),
-  `dialog.modal__window:not([open]) { display: none; }
-dialog.modal__window {
-  --modal-width: var(--modal-width-medium);
-  max-height: calc(100% - var(--spacing-09));
-  width: calc(100% - var(--spacing-09));
-  border: 0;
-  color: var(--text-primary-color);
-}
-dialog.modal__window[size="small"] { --modal-width: var(--modal-width-small); }
-dialog.modal__window[size="large"] { --modal-width: var(--modal-width-large); }
-dialog.modal__window::backdrop { background: var(--background-blackout-color); backdrop-filter: blur(2px); }
-dialog.modal__window > form { display: grid; gap: var(--spacing-06); }
-html:has(dialog.modal__window[open]) { overflow: hidden; }`,
-];
+const assets = new URL("./design-system/", import.meta.url);
+const compileStylesheet = (file: string) =>
+  compile(fileURLToPath(new URL(file, assets)), { loadPaths }).css;
+const styles = ["/* " + banner + " */", compileStylesheet("tokens.scss")];
 const catalog = [];
 const sections = [];
 const project = new URL("../", target);
@@ -155,7 +141,7 @@ for (const file of componentFiles) {
     );
     styles.push(
       style.lang === "scss"
-        ? compile('@use "api" as *;\n' + style.content)
+        ? compileString('@use "api" as *;\n' + style.content, { loadPaths }).css
         : style.content.trim(),
     );
   }
@@ -341,10 +327,7 @@ const html = `<!doctype html>
   <title>Компоненты Starter</title>
   <link rel="stylesheet" href="tokens.css">
   <style>
-    main { padding-block: var(--spacing-08); }
-    section { border-block-start: 1px solid var(--divider-default-color); margin-block-start: var(--spacing-08); }
-    .sample { padding: var(--spacing-06); background: var(--background-light-color); border-radius: var(--radius-medium); }
-    pre { overflow-x: auto; }
+${compileStylesheet("gallery.scss")}
   </style>
 </head>
 <body>
@@ -357,6 +340,20 @@ const html = `<!doctype html>
 </body>
 </html>
 `;
+const samples = ts.transpileModule(
+  readFileSync(new URL("samples.ts", assets), "utf8"),
+  {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.None,
+      newLine: ts.NewLineKind.LineFeed,
+    },
+  },
+);
+writeChanged(
+  new URL("samples.js", target),
+  "// " + banner + "\n" + samples.outputText,
+);
 writeChanged(new URL("tokens.css", target), styles.join("\n\n") + "\n");
 writeChanged(new URL("components.html", target), html);
 writeChanged(

@@ -5,6 +5,7 @@ import {
   artifactPreviewFile,
   artifactPreviewHref,
   assembleCatalog,
+  frameGroupsWithExamples,
   matchesArtifactFixture,
   registeredRoutes,
   withPublication,
@@ -22,6 +23,22 @@ const descriptor: FrameGroup = {
   artifacts: { empty: "prototypes/orders/empty.html" },
 };
 const sections = [{ id: "screens", title: "Экраны", items: [] }];
+test("Vue-пример привязан к ключу состояния экрана", () => {
+  const descriptors = { "Orders.frames.ts": descriptor };
+  const source = "<template>Нет заказов</template>";
+  const groups = frameGroupsWithExamples(descriptors, {
+    "Orders.examples/empty.vue": source,
+  });
+  const item = assembleCatalog(groups, sections).sections[0]?.items[0];
+  assert.deepEqual(item?.vueExamples, { "": source });
+  assert.throws(
+    () =>
+      frameGroupsWithExamples(descriptors, {
+        "Orders.examples/missing.vue": source,
+      }),
+    /без зарегистрированного состояния/,
+  );
+});
 test("описание связывает состояние, маршрут и выбранный HTML", () => {
   const catalog = assembleCatalog([descriptor], sections);
   assert.equal(

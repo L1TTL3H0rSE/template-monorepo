@@ -1,4 +1,4 @@
-import vueConfig from "./vue.js";
+import vueConfig from "./vue.mts";
 
 /**
  * Конфигурация для Nuxt-приложений.

@@ -262,7 +262,7 @@ pnpm --filter @starter/components build:watch   # в цикле разработ
 задайте `<template data-state="…">` и укажите его ID в `artifactScenarios`
 дескриптора `*.frames.ts`. Отдельное состояние открывается по `?state=`.
 Дополнительный пример для сводной галереи пометьте `data-gallery-only`.
-Интерактивность образцов задаёт `opendesign/design-system/samples.js`.
+Поведение HTML-образцов задаёт `packages/components/scripts/design-system/samples.ts`. Команда `pnpm design:prepare` собирает его в обычный браузерный `opendesign/design-system/samples.js`. Стили диалога и страницы образцов лежат рядом с TypeScript-исходником в `tokens.scss` и `gallery.scss`.
 Примеры с доменными данными лежат рядом с прототипами продукта.
 
 `pnpm design:prepare` читает эти HTML-страницы и обновляет сводный

@@ -56,15 +56,15 @@ const scales = {
   </div>
 </template>
 
-<style scoped>
+<style lang="scss" scoped>
 .token-sections {
   display: grid;
   gap: var(--spacing-06);
-}
 
-.token-sections h2 {
-  margin: 0 0 var(--spacing-04);
-  font-size: var(--type-h-5-font-size);
+  h2 {
+    margin: 0 0 var(--spacing-04);
+    font-size: var(--type-h-5-font-size);
+  }
 }
 
 .token-swatches,

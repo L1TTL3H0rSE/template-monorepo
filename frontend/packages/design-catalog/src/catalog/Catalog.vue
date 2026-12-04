@@ -168,13 +168,13 @@ function isRevisionId(value: unknown): value is string {
 function stateFromLocation() {
   const params = new URLSearchParams(window.location.hash.slice(1));
   const file = params.get("frame");
-  const match = states.find(
-    (entry) =>
-      entry.file === file ||
-      frameId(entry.file) === file ||
-      entry.artifact === file ||
-      entry.legacyArtifact === file,
-  );
+  const match =
+    states.find(
+      (entry) => entry.file === file || frameId(entry.file) === file,
+    ) ??
+    states.find(
+      (entry) => entry.artifact === file || entry.legacyArtifact === file,
+    );
   const state = match ?? states[0]!;
   const fixture = params.get("fixture") ?? undefined;
   const reference = archivedRevision(params.get("reference"));
@@ -776,6 +776,14 @@ if (window.self === window.top) {
         :default-fixture="item.artifactFixture"
         :mode="compare ? mode : showArtifact ? 'html' : 'vue'"
       />
+      <details
+        v-if="item.vueExamples?.[key]"
+        :key="implementation"
+        class="catalog-disclosure"
+      >
+        <summary>Vue-пример состояния</summary>
+        <pre><code>{{ item.vueExamples[key] }}</code></pre>
+      </details>
       <CatalogPlayground
         v-if="item.primitive"
         :key="item.primitive"

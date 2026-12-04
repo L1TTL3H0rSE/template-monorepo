@@ -7,6 +7,7 @@ export interface FrameGroup {
   description: string;
   order: number;
   states: Record<string, string>;
+  vueExamples?: Record<string, string>;
   controls?: CatalogControl[];
   keys?: Record<string, string>;
   artifacts?: Record<string, string>;
@@ -39,6 +40,7 @@ export interface CatalogItem {
   artifactFixtures?: string[];
   controls: CatalogControl[];
   frames: Record<string, string>;
+  vueExamples?: Record<string, string>;
   artifacts?: Record<string, string>;
   scenarioIds?: Record<string, string>;
   legacyArtifacts?: Record<string, string>;
@@ -107,6 +109,30 @@ export function artifactPreviewHref(
   return file + "?" + query;
 }
 
+export function frameGroupsWithExamples(
+  descriptors: Record<string, FrameGroup>,
+  examples: Record<string, string>,
+) {
+  const groups = { ...descriptors };
+  for (const [file, source] of Object.entries(examples)) {
+    const match = /^(.+)\.examples\/([\w-]+)\.vue$/u.exec(file);
+    const path = match?.[1] + ".frames.ts";
+    const state = match?.[2];
+    const group = groups[path];
+    if (!group || !state || !Object.hasOwn(group.states, state)) {
+      throw new Error("Vue-пример без зарегистрированного состояния: " + file);
+    }
+    groups[path] = {
+      ...group,
+      vueExamples: {
+        ...group.vueExamples,
+        [state]: source.replaceAll("\r\n", "\n"),
+      },
+    };
+  }
+  return Object.values(groups);
+}
+
 export function assembleCatalog(
   descriptors: FrameGroup[],
   sections: CatalogSection[],
@@ -162,6 +188,14 @@ export function assembleCatalog(
     const frames: Record<string, string> = {};
     const artifacts: Record<string, string> = {};
     const scenarioIds: Record<string, string> = {};
+    const vueExamples: Record<string, string> = {};
+    for (const descriptor of [base, ...extensions]) {
+      for (const [state, source] of Object.entries(
+        descriptor.vueExamples ?? {},
+      )) {
+        vueExamples[key(state)] = source;
+      }
+    }
     for (const { id } of options) {
       if (!/^[\w-]+$/u.test(id) || Object.hasOwn(frames, key(id))) {
         throw new Error("Некорректное состояние: " + group.group + "/" + id);
@@ -225,6 +259,7 @@ export function assembleCatalog(
       height: group.height ?? 360,
       controls,
       frames,
+      vueExamples: Object.keys(vueExamples).length ? vueExamples : undefined,
       artifacts,
       scenarioIds,
       legacyArtifacts: Object.fromEntries(

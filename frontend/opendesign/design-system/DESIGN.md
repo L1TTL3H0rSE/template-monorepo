@@ -18,6 +18,6 @@
 
 ## Как обновить справочник
 
-Редактируйте разметку примитива в файле проекта `design-system/frames/<имя>.html`, интерактивное поведение — в `design-system/samples.js`. Именованный пример оформите как `<template data-state="...">` и зарегистрируйте его ID в `*.frames.ts`. Образец только для справочника пометьте `data-gallery-only`.
+Редактируйте разметку примитива в файле проекта `design-system/frames/<имя>.html`, интерактивное поведение — в `frontend/packages/components/scripts/design-system/samples.ts` в репозитории. Именованный пример оформите как `<template data-state="...">` и зарегистрируйте его ID в `*.frames.ts`. Образец только для справочника пометьте `data-gallery-only`.
 
-Выполните `pnpm design:prepare` из `frontend/`. Генератор читает авторский HTML, стили примитивов и `packages/components/src/design-tokens.json`. Типы свойств, события и слоты извлекает `vue-component-meta`. Значения для контролов и причины исключений в матрице задаёт `packages/components/scripts/component-contracts.mts`. Генерация обновляет `components.html`, `catalog.json` и `tokens.css`.
+Выполните `pnpm design:prepare` из `frontend/`. Генератор читает авторский HTML, стили примитивов и `packages/components/src/design-tokens.json`. Типы свойств, события и слоты извлекает `vue-component-meta`. Значения для контролов и причины исключений в матрице задаёт `packages/components/scripts/component-contracts.mts`. Команда компилирует SCSS и TypeScript из `packages/components/scripts/design-system/` и обновляет `components.html`, `catalog.json`, `tokens.css` и `samples.js`.

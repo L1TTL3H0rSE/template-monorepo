@@ -126,7 +126,7 @@ onErrorCaptured((reason) => {
     <component :is="entry.component" :state="state" :fixture="fixture" />
   </main>
 </template>
-<style>
+<style lang="scss">
 .sample {
   padding: var(--spacing-07);
 }
@@ -134,19 +134,22 @@ onErrorCaptured((reason) => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
   gap: var(--spacing-05);
+
+  figure {
+    min-inline-size: 0;
+    margin: 0;
+    padding: var(--spacing-04);
+    border: 1px solid var(--divider-default-color);
+    border-radius: var(--radius-medium);
+  }
+
+  figcaption,
+  p {
+    margin: 0 0 var(--spacing-03);
+    font-size: var(--type-p-s-font-size);
+  }
 }
-.variant-matrix figure {
-  min-inline-size: 0;
-  margin: 0;
-  padding: var(--spacing-04);
-  border: 1px solid var(--divider-default-color);
-  border-radius: var(--radius-medium);
-}
-.variant-matrix figcaption,
-.variant-matrix p {
-  margin: 0 0 var(--spacing-03);
-  font-size: var(--type-p-s-font-size);
-}
+
 .samples {
   display: flex;
   flex-wrap: wrap;

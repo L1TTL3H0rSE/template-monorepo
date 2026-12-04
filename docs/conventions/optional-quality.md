@@ -32,7 +32,7 @@
 
 База уже включает `no-floating-promises` с `ignoreVoid: false`. Следующий
 кандидат — `@typescript-eslint/no-misused-promises: error`. Добавьте его в
-`packages/eslint-config/typed.js`, проверьте `pnpm lint` и негативный случай
+`packages/eslint-config/typed.mts`, проверьте `pnpm lint` и негативный случай
 с async-функцией в синхронном callback API. Проверьте TS и Vue, исходники и тесты.
 Не заменяйте весь preset сразу: `recommendedTypeChecked`, затем
 `strictTypeChecked` оцениваются отдельными изменениями. Кандидаты после promises:

@@ -81,10 +81,12 @@ server.registerTool(
   "search_design",
   {
     description:
-      "Найти компоненты, экраны, их состояния и дизайн-токены в текущем проекте. Возвращает ID и ссылки для просмотра.",
+      "Найти компоненты, экраны, их состояния, HTML-прототипы и дизайн-токены в каталоге проекта. Возвращает ID и ссылки для просмотра.",
     inputSchema: {
       query: z.string().trim().min(1).max(300),
-      kind: z.enum(["component", "screen", "state", "token"]).optional(),
+      kind: z
+        .enum(["component", "screen", "state", "token", "prototype"])
+        .optional(),
       limit: z.number().int().min(1).max(50).default(15),
     },
     annotations: { readOnlyHint: true },
@@ -95,7 +97,7 @@ server.registerTool(
   "get_design",
   {
     description:
-      "Получить карточку по точному ID из search_design. Для компонента включает контракт, для состояния — исходник HTML и ссылку на сравнение, для токена — значение.",
+      "Получить карточку по ID из search_design. Для компонента включает контракт, для состояния — HTML и рабочий Vue-пример, если они есть, для прототипа — HTML, для токена — значение.",
     inputSchema: { id: z.string().trim().min(1).max(512) },
     annotations: { readOnlyHint: true },
   },

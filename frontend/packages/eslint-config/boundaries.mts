@@ -3,7 +3,9 @@ import { isBuiltin } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export default function boundaries(configUrl) {
+import type { TSESLint, TSESTree } from "@typescript-eslint/utils";
+
+export default function boundaries(configUrl: string) {
   const project = dirname(fileURLToPath(configUrl));
   const workspace = resolve(project, "../..");
   const packages = ["packages", "applications"].flatMap((kind) =>
@@ -15,9 +17,8 @@ export default function boundaries(configUrl) {
       )
       .map(({ name }) => {
         const root = join(workspace, kind, name);
-        const manifest = JSON.parse(
-          readFileSync(join(root, "package.json"), "utf8"),
-        );
+        const manifest: { name: string; exports?: Record<string, unknown> } =
+          JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
         return { root, name, kind, manifest };
       }),
   );
@@ -25,8 +26,8 @@ export default function boundaries(configUrl) {
     project,
     existsSync(join(project, "app")) ? "app" : "src",
   );
-  const slash = (value) => value.replaceAll("\\", "/");
-  const isPresentation = (path) =>
+  const slash = (value: string) => value.replaceAll("\\", "/");
+  const isPresentation = (path: string) =>
     /^(?:components|composables|contracts|utils)\//.test(path) &&
     path !== "components/DesignInspector.client.vue";
   const browserGlobals = new Set([
@@ -51,8 +52,9 @@ export default function boundaries(configUrl) {
     "HTMLElement",
     "Element",
   ]);
-  /** @type {import("eslint").Rule.RuleModule} */
-  const rule = {
+  const rule: TSESLint.RuleModule<
+    "boundary" | "autoImport" | "builtin" | "dynamic"
+  > = {
     meta: {
       type: "problem",
       schema: [],
@@ -72,7 +74,7 @@ export default function boundaries(configUrl) {
       const local = slash(relative(source, context.filename));
       const presentation =
         owner === "components" || (!owner && isPresentation(local));
-      function check(node) {
+      function check(node: TSESTree.Literal | null) {
         if (!node || typeof node.value !== "string") {
           return;
         }
@@ -107,7 +109,7 @@ export default function boundaries(configUrl) {
           const publicExport = Object.keys(
             imported.manifest.exports ?? {},
           ).some((key) => {
-            const [prefix, suffix] = key.split("*");
+            const [prefix = "", suffix] = key.split("*");
             return suffix === undefined
               ? key === subpath
               : subpath.startsWith(prefix) && subpath.endsWith(suffix);
@@ -213,21 +215,14 @@ export default function boundaries(configUrl) {
             check(node.source);
           }
         },
-        TSImportType: (node) =>
-          check(
-            node.argument?.literal ??
-              node.argument ??
-              node.parameter?.literal ??
-              node.parameter,
-          ),
+        TSImportType: (node) => check(node.source),
       };
     },
   };
-  /** @type {import("eslint").Linter.Config} */
   const config = {
     files: ["src/**/*.{js,ts,tsx,vue}", "app/**/*.{js,ts,tsx,vue}"],
     plugins: { workspace: { rules: { boundaries: rule } } },
     rules: { "workspace/boundaries": "error" },
-  };
+  } satisfies TSESLint.FlatConfig.Config;
   return config;
 }

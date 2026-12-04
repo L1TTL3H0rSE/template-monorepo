@@ -1,10 +1,10 @@
 import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import tseslint from "typescript-eslint";
+import tseslint, { type FlatConfig } from "typescript-eslint";
 import vueParser from "vue-eslint-parser";
 
-export default function typed(configUrl) {
+export default function typed(configUrl: string): FlatConfig.ConfigArray {
   return [
     {
       files: ["**/*.{ts,tsx,vue}"],

@@ -125,6 +125,19 @@ export async function smokeDesignMcp(
     const vue = page.frameLocator('section[aria-labelledby="comparison-vue"] iframe');
     await vue.getByRole("textbox", { name: "Имя персонажа", exact: true }).waitFor();
     assert.equal(await vue.getByRole("textbox", { name: label }).count(), 0);
+    const example = await call<DesignMatch & { vueExample: string }>("get_design", { id: "components/button/async-click" });
+    await page.goto(example.url);
+    await page.getByText("Vue-пример состояния", { exact: true }).click();
+    assert.equal(await page.locator("details[open] pre code").textContent(), example.vueExample);
+    const button = page.frameLocator('section[aria-labelledby="comparison-vue"] iframe').getByRole("button", { name: "Сохранить" });
+    await button.click();
+    await button.locator(".button__loader").waitFor();
+    await button.locator(".button__loader").waitFor({ state: "detached" });
+    const prototypes = await call<{ matches: DesignMatch[] }>("search_design", { kind: "prototype", query: "receipt доставлено" });
+    const receipt = prototypes.matches.find(match => match.id.endsWith("/screen/received.html"));
+    assert.ok(receipt);
+    await page.goto(receipt.url);
+    await page.frameLocator("#frame-preview").getByText("Доставлено", { exact: true }).waitFor();
 
     await edit(`opendesign/${artifact}`, '  <script src="../samples.js"></script>', `  <template data-state="${state}">
     <div class="text-field" size="medium">

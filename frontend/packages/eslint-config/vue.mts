@@ -6,12 +6,12 @@ import accessibility from "eslint-plugin-vuejs-accessibility";
 import tseslint from "typescript-eslint";
 import vueParser from "vue-eslint-parser";
 
-import conventions from "./conventions.js";
-import setup from "./setup.js";
-import prettierOptions from "./shared/prettier.js";
+import conventions from "./conventions.mts";
+import setup from "./setup.mts";
+import prettierOptions from "./shared/prettier.mts";
 
 /**
- * База для Vue-пакетов. Приложения Nuxt расширяют её через ./nuxt.js.
+ * База для Vue-пакетов. Приложения Nuxt расширяют её через ./nuxt.mts.
  *
  * Правила подобраны так, чтобы фиксировать договорённости, а не вкусы:
  * порядок блоков в SFC, запрет any, обязательный порядок атрибутов.
@@ -76,7 +76,10 @@ export default tseslint.config(
     rules: {
       ...Object.fromEntries(
         accessibility.configs["flat/recommended"].flatMap((entry) =>
-          Object.keys(entry.rules ?? {}).map((name) => [name, "warn"]),
+          Object.keys("rules" in entry ? entry.rules : {}).map((name) => [
+            name,
+            "warn",
+          ]),
         ),
       ),
       "vuejs-accessibility/label-has-for": [

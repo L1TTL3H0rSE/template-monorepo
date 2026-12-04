@@ -12,6 +12,8 @@
   --space-tight: 0.35rem;
   --space-control: 0.55rem;
   --space-toolbar: 0.8rem;
+  --panel-radius: 0.55rem;
+  --caption-size: 0.82rem;
   font: 100%/1.5 "Segoe UI", system-ui, sans-serif;
   color: var(--ink);
   background: var(--page);
@@ -205,6 +207,25 @@ h1 { font-size: clamp(1.65rem, 4.2vw, 2.45rem); font-weight: 680; line-height: 1
 .open-frame:hover { border-color: var(--accent); background: var(--accent-soft); }
 
 .frame-actions { display: flex; flex-wrap: wrap; gap: var(--space-control); }
+
+.catalog-disclosure {
+  min-inline-size: 0;
+  padding: var(--space-toolbar);
+  border: 1px solid var(--line);
+  border-radius: var(--panel-radius);
+  background: var(--surface);
+
+  summary { cursor: pointer; }
+  pre {
+    overflow-x: auto;
+    margin: 0;
+    padding: var(--space-toolbar);
+    background: var(--canvas);
+  }
+  summary + pre { margin-block-start: var(--space-toolbar); }
+}
+
+.detail > .catalog-disclosure { margin-block-start: var(--space-control); }
 
 .detail__controls {
   display: flex;

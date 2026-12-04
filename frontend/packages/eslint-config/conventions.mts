@@ -1,4 +1,5 @@
 import importX from "eslint-plugin-import-x";
+import type { FlatConfig } from "typescript-eslint";
 
 export default {
   plugins: { "import-x": importX },
@@ -29,4 +30,4 @@ export default {
       },
     ],
   },
-};
+} satisfies FlatConfig.Config;
