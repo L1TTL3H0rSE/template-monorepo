@@ -12,6 +12,7 @@ frontend/
    ├─ components/        @starter/components
    ├─ shared/            @starter/shared
    ├─ api/               @starter/api
+   ├─ design-catalog/    @starter/design-catalog
    └─ eslint-config/     @starter/eslint-config
 ```
 
@@ -22,6 +23,7 @@ frontend/
 | `components` | Vue, стили, токены | HTTP, роутер, домен |
 | `shared` | Vue-реактивность | стили, компоненты, Nuxt |
 | `api` | HTTP, форму JSON бэкенда | Vue, домен приложения |
+| `design-catalog` | фреймы витрины, экспорт, клиент комментариев | домен приложения |
 | `eslint-config` | правила | ничего |
 | `web` | всё перечисленное | — |
 
@@ -94,7 +96,7 @@ allowBuilds:
 > Правка в `packages/*/src` **не видна** потребителю, пока пакет не собран.
 
 ```bash
-pnpm build:local   # shared -> api -> components, в порядке зависимостей
+pnpm build:local   # shared -> api -> components -> design-catalog
 ```
 
 Порядок в `build:local` не произволен: `components` зависит от типов, которые

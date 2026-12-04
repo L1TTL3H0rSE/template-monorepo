@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ссылки в стиле кнопки</title>
+  <link rel="stylesheet" href="tokens.css">
+  <style>
+    main { padding: var(--spacing-07); }
+    .samples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-05); }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="samples">
+      <a class="button" color="primary" size="medium" variant="default" href="../opendesign-build/frame.html?frame=screens%2Fcharacters%2Flist"><span class="button__label">Персонажи</span></a>
+      <a class="button" color="primary" size="medium" variant="default" href="https://example.com"><span class="button__label">Внешняя ссылка</span></a>
+      <a class="button" color="primary" size="medium" variant="default" role="link" aria-disabled="true"><span class="button__label">Недоступная ссылка</span></a>
+    </div>
+  </main>
+</body>
+</html>

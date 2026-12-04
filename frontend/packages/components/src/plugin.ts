@@ -5,6 +5,9 @@ import {
   type ComponentsPluginOptions,
 } from "./composables/useComponentsConfig";
 
+/** Отпечаток сборки, подставляемый Vite через `define`. */
+declare const __COMPONENTS_BUILD_FINGERPRINT__: string;
+
 /**
  * Плагин пакета: кладёт настройки в provide и помечает страницу отпечатком
  * сборки.

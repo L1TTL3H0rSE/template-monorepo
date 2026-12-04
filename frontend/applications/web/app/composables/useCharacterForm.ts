@@ -1,6 +1,10 @@
 import { useFormState } from "@starter/shared/forms";
+import { ref } from "vue";
 
-import type { CharacterDraft } from "~/contracts/character";
+import {
+  CharacterActionError,
+  type CharacterDraft,
+} from "~/contracts/character";
 
 /**
  * Форма создания персонажа.
@@ -18,6 +22,8 @@ const NAME_MAX = 60;
 
 export function useCharacterForm(initial?: Partial<CharacterDraft>) {
   const form = useFormState<CharacterDraft>({ name: initial?.name ?? "" });
+
+  const actionError = ref("");
 
   function validate(): boolean {
     const name = form.values.name.trim();
@@ -39,6 +45,11 @@ export function useCharacterForm(initial?: Partial<CharacterDraft>) {
   async function submit(
     handler: (draft: CharacterDraft) => Promise<void>,
   ): Promise<boolean> {
+    if (form.submitting.value) {
+      return false;
+    }
+
+    actionError.value = "";
     if (!validate()) {
       return false;
     }
@@ -46,13 +57,18 @@ export function useCharacterForm(initial?: Partial<CharacterDraft>) {
     try {
       return await form.submit(handler);
     } catch (caught) {
-      form.setErrors({
-        name: caught instanceof Error ? caught.message : "Не удалось сохранить",
-      });
+      if (!(caught instanceof CharacterActionError)) {
+        throw caught;
+      }
+      if (caught.field === "name") {
+        form.setErrors({ name: caught.message });
+      } else {
+        actionError.value = caught.message;
+      }
 
       return false;
     }
   }
 
-  return { form, validate, submit, NAME_MIN, NAME_MAX };
+  return { form, actionError, validate, submit, NAME_MIN, NAME_MAX };
 }

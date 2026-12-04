@@ -48,6 +48,18 @@ config. Оставленные в подсчёте покрытия, эти ка
 
 ## Что тестировать
 
+Проверки фокуса, клавиатуры и вычисленных стилей компонентов выполняются в
+Vitest Browser Mode. Из `frontend/` установите Chromium и запустите тесты:
+
+```bash
+pnpm --filter @starter/components exec playwright install chromium
+pnpm --filter @starter/components test --project browser
+```
+
+Файлы `*.browser.test.ts` входят в обычный `pnpm test`. В CI браузер загружает
+`scripts/verify-template.mts`; системные зависимости для Linux описаны
+в `docs/examples/template-verification.yml`.
+
 | Слой | Что проверяем | Чем |
 |---|---|---|
 | Композабл | Гонки, снятие таймеров, границы | Обычный вызов, `effectScope` при hooks |

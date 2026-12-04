@@ -1,4 +1,4 @@
-/* Файл сгенерирован из src/breakpoints.json. Не редактируйте вручную. */
+/* Сгенерировано из src/design-tokens.json. Измените токен и запустите pnpm generate. */
 
 export const breakpoints = {
   mobile: 374,

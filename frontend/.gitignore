@@ -2,9 +2,9 @@ node_modules/
 dist/
 .nuxt/
 .output/
+.vitest-attachments/
 opendesign-build/
 opendesign/.od-frames/
-opendesign/design-system/tokens.css
 opendesign/design-system/metadata.json
 *.tsbuildinfo
 .env

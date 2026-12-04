@@ -1,0 +1,1325 @@
+{
+  "components": [
+    {
+      "id": "avatar",
+      "name": "Avatar",
+      "props": [
+        {
+          "name": "src",
+          "type": "string | null | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "name",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "Эйра Полуночная"
+          }
+        },
+        {
+          "name": "size",
+          "type": "AvatarSize | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"medium\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "medium",
+              "small",
+              "large",
+              "huge"
+            ],
+            "initial": "medium"
+          }
+        },
+        {
+          "name": "square",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "boolean",
+            "options": []
+          }
+        }
+      ],
+      "slots": [],
+      "events": [],
+      "modifiers": {
+        "size": [
+          "small",
+          "medium",
+          "large",
+          "huge"
+        ],
+        "square": [
+          true
+        ]
+      },
+      "tokens": [
+        "radius-round",
+        "radius-medium",
+        "secondary-light-color",
+        "text-secondary-color"
+      ],
+      "behavior": "Используйте инициалы, если фотографии нет или она не загрузилась. Скрывайте декоративные инициалы от скринридера, если имя уже указано рядом.",
+      "states": [
+        {
+          "id": "initials",
+          "url": "components.html#avatar-initials"
+        },
+        {
+          "id": "square",
+          "url": "components.html#avatar-square"
+        }
+      ]
+    },
+    {
+      "id": "badge",
+      "name": "Badge",
+      "props": [
+        {
+          "name": "label",
+          "type": "string",
+          "required": true,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "В очереди"
+          }
+        },
+        {
+          "name": "tone",
+          "type": "BadgeTone | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"neutral\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "neutral",
+              "primary",
+              "success",
+              "warning",
+              "error",
+              "info"
+            ],
+            "initial": "neutral"
+          }
+        },
+        {
+          "name": "subtle",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "boolean",
+            "options": []
+          }
+        }
+      ],
+      "slots": [],
+      "events": [],
+      "matrix": {
+        "axes": [
+          "tone"
+        ]
+      },
+      "modifiers": {
+        "tone": [
+          "neutral",
+          "primary",
+          "success",
+          "warning",
+          "error",
+          "info"
+        ],
+        "subtle": [
+          true
+        ]
+      },
+      "tokens": [
+        "radius-small",
+        "warning-emphasis-color",
+        "success-emphasis-color"
+      ],
+      "behavior": "Статус имеет текст. Цвет помогает различить статусы, когда видна подпись. Для изменения, о котором нужно сообщить, используйте отдельную область с role=status.",
+      "states": [
+        {
+          "id": "default",
+          "url": "components.html#badge-default"
+        },
+        {
+          "id": "subtle",
+          "url": "components.html#badge-subtle"
+        }
+      ]
+    },
+    {
+      "id": "button",
+      "name": "Button",
+      "props": [
+        {
+          "name": "type",
+          "type": "ButtonType | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"button\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "button",
+              "submit",
+              "reset"
+            ],
+            "initial": "button"
+          }
+        },
+        {
+          "name": "to",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "href",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "disabled",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "boolean",
+            "options": []
+          }
+        },
+        {
+          "name": "loading",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "boolean",
+            "options": []
+          }
+        },
+        {
+          "name": "color",
+          "type": "ButtonColor | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"primary\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "primary",
+              "success",
+              "warning",
+              "error",
+              "info",
+              "secondary"
+            ],
+            "initial": "primary"
+          }
+        },
+        {
+          "name": "size",
+          "type": "ButtonSize | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"medium\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "medium",
+              "small",
+              "large"
+            ],
+            "initial": "medium"
+          }
+        },
+        {
+          "name": "variant",
+          "type": "ButtonVariant | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"default\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "default",
+              "icon",
+              "outlined",
+              "text"
+            ],
+            "initial": "default"
+          }
+        },
+        {
+          "name": "label",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "Сохранить"
+          }
+        },
+        {
+          "name": "title",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "ariaLabel",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "icon",
+          "type": "Component | undefined",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "sideIcon",
+          "type": "Component | undefined",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "sideAriaLabel",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "onClick",
+          "type": "((event: MouseEvent) => unknown) | undefined",
+          "required": false,
+          "description": ""
+        },
+        {
+          "name": "onSideClick",
+          "type": "(() => unknown) | undefined",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "slots": [
+        {
+          "name": "side",
+          "type": "{}",
+          "description": "Декоративная иконка. Самостоятельное действие используйте отдельной кнопкой."
+        }
+      ],
+      "events": [],
+      "matrix": {
+        "excluded": [
+          {
+            "match": {
+              "variant": "icon"
+            },
+            "reason": "Для варианта с иконкой нужна отдельная фикстура иконки и доступного имени."
+          }
+        ]
+      },
+      "modifiers": {
+        "variant": [
+          "default",
+          "outlined",
+          "text",
+          "icon"
+        ],
+        "size": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "color": [
+          "primary",
+          "secondary",
+          "error",
+          "warning",
+          "success",
+          "info"
+        ],
+        "is-loading": [
+          true
+        ]
+      },
+      "tokens": [
+        "radius-medium",
+        "primary-main-color",
+        "primary-focus-visible-color"
+      ],
+      "behavior": "Для действия используйте button, для перехода — a с href. Кнопке с иконкой нужно доступное имя. Во время запроса поставьте is-loading и aria-busy и заблокируйте повтор. Покажите отказ рядом с действием и разрешите повтор.",
+      "states": [
+        {
+          "id": "primary",
+          "url": "components.html#button-primary"
+        },
+        {
+          "id": "link",
+          "url": "components.html#button-link"
+        },
+        {
+          "id": "loading",
+          "url": "components.html#button-loading"
+        }
+      ]
+    },
+    {
+      "id": "card",
+      "name": "Card",
+      "props": [
+        {
+          "name": "variant",
+          "type": "CardVariant | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"elevated\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "flat",
+              "outlined",
+              "elevated"
+            ],
+            "initial": "elevated"
+          }
+        },
+        {
+          "name": "padding",
+          "type": "CardPadding | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"regular\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "regular",
+              "none",
+              "compact"
+            ],
+            "initial": "regular"
+          }
+        },
+        {
+          "name": "title",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "Карточка персонажа"
+          }
+        }
+      ],
+      "slots": [
+        {
+          "name": "header",
+          "type": "{}",
+          "description": "Заголовок и контекст"
+        },
+        {
+          "name": "default",
+          "type": "{}",
+          "description": "Основное содержимое",
+          "initial": "Персонаж опубликован."
+        },
+        {
+          "name": "footer",
+          "type": "{}",
+          "description": "Действия по карточке"
+        }
+      ],
+      "events": [],
+      "modifiers": {
+        "variant": [
+          "elevated",
+          "outlined",
+          "flat"
+        ],
+        "padding": [
+          "none",
+          "compact",
+          "regular"
+        ]
+      },
+      "tokens": [
+        "radius-large",
+        "background-light-color",
+        "divider-default-color",
+        "spacing-06"
+      ],
+      "behavior": "Текст, действие и ссылка остаются самостоятельными элементами. Для значимой карточки можно связать заголовок с областью через aria-labelledby.",
+      "states": [
+        {
+          "id": "with-footer",
+          "url": "components.html#card-with-footer"
+        }
+      ]
+    },
+    {
+      "id": "modal",
+      "name": "Modal",
+      "props": [
+        {
+          "name": "title",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "Удалить персонажа?"
+          }
+        },
+        {
+          "name": "size",
+          "type": "ModalSize | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"medium\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "medium",
+              "small",
+              "large"
+            ],
+            "initial": "medium"
+          }
+        },
+        {
+          "name": "closeOnBackdrop",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "default": "true",
+          "control": {
+            "kind": "boolean",
+            "options": [],
+            "initial": true
+          }
+        },
+        {
+          "name": "open",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "default": "false",
+          "control": {
+            "kind": "boolean",
+            "options": [],
+            "initial": true
+          }
+        }
+      ],
+      "slots": [
+        {
+          "name": "header",
+          "type": "{}",
+          "description": "Заголовок диалога"
+        },
+        {
+          "name": "default",
+          "type": "{}",
+          "description": "Основное содержимое",
+          "initial": "Действие необратимо."
+        },
+        {
+          "name": "footer",
+          "type": "{}",
+          "description": "Действия, например отмена и подтверждение"
+        }
+      ],
+      "events": [
+        {
+          "name": "update:open",
+          "type": "[value: boolean]",
+          "signature": "(event: \"update:open\", value: boolean): void",
+          "description": ""
+        }
+      ],
+      "modifiers": {
+        "size": [
+          "small",
+          "medium",
+          "large"
+        ]
+      },
+      "tokens": [
+        "z-index-modal",
+        "radius-large",
+        "shadow-04",
+        "background-blackout-color",
+        "modal-width-medium"
+      ],
+      "behavior": "Дайте диалогу доступное имя. При открытии перенесите фокус внутрь, ограничьте Tab и Shift+Tab активным диалогом. По Escape закройте диалог и верните фокус на кнопку открытия. Заблокируйте прокрутку фона. Нативный dialog с showModal выполняет управление фокусом и блокирует взаимодействие с фоном.",
+      "states": [
+        {
+          "id": "default",
+          "url": "components.html#modal-default"
+        }
+      ]
+    },
+    {
+      "id": "text-field",
+      "name": "TextField",
+      "props": [
+        {
+          "name": "label",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "Имя персонажа"
+          }
+        },
+        {
+          "name": "placeholder",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "hint",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": "От 2 до 60 символов"
+          }
+        },
+        {
+          "name": "instruction",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "error",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "string",
+            "options": []
+          }
+        },
+        {
+          "name": "size",
+          "type": "TextFieldSize | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"medium\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "medium",
+              "small",
+              "large"
+            ],
+            "initial": "medium"
+          }
+        },
+        {
+          "name": "type",
+          "type": "\"text\" | \"search\" | \"email\" | \"password\" | \"url\" | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"text\"",
+          "control": {
+            "kind": "enum",
+            "options": [
+              "text",
+              "search",
+              "email",
+              "password",
+              "url"
+            ],
+            "initial": "text"
+          }
+        },
+        {
+          "name": "disabled",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "boolean",
+            "options": []
+          }
+        },
+        {
+          "name": "required",
+          "type": "boolean | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "boolean",
+            "options": []
+          }
+        },
+        {
+          "name": "maxlength",
+          "type": "number | undefined",
+          "required": false,
+          "description": "",
+          "control": {
+            "kind": "number",
+            "options": []
+          }
+        },
+        {
+          "name": "modelValue",
+          "type": "string | undefined",
+          "required": false,
+          "description": "",
+          "default": "\"\"",
+          "control": {
+            "kind": "string",
+            "options": [],
+            "initial": ""
+          }
+        }
+      ],
+      "slots": [],
+      "events": [
+        {
+          "name": "update:modelValue",
+          "type": "[value: string]",
+          "signature": "(event: \"update:modelValue\", value: string): void",
+          "description": ""
+        }
+      ],
+      "modifiers": {
+        "size": [
+          "small",
+          "medium",
+          "large"
+        ],
+        "invalid": [
+          true
+        ]
+      },
+      "tokens": [
+        "radius-medium",
+        "secondary-border-color",
+        "primary-main-color",
+        "error-default-color",
+        "type-p-s-font-size"
+      ],
+      "behavior": "Свяжите label с input через for и id. Инструкцию оставляйте видимой при исправлении. Ошибка заменяет обычную подсказку и получает role=alert. Свяжите видимые описания с полем через aria-describedby, поставьте aria-invalid. Размер оформления оформляйте на обёртке.",
+      "states": [
+        {
+          "id": "hint",
+          "url": "components.html#text-field-hint"
+        },
+        {
+          "id": "invalid",
+          "url": "components.html#text-field-invalid"
+        }
+      ]
+    }
+  ],
+  "tokens": {
+    "colors": [
+      {
+        "label": "Текст",
+        "colors": [
+          {
+            "name": "text-primary-color",
+            "value": "#0e0b16e0"
+          },
+          {
+            "name": "text-secondary-color",
+            "value": "#0e0b1699"
+          },
+          {
+            "name": "text-placeholder-color",
+            "value": "#b6b0c4"
+          },
+          {
+            "name": "text-light-color",
+            "value": "#ffffff"
+          },
+          {
+            "name": "text-disabled-color",
+            "value": "#c4c0cc"
+          }
+        ]
+      },
+      {
+        "label": "Основное действие",
+        "colors": [
+          {
+            "name": "primary-main-color",
+            "value": "#6c4bd8"
+          },
+          {
+            "name": "primary-dark-color",
+            "value": "#4b31a3"
+          },
+          {
+            "name": "primary-light-color",
+            "value": "#f5f2ff"
+          },
+          {
+            "name": "primary-hover-color",
+            "value": "#8468e2"
+          },
+          {
+            "name": "primary-active-color",
+            "value": "#573ab5"
+          },
+          {
+            "name": "primary-contrast-color",
+            "value": "#ffffff"
+          },
+          {
+            "name": "primary-focus-visible-color",
+            "value": "#b7a5f2"
+          }
+        ]
+      },
+      {
+        "label": "Вторичное действие",
+        "colors": [
+          {
+            "name": "secondary-main-color",
+            "value": "#6b6880"
+          },
+          {
+            "name": "secondary-dark-color",
+            "value": "#4c4a5c"
+          },
+          {
+            "name": "secondary-light-color",
+            "value": "#eceaf3"
+          },
+          {
+            "name": "secondary-hover-color",
+            "value": "#f5f2ff"
+          },
+          {
+            "name": "secondary-active-color",
+            "value": "#ece7fb"
+          },
+          {
+            "name": "secondary-border-color",
+            "value": "#e4e1ee"
+          },
+          {
+            "name": "secondary-contrast-color",
+            "value": "#ffffff"
+          }
+        ]
+      },
+      {
+        "label": "Ошибка",
+        "colors": [
+          {
+            "name": "error-default-color",
+            "value": "#e2504f"
+          },
+          {
+            "name": "error-emphasis-color",
+            "value": "#b83130"
+          },
+          {
+            "name": "error-hover-color",
+            "value": "#ef7574"
+          },
+          {
+            "name": "error-active-color",
+            "value": "#c23a39"
+          },
+          {
+            "name": "error-contrast-color",
+            "value": "#ffffff"
+          }
+        ]
+      },
+      {
+        "label": "Предупреждение",
+        "colors": [
+          {
+            "name": "warning-default-color",
+            "value": "#e0a020"
+          },
+          {
+            "name": "warning-emphasis-color",
+            "value": "#835b0d"
+          },
+          {
+            "name": "warning-hover-color",
+            "value": "#f0b641"
+          },
+          {
+            "name": "warning-active-color",
+            "value": "#bd8412"
+          },
+          {
+            "name": "warning-contrast-color",
+            "value": "#ffffff"
+          }
+        ]
+      },
+      {
+        "label": "Успех",
+        "colors": [
+          {
+            "name": "success-default-color",
+            "value": "#3faa5a"
+          },
+          {
+            "name": "success-emphasis-color",
+            "value": "#236b3b"
+          },
+          {
+            "name": "success-hover-color",
+            "value": "#5cc276"
+          },
+          {
+            "name": "success-active-color",
+            "value": "#318c48"
+          },
+          {
+            "name": "success-contrast-color",
+            "value": "#ffffff"
+          }
+        ]
+      },
+      {
+        "label": "Информация",
+        "colors": [
+          {
+            "name": "info-default-color",
+            "value": "#3d7ede"
+          },
+          {
+            "name": "info-emphasis-color",
+            "value": "#285ca8"
+          },
+          {
+            "name": "info-hover-color",
+            "value": "#5f99ea"
+          },
+          {
+            "name": "info-active-color",
+            "value": "#2f65b8"
+          },
+          {
+            "name": "info-contrast-color",
+            "value": "#ffffff"
+          }
+        ]
+      },
+      {
+        "label": "Фон",
+        "colors": [
+          {
+            "name": "background-primary-color",
+            "value": "#f7f6fb"
+          },
+          {
+            "name": "background-secondary-color",
+            "value": "#efecfa"
+          },
+          {
+            "name": "background-placeholder-color",
+            "value": "#f2f1f6"
+          },
+          {
+            "name": "background-blackout-color",
+            "value": "#0e0b161a"
+          },
+          {
+            "name": "background-light-color",
+            "value": "#ffffff"
+          }
+        ]
+      },
+      {
+        "label": "Остальные",
+        "colors": [
+          {
+            "name": "divider-default-color",
+            "value": "#0e0b161f"
+          },
+          {
+            "name": "link-default-color",
+            "value": "#6c4bd8"
+          },
+          {
+            "name": "link-hover-color",
+            "value": "#8468e2"
+          },
+          {
+            "name": "link-visited-color",
+            "value": "#8f7ad0"
+          },
+          {
+            "name": "disabled-background-color",
+            "value": "#f2f1f6"
+          },
+          {
+            "name": "disabled-color",
+            "value": "#c4c0cc"
+          },
+          {
+            "name": "skeleton-light-color",
+            "value": "242, 241, 246"
+          },
+          {
+            "name": "skeleton-dark-color",
+            "value": "214, 211, 224"
+          }
+        ]
+      }
+    ],
+    "spacing": [
+      {
+        "name": "spacing-10",
+        "value": "2.5rem"
+      },
+      {
+        "name": "spacing-11",
+        "value": "3rem"
+      },
+      {
+        "name": "spacing-12",
+        "value": "4rem"
+      },
+      {
+        "name": "spacing-13",
+        "value": "5rem"
+      },
+      {
+        "name": "spacing-14",
+        "value": "6rem"
+      },
+      {
+        "name": "spacing-15",
+        "value": "10rem"
+      },
+      {
+        "name": "spacing-01",
+        "value": "0.125rem"
+      },
+      {
+        "name": "spacing-02",
+        "value": "0.25rem"
+      },
+      {
+        "name": "spacing-03",
+        "value": "0.375rem"
+      },
+      {
+        "name": "spacing-04",
+        "value": "0.5rem"
+      },
+      {
+        "name": "spacing-05",
+        "value": "0.75rem"
+      },
+      {
+        "name": "spacing-06",
+        "value": "1rem"
+      },
+      {
+        "name": "spacing-07",
+        "value": "1.25rem"
+      },
+      {
+        "name": "spacing-08",
+        "value": "1.5rem"
+      },
+      {
+        "name": "spacing-09",
+        "value": "2rem"
+      }
+    ],
+    "radii": [
+      {
+        "name": "radius-small",
+        "value": "0.25rem"
+      },
+      {
+        "name": "radius-medium",
+        "value": "0.5rem"
+      },
+      {
+        "name": "radius-large",
+        "value": "1rem"
+      },
+      {
+        "name": "radius-round",
+        "value": "50%"
+      }
+    ],
+    "layers": [
+      {
+        "name": "z-index-popups",
+        "value": "1004"
+      },
+      {
+        "name": "z-index-modal",
+        "value": "1003"
+      },
+      {
+        "name": "z-index-mobile-menu",
+        "value": "1002"
+      },
+      {
+        "name": "z-index-overflow-menu",
+        "value": "1001"
+      },
+      {
+        "name": "z-index-tooltip",
+        "value": "1000"
+      },
+      {
+        "name": "z-index-max",
+        "value": "9999"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "breakpoint-mobile",
+        "value": "374px"
+      },
+      {
+        "name": "breakpoint-mobile_large",
+        "value": "427px"
+      },
+      {
+        "name": "breakpoint-tablet_small",
+        "value": "599px"
+      },
+      {
+        "name": "breakpoint-tablet",
+        "value": "767px"
+      },
+      {
+        "name": "breakpoint-tablet_large",
+        "value": "1023px"
+      },
+      {
+        "name": "breakpoint-laptop",
+        "value": "1279px"
+      },
+      {
+        "name": "breakpoint-desktop",
+        "value": "1439px"
+      },
+      {
+        "name": "breakpoint-desktop_large",
+        "value": "1900px"
+      }
+    ],
+    "modalWidths": [
+      {
+        "name": "modal-width-small",
+        "value": "24rem"
+      },
+      {
+        "name": "modal-width-medium",
+        "value": "32rem"
+      },
+      {
+        "name": "modal-width-large",
+        "value": "48rem"
+      }
+    ],
+    "typography": {
+      "h-1": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "700",
+        "font-size": "4rem",
+        "line-height": "4.625rem",
+        "letter-spacing": "-0.094rem"
+      },
+      "h-2": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "600",
+        "font-size": "2.75rem",
+        "line-height": "3.125rem",
+        "letter-spacing": "0rem"
+      },
+      "h-3": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "600",
+        "font-size": "2rem",
+        "line-height": "2.25rem",
+        "letter-spacing": "0rem"
+      },
+      "h-4": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "1.5rem",
+        "line-height": "1.75rem",
+        "letter-spacing": "0rem"
+      },
+      "h-5": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "1.125rem",
+        "line-height": "1.5rem",
+        "letter-spacing": "0rem"
+      },
+      "h-6": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "1rem",
+        "line-height": "1.25rem",
+        "letter-spacing": "0rem"
+      },
+      "h-st-1": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "0.875rem",
+        "line-height": "1.25rem",
+        "letter-spacing": "0.0175rem"
+      },
+      "h-st-2": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "0.75rem",
+        "line-height": "1rem",
+        "letter-spacing": "0.015rem"
+      },
+      "p-l": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "1.25rem",
+        "line-height": "1.5rem",
+        "letter-spacing": "0rem"
+      },
+      "p-primary": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "1rem",
+        "line-height": "1.375rem",
+        "letter-spacing": "0.009rem"
+      },
+      "p-m": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "0.875rem",
+        "line-height": "1.25rem",
+        "letter-spacing": "0.013rem"
+      },
+      "p-s": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "0.75rem",
+        "line-height": "1rem",
+        "letter-spacing": "0.013rem"
+      },
+      "captions": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "0.75rem",
+        "line-height": "1.05rem",
+        "letter-spacing": "0rem"
+      },
+      "forms-input-l": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "1rem",
+        "line-height": "1.375rem",
+        "letter-spacing": "0.0094rem"
+      },
+      "forms-input-m": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "0.875rem",
+        "line-height": "1.25rem",
+        "letter-spacing": "0.0125rem"
+      },
+      "forms-input-s": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "400",
+        "font-size": "0.75rem",
+        "line-height": "1.125rem",
+        "letter-spacing": "0.0125rem"
+      },
+      "forms-button-l": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "1rem",
+        "line-height": "1.375rem",
+        "letter-spacing": "0.0094rem"
+      },
+      "forms-button-m": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "0.875rem",
+        "line-height": "1.25rem",
+        "letter-spacing": "0.0125rem"
+      },
+      "forms-button-s": {
+        "font-family": "Inter, Roboto, sans-serif",
+        "font-weight": "500",
+        "font-size": "0.75rem",
+        "line-height": "1.125rem",
+        "letter-spacing": "0.0125rem"
+      }
+    }
+  }
+}

@@ -19,6 +19,23 @@
 nuxtApp.vueApp.use(componentsPlugin, { linkComponent: NuxtLink });
 ```
 
+### Ссылки и действия
+
+`Button` с `to="/characters"` передаёт внутренний путь компоненту из
+`linkComponent`. В Nuxt это `NuxtLink`, в OpenDesign — адаптер адресов
+фреймов. Без адаптера, а также для относительных путей, якорей и полных
+URL используется обычная ссылка. Явный `href` имеет приоритет над `to`
+и всегда использует браузерную навигацию. Оба свойства принимают строки.
+
+`target`, `rel` и остальные атрибуты применяются к основному элементу.
+Обработчик `onClick` получает событие и может отменить переход через
+`preventDefault()`. Переход не ждёт завершения промиса обработчика.
+Ссылки с `disabled` или `loading` теряют `href` и получают `aria-disabled`.
+Без адреса Button рендерит нативную кнопку с указанным `type`.
+
+Если у `sideIcon` есть свой `onSideClick`, укажите `sideAriaLabel` с
+названием действия. Оно отображается отдельной кнопкой рядом с основной.
+
 ## Анатомия компонента
 
 ```vue
@@ -111,7 +128,7 @@ const model = defineModel<string>({ default: "" });   // ✔
 | Иконка без подписи несёт `aria-label` | `Button.accessibleLabel` |
 | Поле связано с подписью через `id`/`for` | `TextField` + `useId()` |
 | Ошибка объявляется сразу | `role="alert"` в `TextField` |
-| Диалог помечен и закрывается по Escape | `Modal`, `aria-modal`, слушатель `keydown` |
+| Верхний диалог удерживает фокус и закрывается по Escape | `Modal`, `aria-modal`, слушатель `keydown` |
 | Декоративный элемент скрыт | `aria-hidden` у инициалов `Avatar` |
 | Фокус виден | `@include focus-ring` в `:focus-visible` |
 
@@ -167,17 +184,9 @@ import { isBrowser } from "../utils/browser";  // или утилита
 Обращение к DOM без проверки роняет SSR — причём не в разработке, где чаще
 работает клиентский режим, а на проде.
 
-Побочные эффекты снимаются при размонтировании:
-
-```ts
-onBeforeUnmount(() => {
-  unlockScroll();
-  window.removeEventListener("keydown", onKeydown);
-});
-```
-
-`Modal` снимает блокировку прокрутки даже при размонтировании в открытом
-состоянии — иначе страница остаётся заблокированной навсегда.
+`Modal` привязывает обработчик клавиатуры и блокировку прокрутки к видимому
+диалогу. Закрытие и размонтирование освобождают ресурсы экземпляра. Пока открыт
+другой диалог, прокрутка страницы остаётся заблокированной.
 
 ## Публичная поверхность
 
@@ -197,8 +206,8 @@ allowlist и падает **в обе стороны**:
 
 | Файл | Источник | Команда |
 |---|---|---|
-| `src/assets/scss/_breakpoints.scss` | `src/breakpoints.json` | `pnpm generate` |
-| `src/utils/_breakpoints.ts` | `src/breakpoints.json` | `pnpm generate` |
+| `src/assets/scss/_breakpoints.scss` | `src/design-tokens.json` | `pnpm generate` |
+| `src/utils/_breakpoints.ts` | `src/design-tokens.json` | `pnpm generate` |
 | `src/components/index.ts` | содержимое `src/components/*.vue` | `pnpm generate` |
 
 Барель генерируется потому, что рукописный отстаёт от каталога, и новый

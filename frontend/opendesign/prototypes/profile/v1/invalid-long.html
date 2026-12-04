@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Профиль персонажа · Ошибка длины имени</title>
-  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
   <link rel="stylesheet" href="profile.css">
   <script src="profile.js" defer></script>
 </head>
@@ -23,11 +23,11 @@
       <section id="editor" aria-labelledby="editor-title">
         <h2 id="editor-title">Редактирование имени</h2>
         <form novalidate>
-          <div class="text-field">
+          <div class="text-field" data-design-element="profile-name">
             <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
-            <input class="text-field__input" id="name" name="name" required aria-describedby="name-hint">
-            <p class="text-field__description" id="name-hint">От 2 до 60 символов</p>
-            <p class="text-field__description profile__error" id="name-error" role="alert"></p>
+            <input class="text-field__input" id="name" name="name" required aria-describedby="name-instruction">
+            <p class="text-field__instruction" id="name-instruction">От 2 до 60 символов</p>
+            <p class="text-field__description profile__error" id="name-error" role="alert" hidden></p>
           </div>
           <div class="profile__actions">
             <button class="button" type="submit" size="medium" color="primary"><span class="button__label">Сохранить</span></button>

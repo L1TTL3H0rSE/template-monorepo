@@ -5,8 +5,5 @@ useHead({ title: "Starter — главная" });
 </script>
 
 <template>
-  <div>
-    <HomeScreen />
-    <DevOnly><LazyDesignInspector screen="screens/home/default" /></DevOnly>
-  </div>
+  <HomeScreen />
 </template>

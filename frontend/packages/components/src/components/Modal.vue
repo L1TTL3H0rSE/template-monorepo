@@ -1,9 +1,15 @@
 <script lang="ts" setup>
 // Разметка обёрнута в Teleport to="body": иначе overflow: hidden или transform
 // родителя обрежет диалог, и его придётся «чинить» ростом z-index.
-import { onBeforeUnmount, watch } from "vue";
+import { useId, useTemplateRef, watch } from "vue";
 
 import { lockScroll, unlockScroll } from "../utils/dom";
+import {
+  dialogs,
+  focusInside,
+  setActive,
+  tabbableElements,
+} from "../utils/modalFocus";
 
 export type ModalSize = "small" | "medium" | "large";
 
@@ -13,6 +19,8 @@ export type ModalProps = {
   closeOnBackdrop?: boolean;
 };
 
+defineOptions({ inheritAttrs: false });
+
 const props = withDefaults(defineProps<ModalProps>(), {
   size: "medium",
   closeOnBackdrop: true,
@@ -20,67 +28,117 @@ const props = withDefaults(defineProps<ModalProps>(), {
 
 const open = defineModel<boolean>("open", { default: false });
 
+const dialogWindow = useTemplateRef<HTMLElement>("dialog-window");
+const titleId = useId();
+
 function close() {
   open.value = false;
 }
 
-function onBackdropClick() {
-  if (props.closeOnBackdrop) {
-    close();
-  }
-}
-
-// Escape закрывает диалог: это ожидаемое поведение, а не «дополнительная
-// фича». Слушатель висит на окне только пока диалог открыт.
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === "Escape") {
-    close();
-  }
-}
-
 watch(
-  open,
-  (isOpen) => {
-    if (typeof document === "undefined") {
+  dialogWindow,
+  (dialog, _, onCleanup) => {
+    if (!dialog) {
       return;
     }
 
-    if (isOpen) {
-      lockScroll();
-      window.addEventListener("keydown", onKeydown);
-    } else {
-      unlockScroll();
-      window.removeEventListener("keydown", onKeydown);
-    }
-  },
-  { immediate: true },
-);
+    const { ownerDocument } = dialog;
+    const entry = { window: dialog, opener: ownerDocument.activeElement };
+    setActive(dialogs.at(-1), false);
+    dialogs.push(entry);
+    lockScroll();
+    focusInside(dialog);
 
-// Размонтирование при открытом диалоге не должно оставить страницу
-// заблокированной.
-onBeforeUnmount(() => {
-  if (typeof document === "undefined") {
-    return;
-  }
-  unlockScroll();
-  window.removeEventListener("keydown", onKeydown);
-});
+    function onKeydown(event: KeyboardEvent) {
+      if (event.defaultPrevented || dialogs.at(-1) !== entry) {
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogWindow.value) {
+        return;
+      }
+
+      const activeDialog = dialogWindow.value;
+      const controls = tabbableElements(activeDialog);
+      const active = ownerDocument.activeElement;
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (
+        !activeDialog.contains(active) ||
+        active === activeDialog ||
+        active === edge
+      ) {
+        event.preventDefault();
+        const next = event.shiftKey ? controls.at(-1) : controls[0];
+        (next ?? activeDialog).focus();
+      }
+    }
+
+    ownerDocument.addEventListener("keydown", onKeydown);
+    onCleanup(() => {
+      ownerDocument.removeEventListener("keydown", onKeydown);
+      const wasActive = dialogs.at(-1) === entry;
+      dialogs.splice(dialogs.indexOf(entry), 1);
+      unlockScroll();
+      for (const other of dialogs) {
+        if (dialog.contains(other.opener)) {
+          other.opener = entry.opener;
+        }
+      }
+      if (!wasActive) {
+        return;
+      }
+
+      const next = dialogs.at(-1);
+      setActive(next, true);
+      const opener = entry.opener;
+      if (
+        opener instanceof HTMLElement &&
+        opener.isConnected &&
+        (!next || next.window.contains(opener))
+      ) {
+        opener.focus({ preventScroll: true });
+      }
+      if (next && !next.window.contains(ownerDocument.activeElement)) {
+        focusInside(next.window);
+      }
+    });
+  },
+  { flush: "post" },
+);
 </script>
 
 <template>
   <Teleport to="body">
     <div v-if="open" class="modal" :size="props.size">
-      <div class="modal__backdrop" @click="onBackdropClick" />
+      <button
+        class="modal__backdrop"
+        type="button"
+        tabindex="-1"
+        aria-hidden="true"
+        :disabled="!props.closeOnBackdrop"
+        @pointerdown.prevent
+        @click="close"
+      />
       <div
+        ref="dialog-window"
+        v-bind="$attrs"
         class="modal__window"
         role="dialog"
         aria-modal="true"
-        :aria-label="props.title"
+        :aria-label="props.title || (!$slots.header ? 'Диалог' : undefined)"
+        :aria-labelledby="!props.title && $slots.header ? titleId : undefined"
+        tabindex="-1"
       >
         <header v-if="props.title || $slots.header" class="modal__header">
-          <slot name="header">
-            <h4 class="modal__title">{{ props.title }}</h4>
-          </slot>
+          <div :id="titleId">
+            <slot name="header">
+              <h4 class="modal__title">{{ props.title }}</h4>
+            </slot>
+          </div>
           <button
             class="modal__close"
             type="button"
@@ -105,7 +163,7 @@ onBeforeUnmount(() => {
 
 <style lang="scss">
 .modal {
-  --modal-width: 32rem;
+  --modal-width: var(--modal-width-medium);
 
   position: fixed;
   inset: 0;
@@ -115,9 +173,16 @@ onBeforeUnmount(() => {
   justify-content: center;
   padding: var(--spacing-06);
 
+  &[inert] {
+    z-index: $z-index-modal - 1;
+  }
+
   &__backdrop {
     position: absolute;
     inset: 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
     background: var(--background-blackout-color);
     backdrop-filter: blur(2px);
   }
@@ -177,10 +242,10 @@ onBeforeUnmount(() => {
   }
 
   &[size="small"] {
-    --modal-width: 24rem;
+    --modal-width: var(--modal-width-small);
   }
   &[size="large"] {
-    --modal-width: 48rem;
+    --modal-width: var(--modal-width-large);
   }
 
   // На узком экране диалог занимает всю ширину: центрированное окно в 32rem на

@@ -8,7 +8,7 @@ import { basename, join } from "node:path";
 import { test } from "node:test";
 import { parseEnv } from "node:util";
 
-import { setup, updateEnv } from "./design-setup.mts";
+import { setup, updateEnv } from "../packages/design-catalog/src/cli/setup.mts";
 
 const key = "NUXT_PUBLIC_OPENDESIGN_PROJECT_URL";
 const url = "http://127.0.0.1:17573/projects/new";
@@ -44,6 +44,15 @@ test("регистрирует папку и систему один раз, з�
   const root = await mkdtemp(join(tmpdir(), "design-setup-"));
   context.after(() => rm(root, { recursive: true, force: true }));
   const frontend = join(root, "frontend");
+  await mkdir(frontend, { recursive: true });
+  await writeFile(
+    join(frontend, "design.config.json"),
+    JSON.stringify({
+      project: "opendesign",
+      env: "applications/web/.env",
+      catalog: "unused.ts",
+    }),
+  );
   const folder = join(frontend, "opendesign");
   const source = join(folder, "design-system");
   const build = join(folder, "opendesign-build");
@@ -54,9 +63,10 @@ test("регистрирует папку и систему один раз, з�
     [source, build, web].map((path) => mkdir(path, { recursive: true })),
   );
   await Promise.all([
-    writeFile(join(build, "frame.js"), ""),
+    writeFile(join(build, "frame.html"), ""),
     writeFile(join(source, "DESIGN.md"), "# Starter"),
     writeFile(join(source, "components.html"), "<button>OK</button>"),
+    writeFile(join(source, "catalog.json"), '{"components": []}'),
     writeFile(
       join(source, "manifest.json"),
       JSON.stringify({ name: "Starter", category: "Product UI" }),
@@ -148,6 +158,10 @@ test("регистрирует папку и систему один раз, з�
   assert.equal(
     await readFile(env, "utf8"),
     `NUXT_PUBLIC_API_PROVIDER=mock\n${key}=${expected.editor}\n`,
+  );
+  assert.deepEqual(
+    JSON.parse(await readFile(join(system.path, "catalog.json"), "utf8")),
+    { components: [] },
   );
   assert.equal(
     await readFile(join(system.path, "tokens.css"), "utf8"),

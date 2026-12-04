@@ -19,24 +19,37 @@ import {
 import { useCharacterForm } from "~/composables/useCharacterForm";
 import type { Character } from "~/contracts/character";
 import { characterStatuses } from "~/utils/characterStatus";
-import { characterProfileFrame, type ProfileState } from "~/utils/designFrames";
+import {
+  characterProfileFrame,
+  type ProfileEditorState,
+} from "~/utils/designFrames";
+import { vDesignFrame } from "~/utils/designMarker";
 
 const props = defineProps<{
   character: Character;
   rename: (id: string, name: string) => Promise<Character>;
-  initialState?: ProfileState;
+  initialState?: ProfileEditorState;
+  initialRejection?: { name: string; message: string };
 }>();
 
 const saved = shallowRef(props.character);
 
-const { form, submit, validate, NAME_MIN, NAME_MAX } = useCharacterForm({
-  name: props.initialState === "invalid" ? "" : saved.value.name,
-});
+const { form, actionError, submit, validate, NAME_MIN, NAME_MAX } =
+  useCharacterForm({
+    name:
+      props.initialState === "invalid"
+        ? ""
+        : (props.initialRejection?.name ?? saved.value.name),
+  });
 if (props.initialState === "invalid-long") {
   form.values.name = "А".repeat(NAME_MAX + 1);
 }
 if (props.initialState === "invalid" || props.initialState === "invalid-long") {
   validate();
+}
+
+if (props.initialRejection) {
+  form.setErrors({ name: props.initialRejection.message });
 }
 
 const headingId = useId();
@@ -48,10 +61,16 @@ const editing = ref(
 const editor = ref<HTMLFormElement>();
 const renameAction = ref<HTMLDivElement>();
 const notice = ref("");
-const dev = import.meta.env.DEV;
-const state = computed<ProfileState>(() => {
+
+const saving = computed(
+  () => props.initialState === "saving" || form.submitting.value,
+);
+const state = computed<ProfileEditorState>(() => {
   if (!editing.value) {
     return "view";
+  }
+  if (saving.value) {
+    return "saving";
   }
   const length = form.values.name.trim().length;
   if (form.errors.name && length < NAME_MIN) {
@@ -60,7 +79,7 @@ const state = computed<ProfileState>(() => {
   if (form.errors.name && length > NAME_MAX) {
     return "invalid-long";
   }
-  return "edit";
+  return form.errors.name ? "name-taken" : "edit";
 });
 const fieldFrame = computed(() => {
   if (state.value === "invalid") {
@@ -69,7 +88,10 @@ const fieldFrame = computed(() => {
   if (state.value === "invalid-long") {
     return "components/text-field/profile-name-long";
   }
-  return form.errors.name ? undefined : "components/text-field/profile-name";
+  if (state.value === "name-taken") {
+    return "components/text-field/profile-name-taken";
+  }
+  return "components/text-field/profile-name";
 });
 const screen = computed(() => characterProfileFrame(state.value));
 const createdAt = computed(() =>
@@ -85,6 +107,7 @@ let active = true;
 
 async function openEditor() {
   notice.value = "";
+  actionError.value = "";
   form.reset({ name: saved.value.name });
   editing.value = true;
   await nextTick();
@@ -100,13 +123,13 @@ async function closeEditor() {
 }
 
 async function cancel() {
-  if (!form.submitting.value) {
+  if (!saving.value) {
     await closeEditor();
   }
 }
 
 async function save() {
-  if (form.submitting.value) {
+  if (saving.value) {
     return;
   }
   const updated = await submit(async ({ name }) => {
@@ -140,6 +163,7 @@ useEventListener(editor, "keydown", async (event) => {
 
 <template>
   <Card
+    v-design-frame:screen="{ frame: screen }"
     class="character-profile"
     variant="outlined"
     :aria-labelledby="headingId"
@@ -160,26 +184,27 @@ useEventListener(editor, "keydown", async (event) => {
       <h2 :id="formHeadingId">Редактирование имени</h2>
       <TextField
         v-model="form.values.name"
-        :data-design-frame="dev ? fieldFrame : undefined"
-        :disabled="form.submitting.value"
+        v-design-frame="{ frame: fieldFrame, element: 'profile-name' }"
+        :disabled="saving"
         label="Имя персонажа"
-        :hint="`От ${NAME_MIN} до ${NAME_MAX} символов`"
+        :instruction="`От ${NAME_MIN} до ${NAME_MAX} символов`"
         :error="form.errors.name"
         required
         @update:model-value="form.setErrors({})"
       />
+      <p v-if="actionError" role="alert">{{ actionError }}</p>
       <div class="character-profile__actions">
         <Button
           type="submit"
           label="Сохранить"
-          :disabled="form.submitting.value"
-          :loading="form.submitting.value"
+          :disabled="saving"
+          :loading="saving"
         />
         <Button
           label="Отмена"
           variant="outlined"
           color="secondary"
-          :disabled="form.submitting.value"
+          :disabled="saving"
           @click="cancel"
         />
       </div>
@@ -200,7 +225,6 @@ useEventListener(editor, "keydown", async (event) => {
       </div>
     </dl>
     <p class="character-profile__notice" role="status">{{ notice }}</p>
-    <slot v-if="dev" :screen="screen" />
   </Card>
 </template>
 

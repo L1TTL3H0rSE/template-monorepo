@@ -2,7 +2,7 @@
 import { Button } from "@starter/components";
 import { computed } from "vue";
 
-const dev = import.meta.env.DEV;
+import { vDesignFrame } from "~/utils/designMarker";
 
 const props = defineProps<{
   statusCode: number;
@@ -17,11 +17,19 @@ const title = computed(() =>
 </script>
 
 <template>
-  <div class="error-page">
+  <div
+    v-design-frame:screen="{
+      frame: `screens/error/${props.statusCode === 404 ? 404 : 500}`,
+    }"
+    class="error-page"
+  >
     <h1 class="error-page__code">{{ props.statusCode }}</h1>
     <p class="error-page__title">{{ title }}</p>
     <Button
-      :data-design-frame="dev ? 'components/button/primary' : undefined"
+      v-design-frame="{
+        frame: 'components/button/primary',
+        element: 'return-home',
+      }"
       label="На главную"
       :on-click="props.goHome"
     />

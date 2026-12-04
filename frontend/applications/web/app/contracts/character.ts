@@ -24,6 +24,17 @@ export type CharacterDraft = {
   name: string;
 };
 
+export class CharacterActionError extends Error {
+  constructor(
+    message: string,
+    readonly field?: "name",
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = "CharacterActionError";
+  }
+}
+
 export type CharacterPage = {
   items: Character[];
   total: number;

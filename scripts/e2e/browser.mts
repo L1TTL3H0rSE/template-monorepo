@@ -9,8 +9,8 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string) {
     await page.goto(url + "/characters");
     const card = page.getByRole("heading", { name: "Эйра Полуночная" });
     await card.waitFor();
-    const dock = page.getByRole("navigation", { name: "Инструменты OpenDesign" });
-    const select = dock.getByRole("button", { name: "Выбрать компонент" });
+    const dock = page.getByRole("complementary", { name: "Инструменты OpenDesign" });
+    const select = dock.getByRole("button", { name: /Выбрать компонент|Отменить выбор/u });
     await select.click();
     const popup = page.waitForEvent("popup");
     await page.getByRole("button", { name: "Удалить", exact: true }).first().click();
@@ -24,12 +24,21 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string) {
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("button", { name: "Создать", exact: true }).click();
     await dialog.getByRole("alert").waitFor();
+    await dialog.getByRole("button", { name: "Выбрать компонент" }).waitFor();
     const screen = dock.getByRole("link", { name: "Открыть экран в OpenDesign" });
     const targetHref = await screen.getAttribute("href");
     assert.ok(targetHref);
     const target = new URL(targetHref);
     assert.equal(target.pathname, catalogPath);
     assert.equal(new URLSearchParams(target.hash.slice(1)).get("frame"), "opendesign-build/v1/screens/characters/list-invalid.html");
+    await select.click();
+    await page.locator(".modal__backdrop").click({ position: { x: 4, y: 4 } });
+    assert.equal(await select.getAttribute("aria-pressed"), "true");
+    const modalField = page.waitForEvent("popup");
+    await dialog.getByRole("textbox", { name: "Имя" }).click();
+    const fieldPopup = await modalField;
+    await fieldPopup.waitForURL(target => new URLSearchParams(target.hash.slice(1)).get("frame") === "opendesign-build/v1/components/text-field/with-error.html", { waitUntil: "commit" });
+    await fieldPopup.close();
     await select.click();
     await page.keyboard.press("Escape");
     await dialog.waitFor();
@@ -80,6 +89,12 @@ export async function smoke(chromium: BrowserType, url: string, displayName: str
       const page = await context.newPage();
       page.setDefaultTimeout(15_000);
       const errors: string[] = [];
+      const feedbackRequests: string[] = [];
+      page.on("request", request => {
+        if (new URL(request.url()).pathname.startsWith("/design-feedback/v1")) {
+          feedbackRequests.push(request.url());
+        }
+      });
       page.on("pageerror", error => errors.push(error.message));
       page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
       try {
@@ -93,8 +108,8 @@ export async function smoke(chromium: BrowserType, url: string, displayName: str
         const dialog = page.getByRole("dialog");
         await dialog.getByRole("button", { name: "Создать", exact: true }).click();
         await dialog.getByRole("alert").waitFor();
-        assert.equal(await page.getByRole("navigation", { name: "Инструменты OpenDesign" }).count(), 0);
-        assert.equal(await page.locator('[href*="/api/projects/test/raw/"], [data-design-frame]').count(), 0);
+        assert.equal(await page.getByRole("complementary", { name: "Инструменты OpenDesign" }).count(), 0);
+        assert.equal(await page.locator('[href*="/api/projects/test/raw/"]').count(), 0);
         await dialog.getByRole("textbox", { name: "Имя", exact: true }).fill("Сквозной персонаж");
         await dialog.getByRole("button", { name: "Создать", exact: true }).click();
         await dialog.waitFor({ state: "hidden" });
@@ -117,8 +132,8 @@ export async function smoke(chromium: BrowserType, url: string, displayName: str
         await page.getByRole("link", { name: "Эйра Полуночная", exact: true }).click();
         await page.getByRole("button", { name: "Переименовать" }).click();
         await page.getByRole("textbox", { name: "Имя персонажа" }).fill("Ива");
-        assert.equal(await page.locator("[data-design-frame]").count(), 0);
-        assert.equal(await page.getByRole("navigation", { name: "Инструменты OpenDesign" }).count(), 0);
+        assert.deepEqual(feedbackRequests, []);
+        assert.equal(await page.getByRole("complementary", { name: "Инструменты OpenDesign" }).count(), 0);
         await page.getByRole("button", { name: "Сохранить" }).click();
         await page.getByRole("heading", { name: "Ива", exact: true }).waitFor();
         await page.goBack();

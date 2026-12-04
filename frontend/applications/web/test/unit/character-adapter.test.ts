@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { MockCharacterAdapter } from "~/adapters/mock/character-adapter";
+import {
+  MockCharacterAdapter,
+  takenCharacterName,
+} from "~/adapters/mock/character-adapter";
 
 /**
  * Тест на ПОРТ, а не на реализацию.
@@ -37,6 +40,24 @@ describe("CharacterApi (mock)", () => {
 
     expect(created.status).toBe("draft");
     expect(created.createdAt).toBeInstanceOf(Date);
+  });
+
+  it("отказ в переименовании сохраняет исходные данные и допускает повтор", async () => {
+    const api = new MockCharacterAdapter();
+    const [original] = (await api.search({ limit: 1, offset: 0 })).items;
+    await expect(
+      api.rename(original!.id, takenCharacterName),
+    ).rejects.toMatchObject({
+      name: "CharacterActionError",
+      field: "name",
+    });
+    expect(await api.getById(original!.id)).toEqual(original);
+
+    const updated = await api.rename(original!.id, "Новый персонаж");
+    expect(await api.getById(original!.id)).toEqual(updated);
+    expect(await new MockCharacterAdapter().getById(original!.id)).toEqual(
+      original,
+    );
   });
 
   it("удаление уменьшает выдачу", async () => {

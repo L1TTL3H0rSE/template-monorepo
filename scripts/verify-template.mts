@@ -9,6 +9,7 @@ import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, snapshot, snapshotScriptExtension, stop, type CommandOptions, type RunningProcess } from "./e2e/runtime.mts";
 import { smokeDesign } from "./e2e/design.mts";
+import { smokeDesignDev } from "./e2e/design-dev.mts";
 import { smoke, smokeDesignInspector } from "./e2e/browser.mts";
 import { addOrdersService, verifyServices } from "./e2e/services.mts";
 import { goModules } from "./check-go.mts";
@@ -52,6 +53,7 @@ interface Manifest {
 type GoCommand = (module: string, args: string[], stage: string) => Promise<string>;
 type LogPath = (stage: string) => string;
 type Chromium = Parameters<typeof smoke>[0];
+type Axe = Parameters<typeof smokeDesign>[2];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: {
@@ -116,7 +118,7 @@ const docker = register("docker");
 const toolchain = register("go-toolchain");
 const names = ["acme", "overlap"];
 const projectSteps = [
-  "copy", "initialize", "consistency", "project-tests", "install", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "documented-dev",
+  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "documented-dev",
   "orders-fixture", "go-build", "go-vet", "go-test", "go-lint", "orders-test-failure", "compose-services",
   "repository-check", "go-lint-fixtures", "documentation", "mock-browser", "postgres", "backend-build", "migrations", "api", "cleanup",
 ] as const;
@@ -128,6 +130,7 @@ const projects: { name: string; steps: ProjectStages; identity?: Identity }[] = 
 const cleanup = register("cleanup");
 let pnpm: string;
 let chromium: Chromium;
+let axe: Axe;
 let sourceMetadata: TemplateMetadata;
 let sourceIdentity: Identity | undefined;
 let sourceStatus: string | undefined;
@@ -159,6 +162,7 @@ try {
     assert.equal(`pnpm@${version}`, JSON.parse(readFileSync(join(workspace, "source/frontend/package.json"), "utf8")).packageManager);
     // Playwright читает путь при импорте, а не при launch.
     process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(workspace, "browsers");
+    ({ AxeBuilder: axe } = await import(pathToFileURL(join(dir, "node_modules/@axe-core/playwright/dist/index.mjs")).href) as { AxeBuilder: Axe });
     ({ chromium } = await import(pathToFileURL(join(dir, "node_modules/playwright/index.mjs")).href) as { chromium: Chromium });
     return { pnpm: version };
   }, sourceOK && frontendEnabled);
@@ -233,11 +237,18 @@ try {
     await stage(steps["repository-check"], () => node([`scripts/check-repository${scriptExtension}`], { log: log("repository-check") }), consistent);
     await stage(steps["project-tests"], () => node(["--test", `scripts/*.test${scriptExtension}`], { log: log("project-tests") }), consistent);
     const installed = await stage(steps.install, () => front(["install", "--frozen-lockfile"], "install"), consistent && toolsOK);
+    await stage(steps["opendesign-dev-browser"], async () => {
+      const workspace = join(dir, "frontend");
+      for (const name of ["shared", "api", "components", "design-catalog"]) {
+        assert.ok(!existsSync(join(workspace, "packages", name, "dist")), `ожидалась чистая копия без dist у ${name}`);
+      }
+      return smokeDesignDev(chromium, workspace, signal);
+    }, installed && browserOK);
     const built = await stage(steps["build:local"], () => front(["build:local"], "build-local"), installed);
     for (const step of ["lint", "typecheck", "test"] as const) await stage(steps[step], () => front([step], step), built);
     const web = await stage(steps["web-build"], () => front(["--filter", `${target.npmScope}/web`, "build"], "web-build"), built);
     const design = await stage(steps.opendesign, () => front(["build:opendesign"], "opendesign"), built);
-    await stage(steps["opendesign-browser"], () => smokeDesign(chromium, join(dir, "frontend/opendesign"), signal), design && browserOK);
+    await stage(steps["opendesign-browser"], () => smokeDesign(chromium, join(dir, "frontend/opendesign"), axe, join(output, `${project.name}-design`), signal), design && browserOK);
     await stage(steps["go-lint-fixtures"], () => node([`scripts/test-go-lint${scriptExtension}`], { log: log("go-lint-fixtures") }), consistent && goOK);
     const fixture = await stage(steps["orders-fixture"], () => addOrdersService(dir), liveEnabled && consistent && goOK && dockerOK);
     const checkGo = existsSync(join(dir, "scripts/check-go.mts")) ? "scripts/check-go.mts" : join(root, "scripts/check-go.mts");

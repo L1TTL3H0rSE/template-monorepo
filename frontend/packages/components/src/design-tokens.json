@@ -1,0 +1,161 @@
+{
+  "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "colors": {
+    "$type": "color",
+    "text": {
+      "$description": "Текст",
+      "text-primary-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.878431373}},
+      "text-secondary-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.6}},
+      "text-placeholder-color": {"$value": {"colorSpace": "srgb", "components": [0.71372549, 0.690196078, 0.768627451], "alpha": 1}},
+      "text-light-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}},
+      "text-disabled-color": {"$value": {"colorSpace": "srgb", "components": [0.768627451, 0.752941176, 0.8], "alpha": 1}}
+    },
+    "primary": {
+      "$description": "Основное действие",
+      "primary-main-color": {"$value": {"colorSpace": "srgb", "components": [0.423529412, 0.294117647, 0.847058824], "alpha": 1}},
+      "primary-dark-color": {"$value": {"colorSpace": "srgb", "components": [0.294117647, 0.192156863, 0.639215686], "alpha": 1}},
+      "primary-light-color": {"$value": {"colorSpace": "srgb", "components": [0.960784314, 0.949019608, 1.0], "alpha": 1}},
+      "primary-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.517647059, 0.407843137, 0.88627451], "alpha": 1}},
+      "primary-active-color": {"$value": {"colorSpace": "srgb", "components": [0.341176471, 0.22745098, 0.709803922], "alpha": 1}},
+      "primary-contrast-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}},
+      "primary-focus-visible-color": {"$value": {"colorSpace": "srgb", "components": [0.717647059, 0.647058824, 0.949019608], "alpha": 1}}
+    },
+    "secondary": {
+      "$description": "Вторичное действие",
+      "secondary-main-color": {"$value": {"colorSpace": "srgb", "components": [0.419607843, 0.407843137, 0.501960784], "alpha": 1}},
+      "secondary-dark-color": {"$value": {"colorSpace": "srgb", "components": [0.298039216, 0.290196078, 0.360784314], "alpha": 1}},
+      "secondary-light-color": {"$value": {"colorSpace": "srgb", "components": [0.925490196, 0.917647059, 0.952941176], "alpha": 1}},
+      "secondary-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.960784314, 0.949019608, 1.0], "alpha": 1}},
+      "secondary-active-color": {"$value": {"colorSpace": "srgb", "components": [0.925490196, 0.905882353, 0.984313725], "alpha": 1}},
+      "secondary-border-color": {"$value": {"colorSpace": "srgb", "components": [0.894117647, 0.882352941, 0.933333333], "alpha": 1}},
+      "secondary-contrast-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}}
+    },
+    "error": {
+      "$description": "Ошибка",
+      "error-default-color": {"$value": {"colorSpace": "srgb", "components": [0.88627451, 0.31372549, 0.309803922], "alpha": 1}},
+      "error-emphasis-color": {"$value": {"colorSpace": "srgb", "components": [0.721568627, 0.192156863, 0.188235294], "alpha": 1}},
+      "error-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.937254902, 0.458823529, 0.454901961], "alpha": 1}},
+      "error-active-color": {"$value": {"colorSpace": "srgb", "components": [0.760784314, 0.22745098, 0.223529412], "alpha": 1}},
+      "error-contrast-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}}
+    },
+    "warning": {
+      "$description": "Предупреждение",
+      "warning-default-color": {"$value": {"colorSpace": "srgb", "components": [0.878431373, 0.62745098, 0.125490196], "alpha": 1}},
+      "warning-emphasis-color": {"$value": {"colorSpace": "srgb", "components": [0.51372549, 0.356862745, 0.050980392], "alpha": 1}},
+      "warning-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.941176471, 0.71372549, 0.254901961], "alpha": 1}},
+      "warning-active-color": {"$value": {"colorSpace": "srgb", "components": [0.741176471, 0.517647059, 0.070588235], "alpha": 1}},
+      "warning-contrast-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}}
+    },
+    "success": {
+      "$description": "Успех",
+      "success-default-color": {"$value": {"colorSpace": "srgb", "components": [0.247058824, 0.666666667, 0.352941176], "alpha": 1}},
+      "success-emphasis-color": {"$value": {"colorSpace": "srgb", "components": [0.137254902, 0.419607843, 0.231372549], "alpha": 1}},
+      "success-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.360784314, 0.760784314, 0.462745098], "alpha": 1}},
+      "success-active-color": {"$value": {"colorSpace": "srgb", "components": [0.192156863, 0.549019608, 0.282352941], "alpha": 1}},
+      "success-contrast-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}}
+    },
+    "info": {
+      "$description": "Информация",
+      "info-default-color": {"$value": {"colorSpace": "srgb", "components": [0.239215686, 0.494117647, 0.870588235], "alpha": 1}},
+      "info-emphasis-color": {"$value": {"colorSpace": "srgb", "components": [0.156862745, 0.360784314, 0.658823529], "alpha": 1}},
+      "info-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.37254902, 0.6, 0.917647059], "alpha": 1}},
+      "info-active-color": {"$value": {"colorSpace": "srgb", "components": [0.184313725, 0.396078431, 0.721568627], "alpha": 1}},
+      "info-contrast-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}}
+    },
+    "background": {
+      "$description": "Фон",
+      "background-primary-color": {"$value": {"colorSpace": "srgb", "components": [0.968627451, 0.964705882, 0.984313725], "alpha": 1}},
+      "background-secondary-color": {"$value": {"colorSpace": "srgb", "components": [0.937254902, 0.925490196, 0.980392157], "alpha": 1}},
+      "background-placeholder-color": {"$value": {"colorSpace": "srgb", "components": [0.949019608, 0.945098039, 0.964705882], "alpha": 1}},
+      "background-blackout-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.101960784}},
+      "background-light-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}}
+    },
+    "other": {
+      "$description": "Остальные",
+      "divider-default-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.121568627}},
+      "link-default-color": {"$value": {"colorSpace": "srgb", "components": [0.423529412, 0.294117647, 0.847058824], "alpha": 1}},
+      "link-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.517647059, 0.407843137, 0.88627451], "alpha": 1}},
+      "link-visited-color": {"$value": {"colorSpace": "srgb", "components": [0.560784314, 0.478431373, 0.815686275], "alpha": 1}},
+      "disabled-background-color": {"$value": {"colorSpace": "srgb", "components": [0.949019608, 0.945098039, 0.964705882], "alpha": 1}},
+      "disabled-color": {"$value": {"colorSpace": "srgb", "components": [0.768627451, 0.752941176, 0.8], "alpha": 1}},
+      "skeleton-light-color": {"$value": {"colorSpace": "srgb", "components": [0.949019608, 0.945098039, 0.964705882], "alpha": 1}, "$extensions": {"com.starter.css": "rgb-components"}},
+      "skeleton-dark-color": {"$value": {"colorSpace": "srgb", "components": [0.839215686, 0.82745098, 0.878431373], "alpha": 1}, "$extensions": {"com.starter.css": "rgb-components"}}
+    }
+  },
+  "spacing": {
+    "$type": "dimension",
+    "01": {"$value": {"value": 0.125, "unit": "rem"}},
+    "02": {"$value": {"value": 0.25, "unit": "rem"}},
+    "03": {"$value": {"value": 0.375, "unit": "rem"}},
+    "04": {"$value": {"value": 0.5, "unit": "rem"}},
+    "05": {"$value": {"value": 0.75, "unit": "rem"}},
+    "06": {"$value": {"value": 1, "unit": "rem"}},
+    "07": {"$value": {"value": 1.25, "unit": "rem"}},
+    "08": {"$value": {"value": 1.5, "unit": "rem"}},
+    "09": {"$value": {"value": 2, "unit": "rem"}},
+    "10": {"$value": {"value": 2.5, "unit": "rem"}},
+    "11": {"$value": {"value": 3, "unit": "rem"}},
+    "12": {"$value": {"value": 4, "unit": "rem"}},
+    "13": {"$value": {"value": 5, "unit": "rem"}},
+    "14": {"$value": {"value": 6, "unit": "rem"}},
+    "15": {"$value": {"value": 10, "unit": "rem"}}
+  },
+  "radius": {
+    "$type": "dimension",
+    "small": {"$value": {"value": 0.25, "unit": "rem"}},
+    "medium": {"$value": {"value": 0.5, "unit": "rem"}},
+    "large": {"$value": {"value": 1, "unit": "rem"}},
+    "round": {"$type": "number", "$value": 0.5}
+  },
+  "layers": {
+    "$type": "number",
+    "popups": {"$value": 1004},
+    "modal": {"$value": 1003},
+    "mobile-menu": {"$value": 1002},
+    "overflow-menu": {"$value": 1001},
+    "tooltip": {"$value": 1000},
+    "max": {"$value": 9999}
+  },
+  "breakpoints": {
+    "$type": "dimension",
+    "mobile": {"$value": {"value": 374, "unit": "px"}},
+    "mobile_large": {"$value": {"value": 427, "unit": "px"}},
+    "tablet_small": {"$value": {"value": 599, "unit": "px"}},
+    "tablet": {"$value": {"value": 767, "unit": "px"}},
+    "tablet_large": {"$value": {"value": 1023, "unit": "px"}},
+    "laptop": {"$value": {"value": 1279, "unit": "px"}},
+    "desktop": {"$value": {"value": 1439, "unit": "px"}},
+    "desktop_large": {"$value": {"value": 1900, "unit": "px"}}
+  },
+  "modal": {
+    "$type": "dimension",
+    "small": {"$value": {"value": 24, "unit": "rem"}},
+    "medium": {"$value": {"value": 32, "unit": "rem"}},
+    "large": {"$value": {"value": 48, "unit": "rem"}}
+  },
+  "font": {
+    "interface": {"$type": "fontFamily", "$value": ["Inter", "Roboto", "sans-serif"]}
+  },
+  "typography": {
+    "$type": "typography",
+    "h-1": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 4, "unit": "rem"}, "fontWeight": 700, "letterSpacing": {"value": -0.094, "unit": "rem"}, "lineHeight": 1.15625}},
+    "h-2": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 2.75, "unit": "rem"}, "fontWeight": 600, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.136363636}},
+    "h-3": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 2, "unit": "rem"}, "fontWeight": 600, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.125}},
+    "h-4": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1.5, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.166666667}},
+    "h-5": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1.125, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.333333333}},
+    "h-6": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.25}},
+    "h-st-1": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.875, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0.0175, "unit": "rem"}, "lineHeight": 1.428571429}},
+    "h-st-2": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.75, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0.015, "unit": "rem"}, "lineHeight": 1.333333333}},
+    "p-l": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1.25, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.2}},
+    "p-primary": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0.009, "unit": "rem"}, "lineHeight": 1.375}},
+    "p-m": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.875, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0.013, "unit": "rem"}, "lineHeight": 1.428571429}},
+    "p-s": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.75, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0.013, "unit": "rem"}, "lineHeight": 1.333333333}},
+    "captions": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.75, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0, "unit": "rem"}, "lineHeight": 1.4}},
+    "forms-input-l": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0.0094, "unit": "rem"}, "lineHeight": 1.375}},
+    "forms-input-m": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.875, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0.0125, "unit": "rem"}, "lineHeight": 1.428571429}},
+    "forms-input-s": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.75, "unit": "rem"}, "fontWeight": 400, "letterSpacing": {"value": 0.0125, "unit": "rem"}, "lineHeight": 1.5}},
+    "forms-button-l": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 1, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0.0094, "unit": "rem"}, "lineHeight": 1.375}},
+    "forms-button-m": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.875, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0.0125, "unit": "rem"}, "lineHeight": 1.428571429}},
+    "forms-button-s": {"$value": {"fontFamily": "{font.interface}", "fontSize": {"value": 0.75, "unit": "rem"}, "fontWeight": 500, "letterSpacing": {"value": 0.0125, "unit": "rem"}, "lineHeight": 1.5}}
+  }
+}

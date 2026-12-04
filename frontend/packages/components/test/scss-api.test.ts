@@ -10,6 +10,13 @@ describe("SCSS API", () => {
     expect(compile(resolve(scss, "api.scss")).css).toBe("");
   });
 
+  it("публикует токены типографики, радиусов и брейкпоинтов для браузера", () => {
+    const { css } = compile(resolve(scss, "global.scss"));
+    expect(css).toContain("--type-h-st-2-font-size: 0.75rem;");
+    expect(css).toContain("--radius-medium: 0.5rem;");
+    expect(css).toContain("--breakpoint-tablet: 767px;");
+  });
+
   it("сохраняет миксины и переменные без глобальных правил", () => {
     const { css } = compileString(
       `@use "api" as *;
@@ -21,7 +28,7 @@ describe("SCSS API", () => {
       { loadPaths: [scss] },
     );
 
-    expect(css).toContain("font-size: 0.75rem");
+    expect(css).toContain("font-size: var(--type-h-st-2-font-size)");
     expect(css).toContain(
       "outline: 2px solid var(--primary-focus-visible-color)",
     );

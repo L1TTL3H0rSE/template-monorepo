@@ -1,0 +1,269 @@
+export interface FrameGroup {
+  group: string;
+  section: string;
+  title: string;
+  description: string;
+  order: number;
+  states: Record<string, string>;
+  controls?: CatalogControl[];
+  keys?: Record<string, string>;
+  artifacts?: Record<string, string>;
+  activeRoute?: string;
+  artifactFixture?: string;
+  routes?: Record<string, { state: string; fixture?: string }>;
+  primitive?: string;
+  width?: number;
+  height?: number;
+  extend?: boolean;
+}
+export interface CatalogControl {
+  label: string;
+  options: { id: string; label: string }[];
+}
+export interface CatalogItem {
+  id: string;
+  title: string;
+  description: string;
+  width: number;
+  height: number;
+  group?: string;
+  primitive?: string;
+  referenceVersions?: Record<string, string>;
+  activeRoute?: string;
+  artifactFixture?: string;
+  controls: CatalogControl[];
+  frames: Record<string, string>;
+  artifacts?: Record<string, string>;
+}
+export interface CatalogSection {
+  id: string;
+  title: string;
+  items: CatalogItem[];
+  links?: { title: string; href: string }[];
+}
+export interface DesignPublication {
+  catalog: string[];
+  artifacts: Record<
+    string,
+    {
+      entry: string;
+      files: string[];
+      variantFiles?: string[];
+      title?: string;
+      version?: string;
+    }
+  >;
+}
+export function legacyFrameFile(id: string) {
+  return "opendesign-build/v1/" + id + ".html";
+}
+export function frameId(file: string) {
+  return file.startsWith("opendesign-build/v1/") && file.endsWith(".html")
+    ? file.slice("opendesign-build/v1/".length, -5)
+    : undefined;
+}
+export function frameHref(file: string, projectRoot: string) {
+  const id = frameId(file);
+  return id
+    ? new URL(
+        "frame.html?" + new URLSearchParams({ frame: id }),
+        document.baseURI,
+      ).href
+    : projectRoot + file;
+}
+export function artifactPreviewFile(item: CatalogItem, key: string) {
+  const file = item.artifacts?.[key];
+  return file && item.activeRoute ? "opendesign-build/pages/" + file : file;
+}
+
+export function assembleCatalog(
+  descriptors: FrameGroup[],
+  sections: CatalogSection[],
+) {
+  const result = sections.map((section) => ({
+    ...section,
+    items: [...section.items],
+  }));
+  const groups = new Map<string, FrameGroup>();
+  const entries = descriptors
+    .filter((d) => !d.extend)
+    .sort((a, b) => a.order - b.order || a.group.localeCompare(b.group, "en"));
+  for (const base of entries) {
+    if (!/^[a-z0-9-]+(?:\/[a-z0-9-]+)+$/u.test(base.group)) {
+      throw new Error("Некорректная группа: " + base.group);
+    }
+    if (groups.has(base.group)) {
+      throw new Error("Повторная группа фреймов: " + base.group);
+    }
+    const group = {
+      ...base,
+      states: { ...base.states },
+      artifacts: { ...base.artifacts },
+    };
+    for (const ext of descriptors.filter(
+      (e) => e.extend && e.group === base.group,
+    )) {
+      for (const state of Object.keys(ext.states)) {
+        if (Object.hasOwn(group.states, state)) {
+          throw new Error("Повторный фрейм: " + base.group + "/" + state);
+        }
+      }
+      Object.assign(group.states, ext.states);
+      Object.assign(group.artifacts, ext.artifacts);
+    }
+    groups.set(group.group, group);
+    const section = result.find((s) => s.id === group.section);
+    if (!section) {
+      throw new Error("Неизвестный раздел: " + group.section);
+    }
+    const options = Object.entries(group.states).map(([id, label]) => ({
+      id,
+      label,
+    }));
+    if (!options.length) {
+      throw new Error("Пустая группа: " + base.group);
+    }
+    const controls =
+      group.controls ??
+      (options.length > 1 ? [{ label: "Состояние", options }] : []);
+    const key = (id: string) => group.keys?.[id] ?? (controls.length ? id : "");
+    const frames: Record<string, string> = {};
+    const artifacts: Record<string, string> = {};
+    for (const { id } of options) {
+      if (!/^[\w-]+$/u.test(id) || Object.hasOwn(frames, key(id))) {
+        throw new Error("Некорректное состояние: " + group.group + "/" + id);
+      }
+      const parts = key(id) ? key(id).split("/") : [];
+      if (
+        parts.length !== controls.length ||
+        controls.some(
+          (control, index) =>
+            !control.options.some((option) => option.id === parts[index]),
+        )
+      ) {
+        throw new Error("Переключатели не описывают " + group.group + "/" + id);
+      }
+      frames[key(id)] = legacyFrameFile(group.group + "/" + id);
+    }
+    for (const [id, path] of Object.entries(group.artifacts)) {
+      if (!Object.hasOwn(group.states, id) || !path.endsWith(".html")) {
+        throw new Error("Некорректная пара: " + group.group + "/" + id);
+      }
+      artifacts[key(id)] = path;
+    }
+    section.items.push({
+      id: group.group.split("/").at(-1)!,
+      group: group.group,
+      title: group.title,
+      description: group.description,
+      width: group.width ?? 620,
+      height: group.height ?? 360,
+      controls,
+      frames,
+      artifacts,
+      primitive: group.primitive,
+      activeRoute: group.activeRoute,
+      artifactFixture: group.artifactFixture,
+    });
+  }
+  for (const entry of descriptors) {
+    if (!groups.has(entry.group)) {
+      throw new Error("Неизвестная группа расширения: " + entry.group);
+    }
+  }
+  registeredRoutes(descriptors);
+  return { sections: result };
+}
+export function catalogUses(
+  catalog: { sections: CatalogSection[] },
+  file: string,
+) {
+  return catalog.sections.some((section) =>
+    section.items.some(
+      (item) =>
+        Object.values(item.frames).includes(file) ||
+        Object.values(item.artifacts ?? {}).includes(file),
+    ),
+  );
+}
+export function withPublication(
+  catalog: { sections: CatalogSection[] },
+  publication: DesignPublication,
+) {
+  const prototypes: CatalogItem[] = [];
+  for (const [slug, artifact] of Object.entries(publication.artifacts)) {
+    const file = "prototypes/" + slug + "/" + artifact.entry;
+    if (artifact.title && !catalogUses(catalog, file)) {
+      prototypes.push({
+        id: "published/" + slug,
+        title: artifact.title,
+        description: "",
+        width: 1000,
+        height: 630,
+        controls: [],
+        frames: { "": file },
+      });
+    }
+  }
+  return {
+    sections: catalog.sections.map((section) => ({
+      ...section,
+      items: [
+        ...section.items,
+        ...(section.id === "prototypes" ? prototypes : []),
+      ].map((item) => {
+        const referenceVersions: Record<string, string> = {};
+        for (const file of [
+          ...Object.values(item.artifacts ?? {}),
+          ...Object.values(item.frames),
+        ]) {
+          const [folder, slug] = file.split("/");
+          const version =
+            folder === "prototypes" &&
+            slug &&
+            publication.artifacts[slug]?.version;
+          if (version) {
+            referenceVersions[file] = version;
+          }
+        }
+        return { ...item, referenceVersions };
+      }),
+    })),
+  };
+}
+
+export function catalogData(
+  catalog: { sections: CatalogSection[] },
+  manifest: DesignPublication,
+  editable: boolean,
+  feedbackBase?: string,
+) {
+  return (
+    "window.openDesignCatalog = " +
+    JSON.stringify({
+      ...withPublication(catalog, manifest),
+      editable,
+      feedbackBase,
+    }) +
+    ";\n"
+  );
+}
+
+export function registeredRoutes(descriptors: FrameGroup[]) {
+  const routes = new Map<string, { frame: string; fixture?: string }>();
+  for (const descriptor of descriptors) {
+    for (const [route, target] of Object.entries(descriptor.routes ?? {})) {
+      if (
+        routes.has(route) ||
+        !Object.hasOwn(descriptor.states, target.state)
+      ) {
+        throw new Error("Некорректный маршрут: " + route);
+      }
+      routes.set(route, {
+        frame: descriptor.group + "/" + target.state,
+        fixture: target.fixture,
+      });
+    }
+  }
+  return routes;
+}

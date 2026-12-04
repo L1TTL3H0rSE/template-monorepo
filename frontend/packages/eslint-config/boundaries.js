@@ -26,6 +26,31 @@ export default function boundaries(configUrl) {
     existsSync(join(project, "app")) ? "app" : "src",
   );
   const slash = (value) => value.replaceAll("\\", "/");
+  const isPresentation = (path) =>
+    /^(?:components|composables|contracts|utils)\//.test(path) &&
+    path !== "components/DesignInspector.client.vue";
+  const browserGlobals = new Set([
+    "window",
+    "document",
+    "navigator",
+    "localStorage",
+    "sessionStorage",
+    "console",
+    "URL",
+    "URLSearchParams",
+    "setTimeout",
+    "clearTimeout",
+    "setInterval",
+    "clearInterval",
+    "requestAnimationFrame",
+    "cancelAnimationFrame",
+    "fetch",
+    "AbortController",
+    "Event",
+    "CustomEvent",
+    "HTMLElement",
+    "Element",
+  ]);
   /** @type {import("eslint").Rule.RuleModule} */
   const rule = {
     meta: {
@@ -34,6 +59,7 @@ export default function boundaries(configUrl) {
       fixable: "code",
       messages: {
         boundary: "Запрещённая зависимость {{request}}: {{reason}}.",
+        autoImport: "В презентационном коде используйте явный импорт {{name}}.",
         builtin: "Встроенный модуль импортируется через node:{{request}}.",
         dynamic:
           "Путь динамического импорта должен быть строковым литералом для проверки границ.",
@@ -44,6 +70,8 @@ export default function boundaries(configUrl) {
         (entry) => entry.root === project && entry.kind === "packages",
       )?.name;
       const local = slash(relative(source, context.filename));
+      const presentation =
+        owner === "components" || (!owner && isPresentation(local));
       function check(node) {
         if (!node || typeof node.value !== "string") {
           return;
@@ -92,9 +120,10 @@ export default function boundaries(configUrl) {
           /^(?:vue(?:\/|$)|pinia(?:\/|$)|@vueuse\/|nuxt(?:\/|$)|#app$)/.test(
             request,
           );
-        const routerOrNuxt = /^(?:vue-router(?:\/|$)|nuxt(?:\/|$)|#app$)/.test(
-          request,
-        );
+        const routerOrNuxt =
+          /^(?:vue-router(?:\/|$)|(?:@nuxt|nuxt)(?:\/|$)|#(?:app|imports|components)(?:\/|$))/.test(
+            request,
+          );
         if (
           owner === "api" &&
           (framework ||
@@ -120,13 +149,20 @@ export default function boundaries(configUrl) {
           reason = "дизайн-система не зависит от транспорта и роутера";
         }
         if (
-          !owner &&
-          local.startsWith("components/") &&
-          (imported?.name === "api" ||
-            (target &&
-              /^(?:adapters|api)\//.test(slash(relative(source, target)))))
+          presentation &&
+          (routerOrNuxt ||
+            imported?.name === "api" ||
+            (!owner &&
+              target &&
+              (!imported || imported.root === project) &&
+              !(
+                /\.frames?\.(?:vue|ts)$/u.test(local) &&
+                slash(relative(source, target)).startsWith("adapters/mock/")
+              ) &&
+              !isPresentation(slash(relative(source, target)))))
         ) {
-          reason = "компонент приложения обращается к сценарию через контракт";
+          reason =
+            "презентационный код получает зависимости через props или Vue-плагин";
         }
         if (
           owner &&
@@ -145,6 +181,25 @@ export default function boundaries(configUrl) {
         }
       }
       return {
+        "Program:exit"(node) {
+          if (!presentation) {
+            return;
+          }
+          for (const reference of context.sourceCode.getScope(node).through) {
+            const { identifier, isValueReference } = reference;
+            if (
+              isValueReference === false ||
+              browserGlobals.has(identifier.name)
+            ) {
+              continue;
+            }
+            context.report({
+              node: identifier,
+              messageId: "autoImport",
+              data: { name: identifier.name },
+            });
+          }
+        },
         ImportDeclaration: (node) => check(node.source),
         ExportNamedDeclaration: (node) => check(node.source),
         ExportAllDeclaration: (node) => check(node.source),

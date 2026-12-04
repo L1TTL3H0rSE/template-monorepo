@@ -11,6 +11,7 @@ FROM base AS deps
 # Манифесты копируются отдельно от исходников: слой установки зависимостей
 # инвалидируется только при их изменении, а не при каждой правке кода.
 COPY frontend/package.json frontend/pnpm-lock.yaml frontend/pnpm-workspace.yaml ./
+COPY frontend/packages/design-catalog/package.json ./packages/design-catalog/
 COPY frontend/packages/components/package.json ./packages/components/
 COPY frontend/packages/shared/package.json ./packages/shared/
 COPY frontend/packages/api/package.json ./packages/api/

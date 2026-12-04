@@ -8,15 +8,10 @@
   <style>
     body > header { padding: var(--spacing-05) var(--spacing-06); border-bottom: 1px solid var(--divider-default-color); background: var(--background-light-color); }
     main { padding: var(--spacing-09) var(--spacing-06); }
-    .toolbar, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-04); }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-04); }
     .toolbar { justify-content: space-between; margin-bottom: var(--spacing-06); }
     h1, h2 { margin: 0; }
     .search { max-width: 22.5rem; }
-    dialog { width: min(32rem, calc(100% - 2rem)); padding: var(--spacing-08); border: 0; border-radius: 1rem; color: var(--text-primary-color); background: var(--background-light-color); box-shadow: var(--shadow-04); }
-    dialog::backdrop { background: var(--background-blackout-color); backdrop-filter: blur(2px); }
-    form { display: grid; gap: var(--spacing-06); }
-    h2 { font-size: 1.5rem; line-height: 1.25; }
-    .actions { justify-content: flex-end; }
   </style>
   <script defer src="create.js"></script>
 </head>
@@ -26,27 +21,30 @@
   <main>
     <div class="toolbar">
       <h1>Персонажи</h1>
-      <button class="button" id="open" size="medium"><span class="button__label">Создать</span></button>
+      <button class="button" id="open" data-design-element="create-character" type="button" size="medium" color="primary"><span class="button__label">Создать</span></button>
     </div>
-    <div class="text-field search">
+    <div class="text-field search" data-design-element="character-search">
       <input class="text-field__input" id="search" type="search" aria-label="Поиск по имени" placeholder="Поиск по имени" aria-describedby="hint">
       <p class="text-field__description" id="hint">Поиск начинается с двух символов</p>
     </div>
     <p id="empty">Ничего не найдено.</p>
     <ul id="records" hidden></ul>
   </main>
-  <dialog aria-labelledby="dialog-title">
+  <dialog class="modal__window" data-design-element="create-character-dialog" aria-labelledby="dialog-title">
     <form novalidate>
-      <h2 id="dialog-title">Новый персонаж</h2>
-      <div class="text-field" invalid>
+      <header class="modal__header">
+        <h2 class="modal__title" id="dialog-title">Новый персонаж</h2>
+        <button class="modal__close" type="button" aria-label="Закрыть" id="close">×</button>
+      </header>
+      <div class="text-field modal__body" data-design-element="create-character-name" invalid>
         <label class="text-field__label" for="name">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
-        <input class="text-field__input" id="name" required minlength="2" aria-invalid="true" aria-describedby="name-error">
+        <input class="text-field__input" id="name" autofocus required minlength="2" aria-invalid="true" aria-describedby="name-error">
         <p class="text-field__description" id="name-error" role="alert">Минимум 2 символа</p>
       </div>
-      <div class="actions">
-        <button class="button" size="medium" variant="text" type="button" id="cancel"><span class="button__label">Отмена</span></button>
-        <button class="button" size="medium" type="submit"><span class="button__label">Создать</span></button>
-      </div>
+      <footer class="modal__footer">
+        <button class="button" size="medium" variant="text" color="secondary" type="button" id="cancel"><span class="button__label">Отмена</span></button>
+        <button class="button" size="medium" color="primary" type="submit" data-design-element="submit-character"><span class="button__label">Создать</span></button>
+      </footer>
     </form>
   </dialog>
 </body>

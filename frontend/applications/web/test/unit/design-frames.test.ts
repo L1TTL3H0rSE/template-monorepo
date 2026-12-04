@@ -1,19 +1,14 @@
-import { describe, expect, it } from "vitest";
-
-import { catalog } from "../../design/catalog";
-import { catalogStates } from "../../design/catalog/states";
-import { groups } from "../../design/frames";
-
+import { catalogStates } from "@starter/design-catalog/catalog/states";
 import {
-  characterFrame,
-  characterProfileFrame,
   designCatalogUrl,
   designEditorFileUrl,
   designFrameFile,
-  dialogStates,
-  listStates,
-  profileStates,
-} from "~/utils/designFrames";
+} from "@starter/design-catalog/urls";
+import { describe, expect, it } from "vitest";
+
+import { catalog, descriptors } from "../../design/catalog";
+
+import { characterFrame, characterListStates } from "~/utils/designFrames";
 
 describe("переход в OpenDesign", () => {
   it("открывает исходный HTML состояния в редакторе своего проекта", () => {
@@ -39,7 +34,7 @@ describe("переход в OpenDesign", () => {
     ).toBeUndefined();
   });
   it("показывает в витрине каждый собранный фрейм через доступные переключатели", () => {
-    const expected = Object.entries(groups).flatMap(([group, states]) =>
+    const expected = descriptors.flatMap(({ group, states }) =>
       Object.keys(states).map(
         (state) => `opendesign-build/v1/${group}/${state}.html`,
       ),
@@ -56,46 +51,36 @@ describe("переход в OpenDesign", () => {
             [[]],
           );
           const frames: Record<string, string> = item.frames;
-          return choices.map((path) => frames[path.join("/")]);
+          return choices.map((path) => frames[path.join("/")]).filter(Boolean);
         }),
       );
     expect(reachable.sort()).toEqual(expected.sort());
   });
 
   it("открывает все сочетания состояния списка и формы в одном проекте", () => {
-    for (const list of listStates) {
-      for (const dialog of dialogStates) {
-        const frame = characterFrame(list, dialog);
-        const key = frame.split("/").pop()!;
-        expect(groups["screens/characters"]).toHaveProperty(key);
-        const file = `opendesign-build/v1/${frame}.html`;
-        const url = new URL(
-          designCatalogUrl(
-            "https://design.example/projects/demo/conversations/open?debug=1#tab",
-            frame,
-          )!,
-        );
-        expect(url.pathname).toBe("/api/projects/demo/raw/index.html");
-        expect(url.search).toBe("");
-        expect(new URLSearchParams(url.hash.slice(1)).get("frame")).toBe(file);
-      }
+    for (const [id, { list, dialog }] of Object.entries(characterListStates)) {
+      const frame = characterFrame(list, dialog);
+      expect(frame).toBe("screens/characters/" + id);
+      expect(
+        designCatalogUrl("https://design.example/projects/demo", frame),
+      ).toContain(encodeURIComponent(designFrameFile(frame)));
     }
     expect(characterFrame("empty", "invalid")).toBe(
       "screens/characters/empty-invalid",
     );
   });
 
-  it("разрешает каждое состояние профиля по уникальному пути Vue и HTML", () => {
+  it("разрешает обе стороны каждой объявленной пары по зарегистрированному состоянию", () => {
     const states = catalogStates(catalog.sections);
-    for (const state of profileStates) {
-      const file = designFrameFile(characterProfileFrame(state));
-      const artifact = `prototypes/profile/v1/${state}.html`;
-      const matches = states.filter(
-        (entry) => entry.file === file || entry.artifact === artifact,
-      );
-      expect(matches).toHaveLength(1);
-      expect(matches[0]).toMatchObject({ file, artifact });
-      expect(states.some((entry) => entry.file === artifact)).toBe(false);
+    for (const descriptor of descriptors) {
+      for (const [id, path] of Object.entries(descriptor.artifacts ?? {})) {
+        const file = designFrameFile(descriptor.group + "/" + id);
+        expect(
+          states.filter(
+            (state) => state.file === file && state.artifact === path,
+          ),
+        ).toHaveLength(1);
+      }
     }
   });
 

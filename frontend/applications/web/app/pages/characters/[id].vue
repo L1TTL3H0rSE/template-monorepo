@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { Button } from "@starter/components";
-
 import { useApi } from "~/api/api";
+import CharacterProfilePending from "~/components/CharacterProfilePending.vue";
 import CharacterProfileScreen from "~/components/CharacterProfileScreen.vue";
 import { useCharacterProfile } from "~/composables/useCharacterProfile";
 
@@ -29,17 +28,6 @@ const { character, error, rename, retry } = useCharacterProfile(
     :key="character.id"
     :character="character"
     :rename="rename"
-  >
-    <template #default="{ screen }">
-      <DevOnly><LazyDesignInspector :screen="screen" /></DevOnly>
-    </template>
-  </CharacterProfileScreen>
-  <section v-else>
-    <h1>Профиль персонажа</h1>
-    <template v-if="error">
-      <p role="alert">{{ error }}</p>
-      <Button label="Повторить" variant="outlined" @click="retry" />
-    </template>
-    <p v-else role="status">Загружаем…</p>
-  </section>
+  />
+  <CharacterProfilePending v-else :error="error" @retry="retry" />
 </template>

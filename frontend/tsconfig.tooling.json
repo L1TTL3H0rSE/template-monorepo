@@ -15,6 +15,7 @@
     "packages/*/eslint.config.mts",
     "applications/*/eslint.config.mts",
     "packages/components/scripts/*.mts",
+    "packages/design-catalog/src/**/*.mts",
     "packages/eslint-config/**/*.mts"
   ],
   "exclude": ["../scripts/verify-template.mts"]

@@ -1,5 +1,6 @@
 import { exampleCharacters } from "./characters";
 
+import { CharacterActionError } from "~/contracts/character";
 import type {
   Character,
   CharacterApi,
@@ -63,8 +64,11 @@ class MockAbortError extends Error {
   }
 }
 
+export const takenCharacterName = "Аргус Филч";
+export const takenCharacterNameMessage = "Это имя уже занято. Введите другое.";
+
 export class MockCharacterAdapter implements CharacterApi {
-  private readonly items = [...exampleCharacters];
+  private readonly items = exampleCharacters.map((item) => ({ ...item }));
 
   async search(
     params: CharacterSearch,
@@ -108,10 +112,19 @@ export class MockCharacterAdapter implements CharacterApi {
   }
 
   async rename(id: string, name: string): Promise<Character> {
-    const found = await this.getById(id);
-    found.name = name;
+    await delay(undefined);
+    const index = this.items.findIndex((item) => item.id === id);
+    const found = this.items[index];
+    if (!found) {
+      throw new CharacterActionError("Персонаж больше не доступен.");
+    }
+    if (name === takenCharacterName && found.name !== name) {
+      throw new CharacterActionError(takenCharacterNameMessage, "name");
+    }
+    const updated = { ...found, name };
+    this.items[index] = updated;
 
-    return delay(found);
+    return updated;
   }
 
   async remove(id: string): Promise<void> {

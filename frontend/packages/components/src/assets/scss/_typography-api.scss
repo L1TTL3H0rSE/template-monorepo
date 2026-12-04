@@ -1,156 +1,148 @@
-// Типографика как placeholder-селекторы + миксин-фасад.
-//
-// Почему placeholder (%), а не миксин с телом: @extend склеивает все места
-// использования одного токена в ОДИН селектор в готовом CSS. Миксин копировал
-// бы 5 свойств в каждое место — тот же результат, но кратно больший бандл.
-//
-// Почему поверх стоит миксин typography($token), а не прямой @extend %h-4:
-// имя токена проверяется — неизвестный токен падает на сборке с @error, а не
-// молча ничего не делает.
+// Сгенерировано из src/design-tokens.json. Измените токен и запустите pnpm generate.
 
 %h-1 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 700;
-  font-size: 4rem;
-  line-height: 4.625rem;
-  letter-spacing: -0.094rem;
+  font-family: var(--type-h-1-font-family);
+  font-weight: var(--type-h-1-font-weight);
+  font-size: var(--type-h-1-font-size);
+  line-height: var(--type-h-1-line-height);
+  letter-spacing: var(--type-h-1-letter-spacing);
 }
 
 %h-2 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 600;
-  font-size: 2.75rem;
-  line-height: 3.125rem;
+  font-family: var(--type-h-2-font-family);
+  font-weight: var(--type-h-2-font-weight);
+  font-size: var(--type-h-2-font-size);
+  line-height: var(--type-h-2-line-height);
 }
 
 %h-3 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 600;
-  font-size: 2rem;
-  line-height: 2.25rem;
+  font-family: var(--type-h-3-font-family);
+  font-weight: var(--type-h-3-font-weight);
+  font-size: var(--type-h-3-font-size);
+  line-height: var(--type-h-3-line-height);
 }
 
 %h-4 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 1.5rem;
-  line-height: 1.75rem;
+  font-family: var(--type-h-4-font-family);
+  font-weight: var(--type-h-4-font-weight);
+  font-size: var(--type-h-4-font-size);
+  line-height: var(--type-h-4-line-height);
 }
 
 %h-5 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 1.125rem;
-  line-height: 1.5rem;
+  font-family: var(--type-h-5-font-family);
+  font-weight: var(--type-h-5-font-weight);
+  font-size: var(--type-h-5-font-size);
+  line-height: var(--type-h-5-line-height);
 }
 
 %h-6 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 1rem;
-  line-height: 1.25rem;
+  font-family: var(--type-h-6-font-family);
+  font-weight: var(--type-h-6-font-weight);
+  font-size: var(--type-h-6-font-size);
+  line-height: var(--type-h-6-line-height);
 }
 
 %h-st-1 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  letter-spacing: 0.02em;
+  font-family: var(--type-h-st-1-font-family);
+  font-weight: var(--type-h-st-1-font-weight);
+  font-size: var(--type-h-st-1-font-size);
+  line-height: var(--type-h-st-1-line-height);
+  letter-spacing: var(--type-h-st-1-letter-spacing);
 }
 
 %h-st-2 {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  letter-spacing: 0.02em;
+  font-family: var(--type-h-st-2-font-family);
+  font-weight: var(--type-h-st-2-font-weight);
+  font-size: var(--type-h-st-2-font-size);
+  line-height: var(--type-h-st-2-line-height);
+  letter-spacing: var(--type-h-st-2-letter-spacing);
 }
 
 %p-l {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 1.25rem;
-  line-height: 1.5rem;
+  font-family: var(--type-p-l-font-family);
+  font-weight: var(--type-p-l-font-weight);
+  font-size: var(--type-p-l-font-size);
+  line-height: var(--type-p-l-line-height);
 }
 
 %p-primary {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 1rem;
-  line-height: 1.375rem;
-  letter-spacing: 0.009rem;
+  font-family: var(--type-p-primary-font-family);
+  font-weight: var(--type-p-primary-font-weight);
+  font-size: var(--type-p-primary-font-size);
+  line-height: var(--type-p-primary-line-height);
+  letter-spacing: var(--type-p-primary-letter-spacing);
 }
 
 %p-m {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  letter-spacing: 0.013rem;
+  font-family: var(--type-p-m-font-family);
+  font-weight: var(--type-p-m-font-weight);
+  font-size: var(--type-p-m-font-size);
+  line-height: var(--type-p-m-line-height);
+  letter-spacing: var(--type-p-m-letter-spacing);
 }
 
 %p-s {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 0.75rem;
-  line-height: 1rem;
-  letter-spacing: 0.013rem;
+  font-family: var(--type-p-s-font-family);
+  font-weight: var(--type-p-s-font-weight);
+  font-size: var(--type-p-s-font-size);
+  line-height: var(--type-p-s-line-height);
+  letter-spacing: var(--type-p-s-letter-spacing);
 }
 
 %captions {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 0.75rem;
-  line-height: 1.05rem;
+  font-family: var(--type-captions-font-family);
+  font-weight: var(--type-captions-font-weight);
+  font-size: var(--type-captions-font-size);
+  line-height: var(--type-captions-line-height);
 }
 
 %forms-input-l {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 1rem;
-  line-height: 1.375rem;
-  letter-spacing: 0.0094rem;
+  font-family: var(--type-forms-input-l-font-family);
+  font-weight: var(--type-forms-input-l-font-weight);
+  font-size: var(--type-forms-input-l-font-size);
+  line-height: var(--type-forms-input-l-line-height);
+  letter-spacing: var(--type-forms-input-l-letter-spacing);
 }
 
 %forms-input-m {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  letter-spacing: 0.0125rem;
+  font-family: var(--type-forms-input-m-font-family);
+  font-weight: var(--type-forms-input-m-font-weight);
+  font-size: var(--type-forms-input-m-font-size);
+  line-height: var(--type-forms-input-m-line-height);
+  letter-spacing: var(--type-forms-input-m-letter-spacing);
 }
 
 %forms-input-s {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 400;
-  font-size: 0.75rem;
-  line-height: 1.125rem;
-  letter-spacing: 0.0125rem;
+  font-family: var(--type-forms-input-s-font-family);
+  font-weight: var(--type-forms-input-s-font-weight);
+  font-size: var(--type-forms-input-s-font-size);
+  line-height: var(--type-forms-input-s-line-height);
+  letter-spacing: var(--type-forms-input-s-letter-spacing);
 }
 
 %forms-button-l {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 1rem;
-  line-height: 1.375rem;
-  letter-spacing: 0.0094rem;
+  font-family: var(--type-forms-button-l-font-family);
+  font-weight: var(--type-forms-button-l-font-weight);
+  font-size: var(--type-forms-button-l-font-size);
+  line-height: var(--type-forms-button-l-line-height);
+  letter-spacing: var(--type-forms-button-l-letter-spacing);
 }
 
 %forms-button-m {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 0.875rem;
-  line-height: 1.25rem;
-  letter-spacing: 0.0125rem;
+  font-family: var(--type-forms-button-m-font-family);
+  font-weight: var(--type-forms-button-m-font-weight);
+  font-size: var(--type-forms-button-m-font-size);
+  line-height: var(--type-forms-button-m-line-height);
+  letter-spacing: var(--type-forms-button-m-letter-spacing);
 }
 
 %forms-button-s {
-  font-family: Inter, Roboto, sans-serif;
-  font-weight: 500;
-  font-size: 0.75rem;
-  line-height: 1.125rem;
-  letter-spacing: 0.0125rem;
+  font-family: var(--type-forms-button-s-font-family);
+  font-weight: var(--type-forms-button-s-font-weight);
+  font-size: var(--type-forms-button-s-font-size);
+  line-height: var(--type-forms-button-s-line-height);
+  letter-spacing: var(--type-forms-button-s-letter-spacing);
 }
 
 @mixin typography($token) {

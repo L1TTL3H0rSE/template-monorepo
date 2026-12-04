@@ -8,7 +8,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const componentsDir = resolve(here, "../src/components");
 
 const components = readdirSync(componentsDir)
-  .filter((name) => name.endsWith(".vue"))
+  .filter((name) => name.endsWith(".vue") && !name.endsWith(".frame.vue"))
   .sort((a, b) => a.localeCompare(b, "en"));
 
 /**

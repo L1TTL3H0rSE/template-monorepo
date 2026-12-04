@@ -1,0 +1,48 @@
+{
+  "name": "@starter/design-catalog",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node ../../scripts/check-import-output.mts dist && node ../../scripts/dist-fresh.mts write",
+    "test": "node --test test/*.test.mts",
+    "lint": "eslint .",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "exports": {
+    "./feedback": {
+      "types": "./dist/feedback.d.ts",
+      "import": "./dist/feedback.js"
+    },
+    "./model": "./src/model.ts",
+    "./screenshot": {
+      "types": "./dist/designScreenshot.d.ts",
+      "import": "./dist/designScreenshot.js"
+    },
+    "./urls": {
+      "types": "./dist/urls.d.ts",
+      "import": "./dist/urls.js"
+    },
+    "./discover": "./src/discover.mts",
+    "./catalog/states": "./src/catalog/states.ts",
+    "./vite": "./src/vite.mts",
+    "./registry": "./src/registry.ts"
+  },
+  "dependencies": {
+    "html-to-image": "catalog:",
+    "parse5": "catalog:",
+    "postcss": "catalog:",
+    "postcss-value-parser": "catalog:",
+    "vue": "catalog:",
+    "@vueuse/core": "catalog:",
+    "vite": "catalog:",
+    "@vitejs/plugin-vue": "catalog:"
+  },
+  "devDependencies": {
+    "@starter/eslint-config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "typescript": "catalog:",
+    "vue-tsc": "catalog:"
+  }
+}

@@ -8,10 +8,8 @@ import { inject, type Component, type InjectionKey } from "vue";
  * OpenDesign и под любой третий контекст.
  */
 export type ComponentsPluginOptions = {
-  /** Компонент ссылки (NuxtLink, RouterLink или обычный `a`). */
+  /** Компонент ссылки с prop `to` (например, NuxtLink или RouterLink). */
   linkComponent?: Component;
-  /** Базовый URL хранилища изображений для относительных путей. */
-  assetsBaseUrl?: string;
 };
 
 export const componentsConfigKey: InjectionKey<ComponentsPluginOptions> =

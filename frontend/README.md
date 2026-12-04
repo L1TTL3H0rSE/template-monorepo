@@ -10,6 +10,7 @@ frontend/
 │  └─ web/               Nuxt-приложение (@starter/web)
 └─ packages/
    ├─ components/        компоненты и токены (@starter/components)
+   ├─ design-catalog/     движок витрины и CLI OpenDesign
    ├─ shared/            headless-состояние (@starter/shared)
    ├─ api/               транспорт и схемы (@starter/api)
    └─ eslint-config/     общие правила (@starter/eslint-config)
@@ -19,9 +20,10 @@ frontend/
 
 ```bash
 pnpm install          # один lock-файл на весь workspace
-pnpm build:local      # shared -> api -> components
+pnpm build:local      # сборка runtime-пакетов workspace
 pnpm dev              # сборка пакетов + запуск web
-pnpm build:opendesign # затем Open Folder → frontend/opendesign
+pnpm design:dev       # витрина с HMR
+pnpm design:setup     # сборка и регистрация в локальном редакторе
 pnpm lint
 pnpm typecheck
 pnpm test

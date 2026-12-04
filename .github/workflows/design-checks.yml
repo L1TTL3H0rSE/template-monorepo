@@ -1,0 +1,42 @@
+name: Design checks
+
+on:
+  pull_request:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --prefix scripts/e2e --no-audit --no-fund
+      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs install --frozen-lockfile
+        working-directory: frontend
+      - run: node scripts/e2e/node_modules/playwright/cli.js install --with-deps chromium
+      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs --filter ./packages/components test --project browser
+        working-directory: frontend
+  feedback:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: design-feedback
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: design-feedback/go.mod
+          cache-dependency-path: design-feedback/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./...
+      - run: node ../scripts/lint-go.mts

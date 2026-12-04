@@ -24,6 +24,8 @@ jobs:
       - run: node scripts/e2e/node_modules/pnpm/bin/pnpm.mjs --dir frontend typecheck:e2e
       - run: node scripts/e2e/node_modules/playwright/cli.js install-deps chromium
       - run: node --test "scripts/*.test.mts" "scripts/e2e/*.test.mts"
+      - run: go test ./...
+        working-directory: design-feedback
       - run: node scripts/verify-template.mts --output-dir "$RUNNER_TEMP/template-report"
       - uses: actions/upload-artifact@v4
         if: always()

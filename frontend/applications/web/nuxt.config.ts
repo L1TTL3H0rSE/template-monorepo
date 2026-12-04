@@ -2,6 +2,10 @@ export default defineNuxtConfig({
   compatibilityDate: "2025-07-15",
   devtools: { enabled: true },
 
+  components: [
+    { path: "~/components", extensions: ["vue"], ignore: ["**/*.frame.vue"] },
+  ],
+
   modules: ["@pinia/nuxt", "@vueuse/nuxt"],
 
   css: ["@starter/components/styles"],
@@ -32,12 +36,15 @@ export default defineNuxtConfig({
     },
   },
 
-  $development: {
-    runtimeConfig: { public: { opendesignProjectUrl: "" } },
-  },
-
   runtimeConfig: {
     public: {
+      opendesignProjectUrl: "",
+      designLocalShowcaseUrl: "",
+      designShowcaseUrl: "",
+      designShowcaseRevision: "",
+      designFeedbackApiBase: "/design-feedback/v1",
+      designFeedbackEnabled: false,
+      appBuildId: "",
       // Значения деплой-специфичны, поэтому читаются из env на сборке.
       // process.env читается явно: Nuxt не применяет env-оверрайды к вложенным
       // ключам достаточно надёжно, чтобы на это полагаться.

@@ -1,35 +1,32 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import { exampleCharacters } from "../app/adapters/mock/characters";
+import { registry } from "./registry";
 
 const props = defineProps<{ to: string }>();
-const group = document.querySelector<HTMLElement>("#frame")?.dataset.group;
-const home = computed(() => props.to === "/");
-const profile = computed(() => props.to.startsWith("/characters/"));
-const demoProfile = computed(
-  () => props.to === `/characters/${exampleCharacters[0]!.id}`,
-);
+const current = new URLSearchParams(location.search).get("frame") ?? "";
 const active = computed(
-  () =>
-    !profile.value &&
-    group === (home.value ? "screens/home" : "screens/characters"),
+  () => registry.frames.get(current)?.descriptor.activeRoute === props.to,
 );
+const target = computed(() => {
+  const match = registry.routes.get(props.to);
+  if (!match) {
+    return;
+  }
+  const query = new URLSearchParams({ frame: match.frame });
+  if (match.fixture) {
+    query.set("fixture", match.fixture);
+  }
+  return "frame.html?" + query;
+});
 </script>
-
 <template>
-  <span v-if="profile && !demoProfile"><slot /></span>
   <a
-    v-else
-    :href="
-      home
-        ? '../../screens/home/default.html'
-        : profile
-          ? '../../screens/character-profile/view.html'
-          : '../../screens/characters/list.html'
-    "
+    v-if="target"
+    :href="target"
     :class="{ 'router-link-active': active }"
     :aria-current="active ? 'page' : undefined"
     ><slot
   /></a>
+  <a v-else role="link" aria-disabled="true"><slot /> (сценарий недоступен)</a>
 </template>

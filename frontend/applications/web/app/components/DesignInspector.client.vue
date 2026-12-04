@@ -1,19 +1,105 @@
 <script setup lang="ts">
-import { useEventListener } from "@vueuse/core";
-import { computed, ref, watchEffect } from "vue";
+import {
+  createFeedbackClient,
+  type FeedbackContext,
+} from "@starter/design-catalog/feedback";
+import { designScreenshot } from "@starter/design-catalog/screenshot";
+import { useEventListener, useMutationObserver } from "@vueuse/core";
+import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 
-import { designCatalogUrl } from "~/utils/designFrames";
+import {
+  localFrameUrl,
+  publicationUrl,
+  type DesignToolsOptions,
+} from "~/utils/designTools";
 
-const props = defineProps<{ screen: string }>();
-const setting = useRuntimeConfig().public.opendesignProjectUrl;
-const project = typeof setting === "string" ? setting : undefined;
-const picking = ref(false);
+interface Draft {
+  key: string;
+  author: string;
+  text: string;
+  revision?: string;
+  screenshotData?: string;
+  sent?: { author: string; text: string };
+  context: Omit<FeedbackContext, "showcaseRevision">;
+}
+
+const props = defineProps<{ options: DesignToolsOptions }>();
+
+const feedback = props.options.feedback;
+const client = feedback && createFeedbackClient(feedback.apiBase);
+const storageKey = "opendesign-feedback-draft";
+const root = shallowRef<HTMLElement>();
+const modal = shallowRef<HTMLElement>();
 const dock = ref<HTMLElement>();
+const comment = ref<HTMLTextAreaElement>();
+const screen = ref("");
+const picking = ref(false);
+const draft = ref<Draft>();
+const opener = shallowRef<HTMLElement>();
+const screenshot = shallowRef<Blob>();
+const captureState = ref<"loading" | "ready" | "missing">("missing");
+const submitting = ref(false);
+const submitError = ref("");
+const threadLink = ref("");
+const panelOpen = ref(false);
 
-const screenUrl = computed(() => designCatalogUrl(project, props.screen));
+const screenLink = computed(() => localFrameUrl(props.options, screen.value));
+const elementLink = computed(
+  () => draft.value && localFrameUrl(props.options, draft.value.context.frame),
+);
+
+function updateScreen() {
+  root.value = Array.from(
+    document.querySelectorAll<HTMLElement>("[data-design-screen]"),
+  ).at(-1);
+  screen.value = root.value?.dataset.designScreen ?? "";
+  modal.value =
+    document.querySelector<HTMLElement>('[role="dialog"][aria-modal="true"]') ??
+    undefined;
+}
+
+function restoreDraft() {
+  updateScreen();
+  if (!feedback) {
+    return;
+  }
+  try {
+    const saved = sessionStorage.getItem(storageKey);
+    if (saved) {
+      const restored = JSON.parse(saved) as Draft;
+      draft.value = restored;
+      if (restored.screenshotData) {
+        const raw = atob(restored.screenshotData.split(",")[1] ?? "");
+        const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0));
+        screenshot.value = new Blob([bytes], { type: "image/png" });
+        captureState.value = "ready";
+      }
+    }
+  } catch {
+    submitError.value = "Сохранённый черновик недоступен.";
+  }
+}
+
+function persistDraft(value = draft.value) {
+  try {
+    if (value) {
+      sessionStorage.setItem(storageKey, JSON.stringify(value));
+    } else {
+      sessionStorage.removeItem(storageKey);
+    }
+  } catch {
+    // Черновик остаётся доступен в открытом виджете.
+    return;
+  }
+}
+
+function closePanel() {
+  panelOpen.value = false;
+  opener.value?.focus({ preventScroll: true });
+}
 
 function pick(event: MouseEvent | KeyboardEvent) {
-  if (!picking.value || !(event.target instanceof Element)) {
+  if (!picking.value) {
     return;
   }
   if (event instanceof KeyboardEvent && event.key === "Escape") {
@@ -22,33 +108,206 @@ function pick(event: MouseEvent | KeyboardEvent) {
     picking.value = false;
     return;
   }
-  if (dock.value?.contains(event.target)) {
+  if (
+    !(event.target instanceof Element) ||
+    dock.value?.contains(event.target) ||
+    (event instanceof KeyboardEvent && event.key !== "Enter")
+  ) {
     return;
   }
-  if (event instanceof KeyboardEvent && event.key !== "Enter") {
-    return;
-  }
-
-  // Перехватываем и клик по вложенной кнопке: при инспекции карточки «Удалить»
-  // должно открывать фрейм, сохраняя запись на странице.
   event.preventDefault();
   event.stopImmediatePropagation();
+  updateScreen();
+
   const target = event.target.closest<HTMLElement>("[data-design-frame]");
-  const modal = document.querySelector('[role="dialog"][aria-modal="true"]');
-  if (!target?.dataset.designFrame || (modal && !modal.contains(target))) {
+  if (!target || (modal.value && !modal.value.contains(target))) {
     return;
   }
-  const url = designCatalogUrl(project, target.dataset.designFrame);
+  picking.value = false;
+  if (feedback) {
+    return beginFeedback(target, event);
+  }
+  const url = localFrameUrl(props.options, target.dataset.designFrame ?? "");
   if (url) {
     window.open(url, "_blank", "noopener,noreferrer");
-    picking.value = false;
   }
 }
 
+function togglePicking() {
+  if (submitting.value) {
+    return;
+  }
+  if (picking.value) {
+    picking.value = false;
+    return;
+  }
+  panelOpen.value = false;
+  picking.value = true;
+}
+
+async function openPanel() {
+  panelOpen.value = true;
+  await nextTick();
+  comment.value?.focus();
+}
+
+async function beginFeedback(
+  target: HTMLElement,
+  event?: MouseEvent | KeyboardEvent,
+) {
+  const frame = target.dataset.designFrame;
+  if (!frame || !screen.value || !feedback) {
+    return;
+  }
+  picking.value = false;
+  const element = target.dataset.designElement;
+  const primaryTarget = event?.target;
+  const context: Draft["context"] = {
+    url: window.location.href,
+    appBuildId: feedback.appBuildId,
+    screen: screen.value,
+    state: frame.split("/").at(-1),
+    viewport: { width: window.innerWidth, height: window.innerHeight },
+    element,
+    selector: element
+      ? `[data-design-element="${CSS.escape(element)}"]`
+      : `[data-design-frame="${CSS.escape(frame)}"]`,
+    point:
+      event instanceof MouseEvent && event.detail > 0
+        ? {
+            x: event.clientX / window.innerWidth,
+            y: event.clientY / window.innerHeight,
+          }
+        : undefined,
+    frame,
+    side: "vue",
+    mode: "product",
+  };
+  const entry: Draft = {
+    key: crypto.randomUUID(),
+    author: draft.value?.author ?? "",
+    text: draft.value?.text ?? "",
+    context,
+  };
+  opener.value =
+    primaryTarget instanceof HTMLElement ? primaryTarget : undefined;
+  draft.value = entry;
+  submitError.value = "";
+  threadLink.value = "";
+  screenshot.value = undefined;
+  captureState.value = "loading";
+  await openPanel();
+  try {
+    const image = await designScreenshot(target);
+    if (image && draft.value?.key === entry.key) {
+      const screenshotData = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(image);
+      });
+      if (draft.value?.key === entry.key) {
+        screenshot.value = image;
+        draft.value.screenshotData = screenshotData;
+      }
+    }
+  } catch {
+    // Снимок необязателен. Текст и контекст остаются доступны для отправки.
+    if (draft.value?.key === entry.key) {
+      screenshot.value = undefined;
+    }
+  } finally {
+    if (draft.value?.key === entry.key) {
+      captureState.value = screenshot.value ? "ready" : "missing";
+    }
+  }
+}
+
+async function publishedRevision(showcase: string, revision: string) {
+  if (revision) {
+    return revision;
+  }
+  const response = await fetch(publicationUrl(showcase, "revisions.json"));
+  if (!response.ok) {
+    throw new Error("Не удалось определить опубликованную ревизию.");
+  }
+  const index = (await response.json()) as { latest?: string };
+  return index.latest ?? "";
+}
+
+async function send() {
+  const entry = draft.value;
+  if (
+    !entry?.author.trim() ||
+    !entry.text.trim() ||
+    !client ||
+    !feedback ||
+    submitting.value
+  ) {
+    return;
+  }
+  submitting.value = true;
+  submitError.value = "";
+  try {
+    const revision =
+      entry.revision ??
+      (await publishedRevision(feedback.showcase, feedback.revision));
+    if (!/^[a-f0-9]{64}$/u.test(revision)) {
+      throw new Error("У витрины нет опубликованной ревизии для комментария.");
+    }
+    entry.revision = revision;
+    const author = entry.author.trim();
+    const text = entry.text.trim();
+    if (
+      entry.sent &&
+      (entry.sent.author !== author || entry.sent.text !== text)
+    ) {
+      entry.key = crypto.randomUUID();
+    }
+    entry.sent = { author, text };
+    const thread = await client.create(
+      {
+        author,
+        text,
+        context: { ...entry.context, showcaseRevision: revision },
+      },
+      entry.key,
+      screenshot.value,
+    );
+    const link = publicationUrl(
+      feedback.showcase,
+      `rev/${revision}/index.html`,
+    );
+    link.hash = new URLSearchParams({
+      frame: entry.context.frame,
+      thread: thread.id,
+      device: entry.context.viewport.width <= 640 ? "mobile" : "desktop",
+    }).toString();
+    threadLink.value = link.href;
+    draft.value = undefined;
+    screenshot.value = undefined;
+  } catch (error) {
+    submitError.value =
+      error instanceof Error
+        ? error.message
+        : "Не удалось отправить комментарий.";
+  } finally {
+    submitting.value = false;
+  }
+}
+
+onMounted(restoreDraft);
+useMutationObserver(document.body, updateScreen, {
+  childList: true,
+  subtree: true,
+  attributes: true,
+  attributeFilter: ["data-design-screen", "aria-modal"],
+});
 useEventListener(window, "click", pick, { capture: true });
 useEventListener(window, "keydown", pick, { capture: true });
-watchEffect((cleanup) => {
-  if (picking.value) {
+watch(draft, (value) => persistDraft(value), { deep: true });
+watch(picking, (active, _, cleanup) => {
+  if (active) {
     document.documentElement.setAttribute("data-design-picking", "");
     cleanup(() =>
       document.documentElement.removeAttribute("data-design-picking"),
@@ -58,26 +317,116 @@ watchEffect((cleanup) => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <nav
-      v-if="screenUrl"
+  <Teleport :to="modal ?? 'body'">
+    <aside
+      v-if="screen"
       ref="dock"
       class="design-inspector"
+      data-design-ui
       aria-label="Инструменты OpenDesign"
     >
-      <a
-        :href="screenUrl"
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label="Открыть экран в OpenDesign"
-        title="Открыть текущее состояние в витрине OpenDesign"
-        @click="picking = false"
-        >OpenDesign <span aria-hidden="true">↗</span></a
+      <nav aria-label="Витрина дизайна">
+        <a
+          v-if="screenLink"
+          :href="screenLink"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Открыть экран в OpenDesign"
+          @click="picking = false"
+          >OpenDesign ↗</a
+        >
+        <a
+          v-if="options.editor"
+          :href="options.editor"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Редактор ↗</a
+        >
+        <button
+          type="button"
+          :aria-pressed="picking"
+          :disabled="submitting"
+          @click="togglePicking"
+        >
+          {{ picking ? "Отменить выбор" : "Выбрать компонент" }}
+        </button>
+        <button
+          v-if="feedback && !modal && root"
+          type="button"
+          :disabled="submitting"
+          @click="beginFeedback(root)"
+        >
+          Комментировать экран
+        </button>
+        <button v-if="draft && !panelOpen" type="button" @click="openPanel">
+          Черновик
+        </button>
+      </nav>
+      <form
+        v-if="panelOpen && draft"
+        aria-label="Комментарий к интерфейсу"
+        @submit.prevent="send"
       >
-      <button type="button" :aria-pressed="picking" @click="picking = !picking">
-        {{ picking ? "Отменить выбор" : "Выбрать компонент" }}
-      </button>
-    </nav>
+        <p>{{ draft.context.frame }}</p>
+        <p>
+          Витрина откроет опубликованную фикстуру. Комментарий сохранит контекст
+          текущего экрана.
+        </p>
+        <a
+          v-if="elementLink"
+          :href="elementLink"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Открыть фрейм элемента ↗</a
+        >
+        <label
+          >Имя
+          <input
+            v-model="draft.author"
+            maxlength="120"
+            required
+            :disabled="submitting"
+        /></label>
+        <label
+          >Комментарий
+          <textarea
+            ref="comment"
+            v-model="draft.text"
+            maxlength="4000"
+            rows="3"
+            required
+            :disabled="submitting"
+          />
+        </label>
+        <p role="status">
+          {{
+            captureState === "loading"
+              ? "Готовим снимок…"
+              : captureState === "ready"
+                ? "Снимок будет приложен."
+                : "Комментарий будет отправлен без снимка."
+          }}
+        </p>
+        <p v-if="submitError" role="alert">{{ submitError }}</p>
+        <div>
+          <button
+            type="submit"
+            :disabled="submitting || captureState === 'loading'"
+          >
+            {{ submitError ? "Повторить отправку" : "Отправить" }}
+          </button>
+          <button type="button" :disabled="submitting" @click="closePanel">
+            Закрыть
+          </button>
+        </div>
+      </form>
+      <div v-if="panelOpen && threadLink" role="status">
+        <a :href="threadLink" target="_blank" rel="noopener noreferrer"
+          >Открыть созданный тред ↗</a
+        >
+        <button type="button" @click="closePanel">Закрыть</button>
+      </div>
+    </aside>
   </Teleport>
 </template>
 
@@ -88,7 +437,11 @@ watchEffect((cleanup) => {
   bottom: max(var(--spacing-05), env(safe-area-inset-bottom));
   z-index: $z-index-popups;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  flex-direction: column;
+  max-width: calc(100vw - 2 * var(--spacing-05));
+  max-height: 85dvh;
+  overflow: auto;
   gap: var(--spacing-01);
   padding: var(--spacing-02);
   border: 1px solid var(--divider-default-color);
@@ -120,6 +473,26 @@ watchEffect((cleanup) => {
   }
   button {
     color: var(--text-secondary-color);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  form {
+    display: grid;
+    gap: var(--spacing-03);
+    box-sizing: border-box;
+    width: min(24rem, calc(100vw - 3 * var(--spacing-05)));
+    padding: var(--spacing-05);
+  }
+  input,
+  textarea {
+    width: 100%;
+    box-sizing: border-box;
+    font: inherit;
+  }
+  textarea {
+    resize: vertical;
   }
 }
 :global([data-design-picking] [data-design-frame]) {

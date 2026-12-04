@@ -13,9 +13,6 @@ export * from "./composables/useCustomBreakpoints";
 export * from "./composables/useDisclosure";
 export * from "./composables/useMappedModel";
 
-// stores
-export * from "./stores/modals";
-
 // utils
 export * from "./utils/_breakpoints";
 export * from "./utils/browser";

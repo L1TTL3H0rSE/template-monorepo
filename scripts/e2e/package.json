@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@axe-core/playwright": "4.14.1",
     "playwright": "1.58.2",
     "pnpm": "11.22.0"
   }

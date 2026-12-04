@@ -33,6 +33,9 @@ a { color: var(--link-default-color); }
   gap: var(--spacing-06);
   max-width: 65rem;
   margin: auto;
+}
+
+body > .profile {
   padding: clamp(0.75rem, 3vw, 2rem);
 }
 
@@ -42,8 +45,8 @@ a { color: var(--link-default-color); }
   min-width: 0;
   gap: var(--spacing-06);
   padding: clamp(1rem, 3vw, 2rem);
-  border: 1px solid var(--divider-default-color);
-  border-radius: 0.75rem;
+  border: 1px solid var(--secondary-border-color);
+  border-radius: var(--radius-large);
   background: var(--background-light-color);
 }
 
@@ -80,8 +83,7 @@ a { color: var(--link-default-color); }
 
 .text-field .profile__error { color: var(--error-emphasis-color); }
 
-.profile__notice:empty,
-.profile__error:empty { position: absolute; }
+.profile__notice:empty { position: absolute; }
 
 #editor {
   width: 100%;
@@ -102,7 +104,7 @@ a { color: var(--link-default-color); }
 .profile__card #editor {
   max-width: 28rem;
   padding: var(--spacing-05);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-medium);
   background: var(--primary-light-color);
 }
 
@@ -112,6 +114,9 @@ a { color: var(--link-default-color); }
   gap: var(--spacing-04);
 }
 
-.profile__actions .button { padding-inline: var(--spacing-05); }
-
 [hidden] { display: none; }
+
+.profile__field-sample {
+  max-width: 320px;
+  margin: var(--spacing-07);
+}

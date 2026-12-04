@@ -1,0 +1,15 @@
+http://127.0.0.1:8080 {
+	basic_auth {
+		{$DESIGN_FEEDBACK_REVIEWER} {$DESIGN_FEEDBACK_PASSWORD_HASH}
+	}
+	handle /design-feedback/v1/* {
+		reverse_proxy 127.0.0.1:8787 {
+			header_up X-Design-Feedback-Token {$DESIGN_FEEDBACK_TOKEN}
+			header_up -Authorization
+		}
+	}
+	handle {
+		root * "{$DESIGN_FEEDBACK_CATALOG_DIR}"
+		file_server
+	}
+}

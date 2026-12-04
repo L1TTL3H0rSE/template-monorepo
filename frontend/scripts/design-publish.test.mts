@@ -9,17 +9,28 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
-import { exportDesign } from "./design-export.mts";
-import { publishDesign } from "./design-publish.mts";
 import {
   catalogData,
   publicationCatalog,
   type DesignPublication,
 } from "../applications/web/design/catalog.ts";
+import { exportDesign } from "../packages/design-catalog/src/cli/export.mts";
+import { publishDesign } from "../packages/design-catalog/src/cli/publish.mts";
 
 test("выбранный вариант попадает в меню, поиск и экспорт; повторная публикация заменяет выбор", (t) => {
   const frontend = mkdtempSync(join(tmpdir(), "design publish "));
+  writeFileSync(
+    join(frontend, "design.config.json"),
+    JSON.stringify({
+      project: "opendesign",
+      env: "applications/web/.env",
+      catalog: fileURLToPath(
+        new URL("../applications/web/design/catalog.ts", import.meta.url),
+      ),
+    }),
+  );
   t.after(() => rmSync(frontend, { recursive: true, force: true }));
   const project = join(frontend, "opendesign");
   const dir = join(project, "prototypes/orders");
@@ -37,9 +48,17 @@ test("выбранный вариант попадает в меню, поиск
     "first.css",
     "compact.js",
   ]) {
-    writeFileSync(join(dir, file), file);
+    writeFileSync(join(dir, file), file.endsWith(".css") ? "main {}" : file);
   }
   const args = ["orders", "--title", "Заказы", "--file", "first.css"];
+  function decide(dir: string, entry: string) {
+    writeFileSync(
+      join(dir, "DECISION.md"),
+      `## Задача\nПилот\n## Варианты\n${entry}\n## Выбранный вариант\n${entry}\n## Причина выбора\nСохраняет контекст\n## Версия\nv1\n## Открытые вопросы\nНет.\n`,
+    );
+  }
+  assert.throws(() => publishDesign(frontend, args), /DECISION.md/);
+  decide(dir, "index.html");
   publishDesign(frontend, args);
   const before = readFileSync(manifest, "utf8");
   publishDesign(frontend, args);
@@ -49,6 +68,7 @@ test("выбранный вариант попадает в меню, поиск
     publishDesign(frontend, ["orders", "--file", "absent.js"]),
   );
   assert.equal(readFileSync(manifest, "utf8"), before);
+  decide(dir, "compact.html");
   const selected = publishDesign(frontend, [
     "orders",
     "compact.html",
@@ -85,6 +105,7 @@ test("выбранный вариант попадает в меню, поиск
   for (const file of ["alternative.html", "v1/invalid.html", "v1/variant.js"]) {
     writeFileSync(join(profile, file), file);
   }
+  decide(profile, "v1/invalid.html");
   publishDesign(frontend, [
     "profile",
     "v1/invalid.html",
@@ -101,6 +122,7 @@ test("выбранный вариант попадает в меню, поиск
       .find((section) => section.id === "prototypes")!
       .items.some((item) => item.id === "published/profile"),
   );
+  decide(profile, "alternative.html");
   publishDesign(frontend, ["profile", "alternative.html"]);
   const linked = exportDesign(frontend, "profile");
   assert.equal(

@@ -1,81 +1,248 @@
 import assert from "node:assert/strict";
-import { join } from "node:path";
-import { pathToFileURL } from "node:url";
-import type { BrowserType, Locator } from "playwright";
-import type { catalog } from "../../frontend/applications/web/design/catalog.ts";
+import { mkdir, readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { AxeBuilder } from "@axe-core/playwright";
+import type { BrowserType, Page } from "playwright";
+import { artifactPreviewFile, frameId, type CatalogSection } from "../../frontend/packages/design-catalog/src/model.ts";
 
-// Фреймы должны работать с диска: так ловятся абсолютные URL и скрытые запросы к API.
-export async function smokeDesign(chromium: BrowserType, projectDir: string, signal?: AbortSignal) {
-  const browser = await chromium.launch({ headless: true, ignoreDefaultArgs: ["--hide-scrollbars"] });
+const profile = "screens/character-profile/name-taken";
+const field = "components/text-field/with-error";
+const originalName = "Эйра Полуночная";
+const takenName = "Аргус Филч";
+const conflict = "Это имя уже занято. Введите другое.";
+const viewports = [
+  { width: 390, height: 844 },
+  { width: 1280, height: 800 },
+];
+
+const types: Record<string, string> = {
+  ".css": "text/css",
+  ".html": "text/html",
+  ".js": "application/javascript",
+  ".json": "application/json",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+};
+
+async function staticServer(projectDir: string) {
+  const root = resolve(projectDir);
+  const server = createServer((request, response) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    const path = decodeURIComponent(url.pathname)
+      .replace(/^\/nested\/design(?=\/)/u, "")
+      .replace(/^\//u, "");
+    const file = resolve(root, path.endsWith("/") || !path ? path + "index.html" : path);
+    const local = relative(root, file);
+    if (isAbsolute(local) || local === ".." || local.startsWith(`..${sep}`)) {
+      response.writeHead(404).end();
+      return;
+    }
+    readFile(file).then(
+      (body) => response.writeHead(200, {
+        "Content-Type": types[extname(file)] ?? "application/octet-stream",
+      }).end(body),
+      () => response.writeHead(404).end(),
+    );
+  });
+  await new Promise<void>((ready, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", ready);
+  });
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  return { server, origin: `http://127.0.0.1:${address.port}` };
+}
+
+function below(root: string, file: string) {
+  return new URL(file, root).href;
+}
+
+function frameUrl(root: string, id: string) {
+  return below(root, `opendesign-build/frame.html?${new URLSearchParams({ frame: id })}`);
+}
+
+async function assertNameConflict(page: Page) {
+  const input = page.getByRole("textbox", { name: "Имя персонажа" });
+  const alert = page.getByRole("alert").filter({ hasText: conflict });
+  const save = page.getByRole("button", { name: "Сохранить" });
+  const rename = page.getByRole("button", { name: "Переименовать" });
+  await alert.waitFor();
+  assert.equal(await input.inputValue(), takenName);
+  assert.equal(await input.getAttribute("aria-invalid"), "true");
+
+  await page.getByRole("button", { name: "Отмена" }).click();
+  await rename.click();
+  assert.equal(await input.inputValue(), originalName);
+  await input.fill(takenName);
+  await save.click();
+  await alert.waitFor({ timeout: 5000 }).catch(() => {
+    throw new Error("Сохранение занятого имени должно показать ошибку.");
+  });
+  assert.equal(await input.inputValue(), takenName);
+  assert.equal(await input.getAttribute("aria-invalid"), "true");
+  assert.ok(await save.isEnabled());
+  assert.ok(await input.evaluate((field) => {
+    const descriptions = field.getAttribute("aria-describedby")?.split(" ") ?? [];
+    return descriptions.some((id) => document.getElementById(id)?.getAttribute("role") === "alert");
+  }));
+  await page.getByText("От 2 до 60 символов").waitFor();
+
+  await input.fill("Ива Северная");
+  await alert.waitFor({ state: "hidden" });
+  assert.equal(await input.getAttribute("aria-invalid"), null);
+  await save.click();
+  await page.getByRole("heading", { name: "Ива Северная" }).waitFor();
+  await page.getByRole("status").filter({ hasText: "Имя сохранено" }).waitFor();
+  assert.ok(await rename.evaluate((button) => button === document.activeElement));
+  await page.reload();
+  await alert.waitFor();
+  assert.equal(await input.inputValue(), takenName);
+  await page.getByRole("heading", { name: originalName }).waitFor();
+}
+
+async function saveProfile(page: Page, initial: string) {
+  const input = page.getByRole("textbox", { name: "Имя персонажа" });
+  if (initial === "view") {
+    await page.getByRole("button", { name: "Переименовать" }).click();
+  }
+  if (initial === "invalid") {
+    await page.getByRole("alert").filter({ hasText: "Минимум 2 символа" }).waitFor();
+    assert.equal(await input.inputValue(), "");
+  }
+  if (initial === "invalid-long") {
+    await page.getByRole("alert").filter({ hasText: "Максимум 60 символов" }).waitFor();
+    assert.equal((await input.inputValue()).length, 61);
+  }
+  await input.fill("Ива Северная");
+  await page.getByRole("alert").waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await page.getByRole("heading", { name: "Ива Северная" }).waitFor();
+  await page.getByRole("status").filter({ hasText: "Имя сохранено" }).waitFor();
+}
+
+async function assertPair(page: Page, id: string) {
+  if (id === profile) {
+    await assertNameConflict(page);
+    return;
+  }
+  if (id === "screens/characters/empty-invalid") {
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("alert").filter({ hasText: "Минимум 2 символа" }).waitFor();
+    await dialog.getByRole("textbox", { name: "Имя" }).fill("Ива Северная");
+    await dialog.getByRole("button", { name: "Создать" }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByText(/^Ива Северная(?: \(сценарий недоступен\))?$/u).waitFor();
+    return;
+  }
+  if (id === "components/button/links") {
+    const disabled = page.getByRole("link", { name: "Недоступная ссылка" });
+    assert.equal(await disabled.getAttribute("aria-disabled"), "true");
+    assert.equal(await disabled.getAttribute("href"), null);
+    assert.equal(
+      await page.getByRole("link", { name: "Внешняя ссылка" }).getAttribute("href"),
+      "https://example.com",
+    );
+    await page.getByRole("link", { name: "Персонажи", exact: true }).click();
+    await page.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
+    return;
+  }
+  if (id.startsWith("components/text-field/")) {
+    const input = page.getByRole("textbox", { name: id === field ? "Имя" : "Имя персонажа" });
+    const error = id === field ? "Минимум 2 символа" : conflict;
+    const alert = page.getByRole("alert").filter({ hasText: error });
+    await alert.waitFor();
+    assert.equal(await input.getAttribute("aria-invalid"), "true");
+    if (id !== field) {
+      assert.equal(await input.inputValue(), takenName);
+      await page.getByText("От 2 до 60 символов").waitFor();
+    }
+    await input.fill("Ива Северная");
+    await alert.waitFor({ state: "hidden" });
+    assert.equal(await input.getAttribute("aria-invalid"), null);
+    await page.getByText("От 2 до 60 символов").waitFor();
+    return;
+  }
+  const state = id.split("/").at(-1)!;
+  if (state === "page-loading") {
+    await page.getByRole("status").filter({ hasText: "Загружаем…" }).waitFor();
+  } else if (state === "page-error") {
+    await page.getByRole("alert").filter({ hasText: "Не удалось загрузить персонажа" }).waitFor();
+    await page.getByText("Повторить", { exact: true }).click();
+    await page.getByRole("heading", { name: originalName }).waitFor();
+  } else if (state === "saving") {
+    const save = page.getByRole("button", { name: "Сохранить" });
+    assert.equal(await save.getAttribute("aria-busy"), "true");
+    assert.ok(await save.isDisabled());
+    assert.ok(await page.getByRole("textbox", { name: "Имя персонажа" }).isDisabled());
+  } else {
+    assert.ok(["view", "edit", "invalid", "invalid-long"].includes(state), id);
+    await saveProfile(page, state);
+  }
+}
+
+async function compareAtViewport(page: Page, root: string, id: string, device: string, mode: string) {
+  const hash = new URLSearchParams({ frame: id, compare: "1", device, mode });
+  await page.goto(below(root, `opendesign-build/index.html#${hash}`));
+  const dimensions = device === "mobile" ? [390, 844] : [1280, 800];
+  for (const _ of [1, 2]) {
+    const panes = page.locator(".preview__comparison iframe");
+    await panes.nth(1).waitFor();
+    assert.equal(await panes.count(), 2);
+    const headerHeights: number[] = [];
+    for (const pane of await panes.all()) {
+      const doc = pane.contentFrame();
+      const body = doc.locator("body");
+      await body.waitFor();
+      assert.deepEqual(await body.evaluate(() => [innerWidth, innerHeight]), dimensions);
+      if (id.startsWith("screens/")) {
+        const height = await doc.getByRole("banner").evaluate(header => header.getBoundingClientRect().height);
+        headerHeights.push(height);
+      }
+    }
+    if (headerHeights.length) {
+      assert.equal(headerHeights[0], headerHeights[1], "HTML и Vue должны использовать одну шапку.");
+    }
+    assert.equal(await page.getByRole("button", { name: "Сравнить" }).getAttribute("aria-pressed"), "true");
+    assert.equal(await page.locator(".preview__devices select").inputValue(), mode);
+    await page.reload();
+  }
+}
+
+export async function smokeDesign(
+  chromium: BrowserType,
+  projectDir: string,
+  axe: typeof AxeBuilder,
+  output: string,
+  signal?: AbortSignal,
+) {
+  const { server, origin } = await staticServer(projectDir);
+  const browser = await chromium.launch({ headless: true });
   const abort = () => { void browser.close(); };
   signal?.addEventListener("abort", abort, { once: true });
   try {
-    const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+    await mkdir(output, { recursive: true });
+    const context = await browser.newContext({ viewport: { width: 1600, height: 900 } });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
     const errors: string[] = [];
-    const prototypeRequests: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
-    page.on("request", request => {
-      if (request.url().includes("/prototypes/catalog/")) prototypeRequests.push(request.url());
+    page.on("response", response => {
+      if (response.status() >= 400 && new URL(response.url()).pathname !== "/favicon.ico") {
+        errors.push(`${response.status()} ${response.url()}`);
+      }
     });
-    page.on("requestfailed", request => {
-      // При быстром выборе состояния браузер отменяет ресурсы предыдущего iframe.
-      const reason = request.failure()?.errorText;
-      if (reason !== "net::ERR_ABORTED") errors.push(`${reason} ${request.url()}`);
-    });
-    const root = pathToFileURL(join(projectDir, "index.html")).href;
-    const frame = (path: string) => new URL("opendesign-build/v1/" + path + ".html", root).href;
-    await page.goto(root);
+    const root = origin + "/";
+    const nested = origin + "/nested/design/";
+    const frame = (id: string) => frameUrl(root, id);
     const sections = page.getByRole("navigation", { name: "Разделы витрины" });
-    const openFrame = page.getByRole("link", { name: "Открыть фрейм" });
     const preview = page.frameLocator("#frame-preview");
+    const openFrame = page.getByRole("link", { name: "Открыть фрейм" });
+    await page.goto(root);
     await preview.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
     const search = page.getByRole("searchbox", { name: "Поиск по состояниям" });
-    const results = page.locator("#state-results").getByRole("button");
-    const leftEdge = () => page.locator(".catalog-header").evaluate(header => header.getBoundingClientRect().left);
-    const scrolls = () => page.evaluate(() => document.documentElement.scrollHeight > innerHeight);
-    const screenLeft = await leftEdge();
-    assert.ok(await scrolls());
-    await sections.getByRole("button", { name: "Компоненты" }).click();
-    assert.equal(await scrolls(), false);
-    assert.equal(await leftEdge(), screenLeft, "смена полосы прокрутки сдвинула витрину");
-    await search.fill("  ИМЕНИ  ошибка ");
-    assert.equal(await results.filter({ hasText: "Экраны · Персонажи" }).count(), 4);
-    const profileErrors = results.filter({ hasText: "Экраны · Профиль персонажа" });
-    assert.equal(await profileErrors.count(), 2);
-    await results.filter({ hasText: "Пусто · Ошибка имени" }).click();
-    assert.equal(await page.getByLabel("Список").inputValue(), "empty");
-    assert.equal(await page.getByLabel("Диалог").inputValue(), "invalid");
-    await preview.getByRole("dialog").getByRole("alert").waitFor();
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("screens/characters/empty-invalid"));
-    assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get("frame"), "opendesign-build/v1/screens/characters/empty-invalid.html");
-    await page.reload();
-    assert.equal(await page.getByLabel("Список").inputValue(), "empty");
-    assert.equal(await page.getByLabel("Диалог").inputValue(), "invalid");
-    const htmlVersion = page.getByRole("button", { name: "HTML · Артефакт" });
-    const vueVersion = page.getByRole("button", { name: "Vue · Реализация" });
-    // Обе версии содержат одинаковые контролы. Действовать можно после загрузки выбранного документа.
-    async function switchVersion(button: Locator, url: string) {
-      const [documentFrame] = await Promise.all([
-        page.waitForEvent("framenavigated", target => target.parentFrame() === page.mainFrame() && target.url() === url),
-        button.click(),
-      ]);
-      await documentFrame.waitForLoadState("load");
-    }
-    const previewSize = () => page.locator("#frame-preview").evaluate(el => [el.clientWidth, el.clientHeight]);
-    const vueSize = await previewSize();
-    const prototypeFile = "opendesign-build/pages/prototypes/characters/v1/empty-invalid.html";
-    await switchVersion(htmlVersion, new URL(prototypeFile, root).href);
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), new URL(prototypeFile, root).href);
-    assert.deepEqual(await previewSize(), vueSize);
-    await preview.getByRole("dialog").getByRole("alert").waitFor();
-    await preview.getByRole("dialog").getByRole("textbox", { name: "Имя", exact: true }).fill("Ива");
-    await preview.getByRole("dialog").getByRole("button", { name: "Создать" }).click();
-    await preview.getByRole("listitem").filter({ hasText: "Ива" }).waitFor();
-    await page.reload();
-    assert.equal(await htmlVersion.getAttribute("aria-pressed"), "true");
-    await preview.getByRole("dialog").getByRole("alert").waitFor();
-    await switchVersion(vueVersion, frame("screens/characters/empty-invalid"));
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("screens/characters/empty-invalid"));
     await search.fill("несуществующее состояние");
     await page.getByText("Состояний не найдено", { exact: true }).waitFor();
     await search.press("Escape");
@@ -83,31 +250,137 @@ export async function smokeDesign(chromium: BrowserType, projectDir: string, sig
     await search.fill("статус доставки доставлено");
     await search.press("ArrowDown");
     await page.keyboard.press("Enter");
-    assert.equal(await page.getByLabel("Доставка").inputValue(), "received");
     await preview.getByText("Доставлено", { exact: true }).waitFor();
-    await sections.getByRole("button", { name: "Экраны" }).click();
-    await page.getByLabel("Список").selectOption("empty");
-    await page.getByLabel("Диалог").selectOption("invalid");
-    await preview.getByRole("dialog").getByRole("alert").waitFor();
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("screens/characters/empty-invalid"));
-    await sections.getByRole("button", { name: "Компоненты" }).click();
-    await page.getByLabel("Состояние").selectOption("async-click");
-    await preview.getByRole("button", { name: "Сохранить" }).waitFor();
-    await sections.getByRole("button", { name: "Токены" }).click();
-    await page.getByLabel("Группа").selectOption("typography");
-    await preview.locator('#frame[data-state="typography"] > *').waitFor();
-    const urls = await page.evaluate(() => {
-      const { openDesignCatalog } = window as Window & { openDesignCatalog?: typeof catalog };
-      if (!openDesignCatalog) throw new Error("Не загружен каталог OpenDesign");
-      return openDesignCatalog.sections
-        .filter(section => section.id !== "prototypes")
-        .flatMap(section => section.items.flatMap(item => Object.values(item.frames)))
-        .map(file => new URL(file, document.baseURI).href);
+
+    const cases = [
+      { id: profile, artifact: "opendesign-build/pages/prototypes/profile/v1/name-taken.html", alert: conflict },
+      { id: field, artifact: "prototypes/characters/v1/name-error.html", alert: "Минимум 2 символа" },
+    ];
+    for (const [site, size, mode] of [[root, "desktop", "overlay"], [nested, "mobile", "wipe"]] as const) {
+      for (const scenario of cases) {
+        await compareAtViewport(page, site, scenario.id, size, mode);
+        for (const pane of await page.locator(".preview__comparison iframe").all()) {
+          await pane.contentFrame().getByRole("alert").filter({ hasText: scenario.alert }).waitFor();
+        }
+      }
+    }
+
+    const alternateProfile = new URLSearchParams({
+      frame: "screens/character-profile/view",
+      fixture: "22222222-2222-2222-2222-222222222222",
+      compare: "1",
     });
-    for (const url of urls) {
+    await page.goto(root + "#" + alternateProfile);
+    await preview.getByRole("heading", { name: "Каспиан Верт", exact: true }).waitFor();
+    const comparisonFrames = page.locator(".preview__comparison iframe");
+    assert.equal(await comparisonFrames.count(), 0);
+    await page.getByRole("button", { name: "Сравнить на эталонных данных" }).click();
+    await comparisonFrames.nth(1).waitFor({ state: "attached" });
+    for (const panel of await comparisonFrames.all()) {
+      await panel.contentFrame().getByRole("heading", { name: originalName, exact: true }).waitFor();
+    }
+
+    await page.goto(root + "#frame=unknown");
+    await page.getByRole("heading", { name: "Фрейм не найден или устарел" }).waitFor();
+    assert.equal(new URL(page.url()).hash, "#frame=unknown");
+    await page.getByRole("button", { name: "Перейти в каталог" }).click();
+    await preview.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
+
+    const catalogSections = await page.evaluate(() =>
+      (window as Window & { openDesignCatalog?: { sections: CatalogSection[] } })
+        .openDesignCatalog?.sections,
+    );
+    assert.ok(catalogSections, "Не загружен каталог OpenDesign.");
+    const catalogFrames = catalogSections.flatMap(section =>
+      section.items.flatMap(item => Object.entries(item.frames).flatMap(([key, file]) => {
+        const id = frameId(file);
+        return id ? [{ id, artifact: artifactPreviewFile(item, key) }] : [];
+      })),
+    );
+    assert.ok(catalogFrames.length > 10, "Каталог должен содержать Vue-фреймы.");
+    const accessibility: { frame: string; violations: unknown[] }[] = [];
+    for (const { id: file } of catalogFrames) {
+      await page.goto(frame(file));
+      await page.locator("#frame > *").first().waitFor({ state: "attached" });
+      await page.waitForFunction(() => {
+        const content = document.querySelector("#frame main");
+        return !content || content.childElementCount > 0;
+      });
+      assert.equal(await page.getByRole("heading", { name: "Фрейм недоступен" }).count(), 0, file);
+      assert.ok(await page.locator("body").evaluate(el => getComputedStyle(el).getPropertyValue("--spacing-06").trim()), file);
+      const results = await new axe({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      if (results.violations.length) {
+        accessibility.push({
+          frame: file,
+          violations: results.violations.map(({ id, nodes }) => ({
+            id,
+            targets: nodes.map(node => ({ target: node.target, detail: node.failureSummary })),
+          })),
+        });
+      }
+    }
+    assert.deepEqual(accessibility, [], "Нарушения доступности во Vue-фреймах.");
+
+    const pairs = catalogFrames.flatMap(({ id, artifact }) =>
+      artifact ? [{ id, artifact }] : [],
+    );
+    assert.ok(pairs.length >= 12, "Должны быть зарегистрированы пары экранов и полей.");
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      for (const pair of pairs) {
+        let fieldSnapshot: Buffer | undefined;
+        const profileBounds = [];
+        for (const [side, url] of [["vue", frame(pair.id)], ["html", below(root, pair.artifact)]] as const) {
+          await page.goto(url);
+          await page.mouse.move(0, 0);
+          await page.locator("main > *").first().waitFor({ state: "attached" });
+          await page.evaluate(() => document.fonts.ready);
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), url);
+          const filename = pair.id.replaceAll("/", "-") + `-${side}-${viewport.width}.png`;
+          const snapshot = await page.screenshot({
+            path: join(output, filename),
+            fullPage: true,
+            animations: "disabled",
+          });
+          if (pair.id === profile) {
+            const bounds = await page.getByRole("textbox", { name: "Имя персонажа" }).boundingBox();
+            assert.ok(bounds);
+            profileBounds.push(bounds);
+          }
+          if (pair.id === field) {
+            if (fieldSnapshot) {
+              assert.ok(fieldSnapshot.equals(snapshot), `Поле с ошибкой изменилось только на одной стороне (${viewport.width}px).`);
+            } else {
+              fieldSnapshot = snapshot;
+            }
+          }
+          const results = await new axe({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+          assert.deepEqual(results.violations.map(({ id, nodes }) => ({ id, targets: nodes.map(node => node.target) })), [], url);
+          await assertPair(page, pair.id).catch((cause) => {
+            throw new Error(`${pair.id} · ${side} · ${viewport.width}px`, { cause });
+          });
+        }
+        if (pair.id === profile) {
+          assert.deepEqual(profileBounds[0], profileBounds[1], `Геометрия формы профиля расходится на ${viewport.width}px.`);
+        }
+      }
+    }
+
+    for (const url of [frame(profile), below(root, cases[0]!.artifact)]) {
       await page.goto(url);
-      assert.ok(await page.locator("#frame").evaluate(el => el.childElementCount > 0), url);
-      assert.ok(await page.locator("body").evaluate(el => getComputedStyle(el).getPropertyValue("--spacing-06").trim()), url);
+      await page.getByRole("alert").filter({ hasText: conflict }).waitFor();
+      // Убираем реакцию на попытку сохранить занятое имя в одной реализации.
+      // Начальная фикстура остаётся прежней и поэтому не выдаёт поломку до действия.
+      await page.evaluate((name) => {
+        document.addEventListener("submit", (event) => {
+          if (event.target instanceof HTMLFormElement && Array.from(event.target.elements)
+            .some(input => input instanceof HTMLInputElement && input.value === name)) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }
+        }, { capture: true });
+      }, takenName);
+      await assert.rejects(() => assertNameConflict(page), /должно показать ошибку/u);
     }
 
     await page.goto(frame("components/button/async-click"));
@@ -117,102 +390,61 @@ export async function smokeDesign(chromium: BrowserType, projectDir: string, sig
     await page.goto(frame("components/card/with-action"));
     await page.getByRole("button").click();
     assert.match(await page.getByRole("status").innerText(), /1/);
-    await page.goto(new URL("opendesign-build/index.html", root).href);
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("screens/characters/list"));
-    await page.getByLabel("Список").selectOption("empty");
-    await page.getByLabel("Диалог").selectOption("invalid");
-    await openFrame.click();
-    assert.equal(page.url(), frame("screens/characters/empty-invalid"));
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("alert").waitFor();
-    await dialog.getByRole("textbox").fill("Ива");
-    await dialog.getByRole("button", { name: "Создать" }).click();
-    await page.getByRole("heading", { name: "Ива" }).waitFor();
+    await page.goto(frame("components/button/links"));
+    const external = page.getByRole("link", { name: "Внешняя ссылка" });
+    assert.equal(await external.getAttribute("href"), "https://example.com");
+    const disabled = page.getByRole("link", { name: "Недоступная ссылка" });
+    assert.equal(await disabled.getAttribute("aria-disabled"), "true");
+    assert.equal(await disabled.getAttribute("href"), null);
+    await page.getByRole("link", { name: "Персонажи", exact: true }).click();
+    await page.getByRole("link", { name: "Каспиан Верт", exact: true }).click();
+    await page.getByRole("heading", { name: "Каспиан Верт", exact: true }).waitFor();
+    assert.ok(new URL(page.url()).searchParams.get("fixture"));
 
-    await page.goto(new URL("opendesign-build/search.html", root).href);
-    assert.equal(await search.inputValue(), "Ошибка имени");
-    await profileErrors.filter({ has: page.getByText("Ошибка имени", { exact: true }) }).click();
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("screens/character-profile/invalid"));
-    await preview.getByRole("navigation").getByRole("link", { name: "Персонажи", exact: true }).waitFor();
-    await preview.getByRole("alert").filter({ hasText: "Минимум 2 символа" }).waitFor();
-    await switchVersion(htmlVersion, new URL("opendesign-build/pages/prototypes/profile/v1/invalid.html", root).href);
-    await preview.getByRole("textbox", { name: "Имя персонажа" }).fill("Ива");
-    await preview.getByRole("button", { name: "Сохранить" }).click();
-    await preview.getByRole("heading", { name: "Ива", exact: true }).waitFor();
-    await switchVersion(vueVersion, frame("screens/character-profile/invalid"));
-    assert.equal(await preview.getByRole("textbox", { name: "Имя персонажа" }).inputValue(), "");
-    assert.deepEqual(prototypeRequests, []);
+    await page.goto(frame("screens/characters/paginated"));
+    await page.getByText("1 / 2", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Вперёд" }).click();
+    await page.getByText("2 / 2", { exact: true }).waitFor();
+    await page.getByRole("link", { name: "Морвен из Пепельной Гряды" }).waitFor();
+    assert.equal(await page.getByRole("link", { name: originalName }).count(), 0);
+    await page.getByRole("button", { name: "Назад" }).click();
+    await page.getByRole("link", { name: originalName }).waitFor();
 
-    await page.goto(root + "#frame=opendesign-build/v1/components/text-field/with-error.html");
-    assert.equal(await page.getByLabel("Состояние").inputValue(), "with-error");
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("components/text-field/with-error"));
-    await switchVersion(htmlVersion, new URL("prototypes/characters/v1/name-error.html", root).href);
-    assert.equal(await preview.getByRole("alert").innerText(), "Минимум 2 символа");
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), new URL("prototypes/characters/v1/name-error.html", root).href);
-    await page.getByLabel("Состояние").selectOption("disabled");
-    assert.equal(await htmlVersion.count(), 0);
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("components/text-field/disabled"));
-    await page.getByLabel("Состояние").selectOption("with-error");
-    assert.equal(await vueVersion.getAttribute("aria-pressed"), "true");
-    for (const [section, state] of [
-      ["screens", "screens/character-profile/view"],
-      ["components", "components/text-field/with-error"],
-    ]) {
-      await page.goto(root + "#frame=opendesign-build/v1/" + state + ".html");
-      await page.getByRole("button", { name: "Сравнить" }).click();
-      const panes = page.locator(".preview__comparison iframe");
-      assert.equal(await panes.count(), 2);
-      for (const [device, width, height] of [["Телефон", 390, 844], ["Компьютер", 1280, 800]] as const) {
-        await page.getByRole("button", { name: new RegExp(device) }).click();
-        for (const pane of await panes.all()) {
-          const doc = pane.contentFrame();
-          await doc.locator("main").waitFor();
-          assert.deepEqual(await doc.locator("body").evaluate(() => [innerWidth, innerHeight]), [width, height]);
-          assert.equal(await doc.getByRole("banner").count(), section === "screens" ? 1 : 0);
-          assert.equal(await doc.getByRole("contentinfo").count(), section === "screens" ? 1 : 0);
-          if (section === "screens") {
-            await doc.getByRole("heading", { name: "Эйра Полуночная", exact: true }).waitFor();
-          } else {
-            assert.equal(await doc.getByRole("alert").innerText(), "Минимум 2 символа");
-          }
-        }
-        await page.reload();
-        assert.equal(await page.getByRole("button", { name: new RegExp(device) }).getAttribute("aria-pressed"), "true");
-        assert.equal(await page.getByRole("button", { name: "Сравнить" }).getAttribute("aria-pressed"), "true");
-      }
-    }
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.getByRole("button", { name: /Телефон/ }).click();
-    await page.waitForFunction(() => {
-      const panes = [...document.querySelectorAll(".preview__comparison .preview__surface")];
-      return panes.length === 2 && panes.every(pane => pane.clientHeight > 0 && pane.clientHeight <= 200);
-    });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.setViewportSize({ width: 1600, height: 900 });
-    await page.goto(root + "#frame=unknown");
-    await page.getByLabel("Диалог").waitFor();
-    assert.equal(await openFrame.evaluate((link: HTMLAnchorElement) => link.href), frame("screens/characters/list"));
+    await page.goto(frame("screens/characters/remove-error"));
+    const firstCardLink = page.getByRole("link", { name: originalName });
+    const firstRemove = page.getByRole("button", { name: "Удалить" }).first();
+    await firstRemove.click();
+    await page.getByRole("alert").filter({ hasText: "Не удалось удалить персонажа" }).waitFor();
+    assert.ok(await firstCardLink.isVisible());
+    assert.ok(await firstRemove.isEnabled());
+    await firstRemove.click();
+    await firstCardLink.waitFor({ state: "hidden" });
+    await page.getByRole("link", { name: "Каспиан Верт" }).waitFor();
+
+    await page.goto(frame("screens/character-profile/saving"));
+    const saving = page.getByRole("button", { name: "Сохранить" });
+    await saving.waitFor();
+    assert.equal(await saving.getAttribute("aria-busy"), "true");
+    assert.ok(await saving.isDisabled());
+    await page.goto(frame("screens/character-profile/page-loading"));
+    await page.getByRole("status").filter({ hasText: "Загружаем…" }).waitFor();
+    await page.goto(frame("screens/character-profile/page-error"));
+    await page.getByRole("alert").filter({ hasText: "Не удалось загрузить персонажа" }).waitFor();
+    await page.getByRole("button", { name: "Повторить" }).click();
+    await page.getByRole("heading", { name: originalName }).waitFor();
+
 
     await page.goto(root);
     await sections.getByRole("button", { name: "Прототипы" }).click();
-    await page.getByRole("button", { name: "Текстовое поле · С ошибкой" }).click();
-    assert.equal(await htmlVersion.getAttribute("aria-pressed"), "true");
-    assert.equal(await page.getByRole("heading", { name: "Текстовое поле" }).count(), 1);
-    await sections.getByRole("button", { name: "Токены" }).click();
-    await page.getByRole("link", { name: "Образцы для HTML" }).click();
-    assert.ok(await page.locator("body").evaluate(el => getComputedStyle(el).getPropertyValue("--primary-main-color").trim()));
-    await page.goto(root);
-    await sections.getByRole("button", { name: "Прототипы" }).click();
-    await page.getByRole("link", { name: "Эскиз витрины" }).click();
-    await preview.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
-    await sections.getByRole("button", { name: "Прототипы" }).click();
+    await page.getByRole("button", { name: "Отметка прибытия", exact: true }).click();
     await openFrame.click();
     await page.getByRole("button", { name: "Восстановить связь" }).click();
     await page.getByText("Доставлено", { exact: true }).waitFor();
     assert.deepEqual(errors, []);
-    return { frames: urls.length };
+    return { frames: catalogFrames.length, snapshots: viewports.length * pairs.length * 2 };
   } finally {
     signal?.removeEventListener("abort", abort);
     await browser.close();
+    server.close();
   }
 }

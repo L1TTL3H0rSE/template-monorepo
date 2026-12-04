@@ -1,3 +1,6 @@
+import { join } from "node:path";
+
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 
 import viteConfig from "./vite.config.ts";
@@ -9,8 +12,53 @@ export default mergeConfig(
   viteConfig,
   defineConfig({
     test: {
-      environment: "happy-dom",
-      include: ["test/**/*.test.ts", "src/**/*.test.ts"],
+      projects: [
+        {
+          extends: true,
+          test: {
+            name: "unit",
+            environment: "happy-dom",
+            include: ["test/**/*.test.ts", "src/**/*.test.ts"],
+            exclude: [
+              "**/*.browser.test.ts",
+              "**/node_modules/**",
+              "**/.git/**",
+            ],
+          },
+        },
+        {
+          extends: true,
+          test: {
+            name: "browser",
+            include: ["test/**/*.browser.test.ts", "src/**/*.browser.test.ts"],
+            browser: {
+              enabled: true,
+              headless: true,
+              provider: playwright(),
+              instances: [{ browser: "chromium" }],
+              expect: {
+                toMatchScreenshot: {
+                  resolveScreenshotPath: ({
+                    arg,
+                    browserName,
+                    ext,
+                    root,
+                    testFileDirectory,
+                    testFileName,
+                  }) =>
+                    join(
+                      root,
+                      testFileDirectory,
+                      "__screenshots__",
+                      testFileName,
+                      `${arg}-${browserName}${ext}`,
+                    ),
+                },
+              },
+            },
+          },
+        },
+      ],
 
       coverage: {
         provider: "v8",

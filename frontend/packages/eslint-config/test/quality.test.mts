@@ -5,7 +5,9 @@ import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { ESLint } from "eslint";
+import pluginVue from "eslint-plugin-vue";
 import tseslint from "typescript-eslint";
+import vueParser from "vue-eslint-parser";
 
 import boundaries from "../boundaries.js";
 
@@ -115,4 +117,61 @@ test("real consumer configs reject a floating promise in source, tests and Vue",
       );
     }
   }
+});
+
+test("presentation boundary rejects Nuxt imports and auto-imports in nested Vue components", async () => {
+  const cwd = resolve(workspace, "applications/web");
+  const lint = new ESLint({
+    cwd,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.vue"],
+        languageOptions: {
+          parser: vueParser,
+          parserOptions: { parser: tseslint.parser },
+        },
+        plugins: { vue: pluginVue },
+        rules: {
+          "vue/no-undef-components": "error",
+          "vue/no-undef-properties": ["error", { ignores: [] }],
+        },
+      },
+      boundaries(pathToFileURL(resolve(cwd, "eslint.config.mts")).href),
+    ],
+  });
+  const [result] = await lint.lintText(
+    `<script setup lang="ts">
+import { useRuntimeConfig } from "#imports";
+import { useApi } from "~/api/api";
+const config = useRuntimeConfig();
+const route = useRoute();
+</script>
+<template>
+  <NuxtImg :src="config.public.apiBaseUrl + route.path + useAppConfig().asset" />
+</template>
+`,
+    { filePath: "app/components/nested/PresentationProbe.vue" },
+  );
+  assert.ok(result);
+  for (const name of ["#imports", "~/api/api", "useRoute"]) {
+    assert.ok(
+      result.messages.some(
+        ({ ruleId, message }) =>
+          ruleId === "workspace/boundaries" && message.includes(name),
+      ),
+      JSON.stringify(result.messages),
+    );
+  }
+  assert.ok(
+    result.messages.some(({ ruleId }) => ruleId === "vue/no-undef-components"),
+  );
+  assert.ok(
+    result.messages.some(
+      ({ ruleId, message }) =>
+        ruleId === "vue/no-undef-properties" &&
+        message.includes("useAppConfig"),
+    ),
+    JSON.stringify(result.messages),
+  );
 });

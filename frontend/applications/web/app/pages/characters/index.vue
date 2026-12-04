@@ -5,7 +5,7 @@ import { useCharactersStore } from "~/stores/characters";
 
 useHead({ title: "Персонажи" });
 const store = useCharactersStore();
-const { form, submit } = useCharacterForm();
+const { form, actionError, submit } = useCharacterForm();
 
 const createOpen = ref(false);
 
@@ -37,13 +37,10 @@ onMounted(() => void store.load());
     :total-pages="store.pagination.totalPages"
     :saving="form.submitting.value"
     :name-error="form.errors.name"
+    :create-error="actionError"
     :create="onCreate"
     :remove="store.remove"
     @previous="store.pagination.previous()"
     @next="store.pagination.next()"
-  >
-    <template #default="{ screen }">
-      <DevOnly><LazyDesignInspector :screen="screen" /></DevOnly>
-    </template>
-  </CharactersScreen>
+  />
 </template>

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,11 +10,22 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 test("создаёт самостоятельный черновик и сохраняет существующие варианты", (t) => {
   const root = mkdtempSync(join(tmpdir(), "design new "));
+  writeFileSync(
+    join(root, "design.config.json"),
+    JSON.stringify({
+      project: "opendesign",
+      env: "applications/web/.env",
+      catalog: "unused.ts",
+    }),
+  );
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const script = join(root, "scripts", "design-new.mts");
+  const script = fileURLToPath(
+    new URL("../packages/design-catalog/src/cli/new.mts", import.meta.url),
+  );
   const prototypes = join(root, "opendesign", "prototypes");
   mkdirSync(join(root, "scripts"));
   mkdirSync(prototypes, { recursive: true });
@@ -24,12 +34,11 @@ test("создаёт самостоятельный черновик и сохр
     join(root, "applications", "web", ".env"),
     "NUXT_PUBLIC_OPENDESIGN_PROJECT_URL=http://localhost:7456/projects/abc\n",
   );
-  copyFileSync(new URL("./design-new.mts", import.meta.url), script);
-  const utility = "applications/web/app/utils/designFrames.ts";
-  mkdirSync(join(root, "applications/web/app/utils"), { recursive: true });
-  copyFileSync(new URL("../" + utility, import.meta.url), join(root, utility));
   const run = (...args: string[]) =>
-    spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+    spawnSync(process.execPath, [script, ...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
   const created = run("orders", "--title", "Заказы <B2B>");
   assert.equal(created.status, 0, created.stderr);
   assert.ok(
@@ -39,6 +48,10 @@ test("создаёт самостоятельный черновик и сохр
   );
   const file = join(prototypes, "orders", "index.html");
   const original = readFileSync(file, "utf8");
+  assert.match(
+    readFileSync(join(prototypes, "orders/DECISION.md"), "utf8"),
+    /Причина выбора/,
+  );
   assert.ok(original.includes("Заказы &lt;B2B&gt;"));
   assert.ok(original.includes('href="../../design-system/tokens.css"'));
   assert.notEqual(run("orders").status, 0);

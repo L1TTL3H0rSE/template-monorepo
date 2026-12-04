@@ -7,9 +7,10 @@
 // Пояснение стоит ЗДЕСЬ, а не комментарием в начале <template>: ведущий
 // HTML-комментарий делает компонент multi-root, и атрибуты перестают попадать
 // на корневой элемент (см. docs/PROJECT_MEMORY.md, MEM-012).
-import type { Component, StyleValue } from "vue";
+import type { Component, FunctionalComponent, StyleValue } from "vue";
 import { computed, ref } from "vue";
 
+import { useComponentsConfig } from "../composables/useComponentsConfig";
 import { callMayBePromise } from "../utils/promises";
 
 export type ButtonSize = "large" | "medium" | "small";
@@ -20,6 +21,8 @@ export type ButtonType = "submit" | "reset" | "button";
 
 export type ButtonProps = {
   type?: ButtonType;
+  to?: string;
+  href?: string;
   disabled?: boolean;
   loading?: boolean;
 
@@ -32,10 +35,13 @@ export type ButtonProps = {
   ariaLabel?: string;
   icon?: Component;
   sideIcon?: Component;
+  sideAriaLabel?: string;
 
-  onClick?: () => unknown;
+  onClick?: (event: MouseEvent) => unknown;
   onSideClick?: () => unknown;
 };
+
+defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(defineProps<ButtonProps>(), {
   color: "primary",
@@ -43,6 +49,8 @@ const props = withDefaults(defineProps<ButtonProps>(), {
   variant: "default",
   type: "button",
 });
+
+const { linkComponent } = useComponentsConfig();
 
 const localLoading = ref(false);
 
@@ -59,92 +67,145 @@ const accessibleLabel = computed(
     props.ariaLabel ?? (!props.label && props.icon ? props.title : undefined),
 );
 
-async function handleClick() {
-  if (props.disabled || isLoading.value) {
+const destination = computed(() => props.href ?? props.to);
+const isLink = computed(() => destination.value !== undefined);
+const blocked = computed(() => props.disabled || isLoading.value);
+const hasSideAction = computed(() =>
+  Boolean(props.sideIcon && props.onSideClick),
+);
+
+const useLinkComponent = computed(
+  () =>
+    props.href === undefined &&
+    props.to?.startsWith("/") &&
+    !props.to.startsWith("//") &&
+    Boolean(linkComponent) &&
+    !blocked.value,
+);
+const element = computed(() => {
+  if (useLinkComponent.value) {
+    return linkComponent;
+  }
+  return isLink.value ? "a" : "button";
+});
+
+const Ungrouped: FunctionalComponent = (_, { slots }) => slots.default?.()[0];
+
+async function handleClick(event: MouseEvent) {
+  if (blocked.value) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
     return;
   }
+  if (isLink.value) {
+    return props.onClick?.(event);
+  }
 
-  // Локальный loading на время промиса обработчика: без него двойной клик
-  // отправляет запрос дважды, и каждый потребитель заводит свой ref.
+  await runAction(() => props.onClick?.(event));
+}
+
+async function runAction(action: () => unknown) {
+  if (blocked.value) {
+    return;
+  }
   localLoading.value = true;
   try {
-    await callMayBePromise(() => props.onClick?.());
-  } catch (error) {
-    console.error("[Button onClick]", error);
+    await callMayBePromise(action);
   } finally {
     localLoading.value = false;
   }
 }
 
-async function handleSideClick(event: MouseEvent) {
-  if (props.disabled || isLoading.value || !props.onSideClick) {
-    return;
-  }
-  event.stopPropagation();
-
-  localLoading.value = true;
-  try {
-    await callMayBePromise(() => props.onSideClick?.());
-  } catch (error) {
-    console.error("[Button onSideClick]", error);
-  } finally {
-    localLoading.value = false;
+async function handleSideClick() {
+  if (props.onSideClick) {
+    await runAction(props.onSideClick);
   }
 }
 </script>
 
 <template>
-  <button
-    class="button"
-    :type="props.type"
-    :disabled="props.disabled"
-    :color="props.color"
-    :size="props.size"
-    :variant="props.variant"
-    :is-loading="isLoading || undefined"
-    :title="props.title"
-    :aria-label="accessibleLabel"
-    :aria-busy="isLoading || undefined"
-    :style="buttonStyle"
-    @click="handleClick"
+  <component
+    :is="hasSideAction ? 'div' : Ungrouped"
+    v-bind="hasSideAction ? { class: 'button-group' } : {}"
   >
-    <component :is="props.icon" v-if="props.icon" class="button__icon" />
-    <span v-if="props.label" class="button__label">{{ props.label }}</span>
-    <slot name="side">
-      <span v-if="props.sideIcon" class="button__side" @click="handleSideClick">
-        <component :is="props.sideIcon" />
-      </span>
-    </slot>
-    <span v-if="isLoading" class="button__loader" aria-hidden="true" />
-  </button>
+    <component
+      :is="element"
+      class="button"
+      :type="isLink ? undefined : props.type"
+      :disabled="isLink ? undefined : props.disabled"
+      v-bind="{
+        ...$attrs,
+        ...(useLinkComponent
+          ? { to: props.to }
+          : { href: isLink && !blocked ? destination : undefined }),
+      }"
+      :role="isLink && blocked ? 'link' : undefined"
+      :aria-disabled="isLink && blocked ? true : undefined"
+      :color="props.color"
+      :size="props.size"
+      :variant="props.variant"
+      :is-loading="isLoading || undefined"
+      :title="props.title"
+      :aria-label="accessibleLabel"
+      :aria-busy="isLoading || undefined"
+      :style="buttonStyle"
+      @click.capture="handleClick"
+    >
+      <component
+        :is="props.icon"
+        v-if="props.icon"
+        class="button__icon"
+        aria-hidden="true"
+      />
+      <span v-if="props.label" class="button__label">{{ props.label }}</span>
+      <slot name="side">
+        <span
+          v-if="props.sideIcon && !hasSideAction"
+          class="button__side"
+          aria-hidden="true"
+        >
+          <component :is="props.sideIcon" />
+        </span>
+      </slot>
+      <span v-if="isLoading" class="button__loader" aria-hidden="true" />
+    </component>
+    <button
+      v-if="hasSideAction"
+      type="button"
+      class="button button-group__side"
+      :color="props.color"
+      :size="props.size"
+      :variant="props.variant"
+      :disabled="props.disabled"
+      :aria-disabled="isLoading || undefined"
+      :aria-label="props.sideAriaLabel ?? 'Дополнительное действие'"
+      @click="handleSideClick"
+    >
+      <component :is="props.sideIcon" aria-hidden="true" />
+    </button>
+  </component>
 </template>
 
 <style lang="scss">
 // Миксин цветового состояния: три состояния одного акцента задаются один раз.
 // Без него шесть цветов × три состояния = 18 рукописных блоков, которые
 // расходятся при первой же правке.
-@mixin accent-color-state(
-  $color-name,
-  $default-var,
-  $hover-var,
-  $active-var,
-  $text-var: null
-) {
+@mixin accent-color-state($color-name, $default, $hover, $active, $text: null) {
   &[color="#{$color-name}"] {
-    --button-accent-color: var(--#{$default-var});
+    --button-accent-color: #{$default};
 
-    @if $text-var {
-      --button-text-color: var(--#{$text-var});
+    @if $text {
+      --button-text-color: #{$text};
     }
 
     // (hover: hover) — на тач-устройстве hover «залипает» после тапа.
     @media (hover: hover) {
-      &:hover:not(:disabled) {
-        --button-accent-color: var(--#{$hover-var});
+      &:hover:not(:disabled, [aria-disabled="true"]) {
+        --button-accent-color: #{$hover};
       }
     }
-    &:active:not(:disabled) {
-      --button-accent-color: var(--#{$active-var});
+    &:active:not(:disabled, [aria-disabled="true"]) {
+      --button-accent-color: #{$active};
     }
   }
 }
@@ -183,6 +244,7 @@ async function handleSideClick(event: MouseEvent) {
   color: var(--button-text-color);
   background-color: var(--button-background-color);
   cursor: pointer;
+  text-decoration: none;
   -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--transition-fast) var(--transition-easing),
@@ -266,41 +328,30 @@ async function handleSideClick(event: MouseEvent) {
 
   @include accent-color-state(
     "primary",
-    "primary-main-color",
-    "primary-hover-color",
-    "primary-active-color"
+    var(--primary-main-color),
+    color-mix(
+      in srgb,
+      var(--primary-main-color),
+      var(--primary-hover-color) 45%
+    ),
+    var(--primary-active-color)
   );
   @include accent-color-state(
     "secondary",
-    "secondary-light-color",
-    "secondary-hover-color",
-    "secondary-active-color",
-    "text-primary-color"
+    var(--secondary-light-color),
+    var(--secondary-hover-color),
+    var(--secondary-active-color),
+    var(--text-primary-color)
   );
-  @include accent-color-state(
-    "error",
-    "error-default-color",
-    "error-hover-color",
-    "error-active-color"
-  );
-  @include accent-color-state(
-    "warning",
-    "warning-default-color",
-    "warning-hover-color",
-    "warning-active-color"
-  );
-  @include accent-color-state(
-    "success",
-    "success-default-color",
-    "success-hover-color",
-    "success-active-color"
-  );
-  @include accent-color-state(
-    "info",
-    "info-default-color",
-    "info-hover-color",
-    "info-active-color"
-  );
+  @each $color in "error", "warning", "success", "info" {
+    $emphasis: var(--#{$color}-emphasis-color);
+    @include accent-color-state(
+      $color,
+      $emphasis,
+      color-mix(in srgb, $emphasis, var(--text-light-color) 7%),
+      color-mix(in srgb, $emphasis, var(--text-primary-color) 15%)
+    );
+  }
 
   // --- состояния ---
 
@@ -308,7 +359,8 @@ async function handleSideClick(event: MouseEvent) {
     @include focus-ring;
   }
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled="true"] {
     --button-text-color: var(--text-disabled-color);
     --button-accent-color: var(--disabled-background-color);
     --button-border: none;
@@ -317,12 +369,20 @@ async function handleSideClick(event: MouseEvent) {
 
   // Содержимое прячется, а не размонтируется: ширина кнопки не прыгает при
   // включении загрузки.
-  &[is-loading="true"] {
+  &[is-loading] {
     .button__icon,
     .button__label,
     .button__side {
       opacity: 0;
     }
+  }
+}
+
+.button-group {
+  display: inline-flex;
+
+  &__side {
+    margin-inline-start: var(--spacing-02);
   }
 }
 

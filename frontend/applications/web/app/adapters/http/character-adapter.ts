@@ -1,4 +1,4 @@
-import type { ApiClient } from "@starter/api/core";
+import { ApiError, NetworkError, type ApiClient } from "@starter/api/core";
 import {
   exampleSearchResponseSchema,
   exampleViewSchema,
@@ -6,6 +6,7 @@ import {
   type ExampleViewDto,
 } from "@starter/api/gateway";
 
+import { CharacterActionError } from "~/contracts/character";
 import type {
   Character,
   CharacterApi,
@@ -57,9 +58,9 @@ export class HttpCharacterAdapter implements CharacterApi {
   }
 
   async create(draft: CharacterDraft): Promise<Character> {
-    const payload = await this.client.post<unknown>("example", {
-      name: draft.name,
-    });
+    const payload = await this.mutate("Не удалось создать персонажа", () =>
+      this.client.post<unknown>("example", { name: draft.name }),
+    );
 
     return toCharacter(
       parseResponse(exampleViewSchema, payload, "POST /example"),
@@ -67,7 +68,9 @@ export class HttpCharacterAdapter implements CharacterApi {
   }
 
   async rename(id: string, name: string): Promise<Character> {
-    const payload = await this.client.patch<unknown>(`example/${id}`, { name });
+    const payload = await this.mutate("Не удалось сохранить имя", () =>
+      this.client.patch<unknown>(`example/${id}`, { name }),
+    );
 
     return toCharacter(
       parseResponse(exampleViewSchema, payload, `PATCH /example/${id}`),
@@ -75,7 +78,27 @@ export class HttpCharacterAdapter implements CharacterApi {
   }
 
   async remove(id: string): Promise<void> {
-    await this.client.delete<void>(`example/${id}`);
+    await this.mutate("Не удалось удалить персонажа", () =>
+      this.client.delete<void>(`example/${id}`),
+    );
+  }
+
+  private async mutate<T>(
+    message: string,
+    request: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await request();
+    } catch (caught) {
+      if (caught instanceof ApiError || caught instanceof NetworkError) {
+        throw new CharacterActionError(
+          `${message}. Попробуйте ещё раз.`,
+          undefined,
+          { cause: caught },
+        );
+      }
+      throw caught;
+    }
   }
 }
 

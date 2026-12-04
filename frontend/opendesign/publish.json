@@ -1,32 +1,37 @@
 {
   "catalog": [
     "design-system/components.html",
-    "prototypes/app-shell/v1/layout.css",
-    "prototypes/catalog/index.html",
-    "prototypes/catalog/search.html",
-    "prototypes/catalog/catalog.css",
-    "prototypes/catalog/catalog.js"
+    "design-system/catalog.json",
+    "design-system/links.html"
   ],
   "artifacts": {
     "profile": {
-      "entry": "index.html",
+      "entry": "inline-edit.html",
       "files": [
-        "inline-edit.html",
-        "side-panel-edit.html",
         "profile.css",
         "profile.js",
         "v1/view.html",
         "v1/edit.html",
         "v1/invalid.html",
         "v1/invalid-long.html",
+        "v1/saving.html",
+        "v1/name-taken.html",
+        "v1/page-loading.html",
+        "v1/page-error.html",
+        "v1/name-field-taken.html",
+        "v1/name-field.js",
         "v1/profile.css",
-        "v1/profile.js",
-        "v1/tokens.css"
-      ]
+        "v1/profile.js"
+      ],
+      "version": "v1"
     },
     "characters": {
       "entry": "v1/empty-invalid.html",
-      "files": ["v1/create.js", "v1/name-error.html"]
+      "files": [
+        "v1/create.js",
+        "v1/name-error.html"
+      ],
+      "version": "v1"
     },
     "receipt": {
       "entry": "index.html",
@@ -37,7 +42,8 @@
         "v1/component/received.html",
         "v1/screen/queued.html",
         "v1/screen/received.html"
-      ]
+      ],
+      "version": "v1"
     }
   }
 }

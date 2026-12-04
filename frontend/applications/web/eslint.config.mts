@@ -6,4 +6,12 @@ export default [
   ...config,
   ...typed(import.meta.url),
   boundaries(import.meta.url),
+  {
+    files: ["app/components/**/*.vue"],
+    ignores: ["app/components/DesignInspector.client.vue"],
+    rules: {
+      "vue/no-undef-components": "error",
+      "vue/no-undef-properties": ["error", { ignores: [] }],
+    },
+  },
 ];

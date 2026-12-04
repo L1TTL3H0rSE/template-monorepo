@@ -22,8 +22,8 @@ pnpm lint
 
 - Компонент **не знает про роутер и HTTP**. Ссылка приходит через
   `linkComponent` в опциях плагина, данные — через props.
-- Компонент **не ходит в стор приложения**. Собственные сторы пакета
-  (`stores/modals`) обслуживают только UI-механику.
+- Компонент **не ходит в стор приложения**. Открытием `Modal` управляет его
+  потребитель через `v-model:open`.
 - Внутренний хелпер живёт в `src/internal` или рядом с единственным
   потребителем. В `src/index.ts` он не попадает.
 
@@ -33,8 +33,8 @@ pnpm lint
 
 | Файл | Источник |
 |---|---|
-| `src/assets/scss/_breakpoints.scss` | `src/breakpoints.json` |
-| `src/utils/_breakpoints.ts` | `src/breakpoints.json` |
+| `src/assets/scss/_breakpoints.scss` | `src/design-tokens.json` |
+| `src/utils/_breakpoints.ts` | `src/design-tokens.json` |
 | `src/components/index.ts` | содержимое `src/components/*.vue` |
 
 ## Публичная поверхность

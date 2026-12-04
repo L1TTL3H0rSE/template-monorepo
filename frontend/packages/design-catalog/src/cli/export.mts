@@ -1,0 +1,196 @@
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { workspace, projectCatalog } from "./workspace.mts";
+import { readDecision } from "../decision.mts";
+import {
+  catalogData,
+  withPublication,
+  type DesignPublication,
+} from "../model.ts";
+import { sourceFile, validateResources } from "../resources.mts";
+import { publishRevision } from "../revisions.mts";
+
+export function exportDesign(frontend: string, slug?: string) {
+  const root = realpathSync(frontend);
+  const project = workspace(root).project;
+  const manifest: DesignPublication = JSON.parse(
+    readFileSync(join(project, "publish.json"), "utf8"),
+  );
+  const artifacts = Object.entries(manifest.artifacts).filter(
+    ([name]) => slug === undefined || slug === name,
+  );
+  if (slug !== undefined && !artifacts.length) {
+    throw new Error(
+      `Артефакт «${slug}» отсутствует в opendesign/publish.json.`,
+    );
+  }
+  const files = new Set(["design-system/tokens.css"]);
+  let entry = "";
+  for (const [name, artifact] of artifacts) {
+    if (
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name) ||
+      !artifact.entry.endsWith(".html")
+    ) {
+      throw new Error(`Проверьте имя и HTML-файл артефакта «${name}».`);
+    }
+    if (artifact.version !== undefined) {
+      const version = readDecision(
+        join(project, "prototypes", name),
+        artifact.entry,
+      );
+      if (version !== artifact.version) {
+        throw new Error(
+          `publish.json: версия «${name}» должна совпадать с DECISION.md (${version}).`,
+        );
+      }
+    }
+    entry = `prototypes/${name}/${artifact.entry}`;
+    files.add(entry);
+    for (const file of [...artifact.files, ...(artifact.variantFiles ?? [])]) {
+      files.add(`prototypes/${name}/${file}`);
+    }
+  }
+  if (slug === undefined) {
+    files.add("index.html");
+    for (const file of manifest.catalog) {
+      files.add(file);
+    }
+    for (const file of globSync("opendesign-build/**/*", { cwd: project })) {
+      if (statSync(join(project, file)).isFile()) {
+        files.add(file.replaceAll("\\", "/"));
+      }
+    }
+    for (const section of withPublication(projectCatalog(root), manifest)
+      .sections) {
+      const targets = [
+        ...(section.links ?? []).map((link) => link.href),
+        ...section.items.flatMap((item) => [
+          ...Object.values(item.frames),
+          ...Object.values(item.artifacts ?? {}),
+        ]),
+      ];
+      for (const target of targets) {
+        if (
+          !files.has(
+            target.startsWith("opendesign-build/v1/")
+              ? "opendesign-build/frame.html"
+              : target,
+          )
+        ) {
+          throw new Error(`В публикации отсутствует файл витрины: ${target}`);
+        }
+      }
+    }
+  }
+
+  validateResources(project, files);
+  const output =
+    slug === undefined
+      ? join(root, "dist", "design")
+      : join(root, "dist", "design-artifacts", slug);
+  const parent = dirname(output);
+  mkdirSync(parent, { recursive: true });
+  if (realpathSync(parent) !== parent) {
+    throw new Error(`Путь экспорта ведёт через ссылку: ${parent}`);
+  }
+  const staging = mkdtempSync(join(parent, ".design-export-"));
+  const next = join(staging, "next");
+  const previous = join(staging, "previous");
+  try {
+    for (const file of files) {
+      const source = sourceFile(project, file);
+      const destination = join(next, file);
+      mkdirSync(dirname(destination), { recursive: true });
+      if (file === "opendesign-build/catalog-data.js") {
+        writeFileSync(
+          destination,
+          catalogData(
+            projectCatalog(root),
+            manifest,
+            false,
+            process.env.DESIGN_FEEDBACK_ENABLED === "true"
+              ? "/design-feedback/v1"
+              : undefined,
+          ),
+        );
+      } else {
+        copyFileSync(source, destination);
+      }
+    }
+    if (slug === undefined) {
+      const lock = join(parent, ".design-revision-lock");
+      mkdirSync(lock);
+      try {
+        return publishRevision(staging, next, output);
+      } finally {
+        rmSync(lock, { recursive: true });
+      }
+    } else {
+      const url = entry.split("/").map(encodeURIComponent).join("/");
+      writeFileSync(
+        join(next, "index.html"),
+        `<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${url}">
+<title>Просмотр прототипа</title><a href="${url}">Открыть прототип</a></html>
+`,
+      );
+    }
+    // Замена каталога целиком убирает снятые с публикации файлы.
+    if (existsSync(output)) {
+      renameSync(output, previous);
+    }
+    try {
+      renameSync(next, output);
+    } catch (error) {
+      if (existsSync(previous) && !existsSync(output)) {
+        renameSync(previous, output);
+      }
+      throw error;
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+  return output;
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  try {
+    if (process.argv.length > 3) {
+      throw new Error("Запуск: pnpm design:export [имя-артефакта]");
+    }
+    if (!process.argv[2]) {
+      const pnpm = process.env.npm_execpath;
+      if (!pnpm) {
+        throw new Error("Запустите pnpm design:export из frontend/.");
+      }
+      execFileSync(process.execPath, [pnpm, "run", "build:opendesign"], {
+        cwd: process.cwd(),
+        stdio: "inherit",
+      });
+    }
+    console.log(
+      `Каталог для публикации: ${exportDesign(process.cwd(), process.argv[2])}`,
+    );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  }
+}

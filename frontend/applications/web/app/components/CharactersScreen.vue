@@ -6,6 +6,7 @@ import CharacterCard from "./CharacterCard.vue";
 
 import type { Character } from "~/contracts/character";
 import { characterFrame } from "~/utils/designFrames";
+import { designMarkerAttrs, vDesignFrame } from "~/utils/designMarker";
 
 const props = defineProps<{
   items: Pick<Character, "id" | "name" | "status">[];
@@ -15,6 +16,7 @@ const props = defineProps<{
   totalPages: number;
   saving: boolean;
   nameError?: string;
+  createError?: string;
   create: () => Promise<void>;
   remove: (id: string) => Promise<void>;
 }>();
@@ -30,6 +32,9 @@ const listState = computed(() => {
   if (props.error) {
     return "error";
   }
+  if (props.totalPages > 1 && !createOpen.value) {
+    return "paginated";
+  }
   return props.items.length ? "list" : "empty";
 });
 const dialogState = computed(() => {
@@ -42,15 +47,20 @@ const dialogState = computed(() => {
   return props.nameError ? "invalid" : "create";
 });
 
-const dev = import.meta.env.DEV;
+const screen = computed(() =>
+  characterFrame(listState.value, dialogState.value),
+);
 </script>
 
 <template>
-  <section class="characters">
+  <section v-design-frame:screen="{ frame: screen }" class="characters">
     <header class="characters__header">
       <h1 class="characters__title">Персонажи</h1>
       <Button
-        :data-design-frame="dev ? 'components/button/primary' : undefined"
+        v-design-frame="{
+          frame: 'components/button/primary',
+          element: 'create-character',
+        }"
         label="Создать"
         @click="createOpen = true"
       />
@@ -58,7 +68,10 @@ const dev = import.meta.env.DEV;
 
     <TextField
       v-model="search"
-      :data-design-frame="dev ? 'components/text-field/search' : undefined"
+      v-design-frame="{
+        frame: 'components/text-field/search',
+        element: 'character-search',
+      }"
       class="characters__search"
       type="search"
       placeholder="Поиск по имени"
@@ -82,7 +95,10 @@ const dev = import.meta.env.DEV;
       <CharacterCard
         v-for="character in props.items"
         :key="character.id"
-        :data-design-frame="dev ? 'components/card/character' : undefined"
+        v-design-frame="{
+          frame: 'components/card/character',
+          element: `character-card-${character.id}`,
+        }"
         :character="character"
         :remove="props.remove"
       />
@@ -106,20 +122,26 @@ const dev = import.meta.env.DEV;
       />
     </nav>
 
-    <Modal v-model:open="createOpen" title="Новый персонаж">
+    <Modal
+      v-model:open="createOpen"
+      title="Новый персонаж"
+      v-bind="
+        designMarkerAttrs({ frame: screen, element: 'create-character-dialog' })
+      "
+    >
       <TextField
         v-model="name"
-        :data-design-frame="
-          dev
-            ? props.nameError
-              ? 'components/text-field/with-error'
-              : 'components/text-field/required'
-            : undefined
-        "
+        v-design-frame="{
+          frame: props.nameError
+            ? 'components/text-field/with-error'
+            : 'components/text-field/required',
+          element: 'create-character-name',
+        }"
         label="Имя"
         required
         :error="props.nameError"
       />
+      <p v-if="props.createError" role="alert">{{ props.createError }}</p>
       <template #footer>
         <Button
           variant="text"
@@ -128,20 +150,18 @@ const dev = import.meta.env.DEV;
           @click="createOpen = false"
         />
         <Button
+          v-design-frame="{
+            frame: props.saving
+              ? 'components/button/loading'
+              : 'components/button/primary',
+            element: 'submit-character',
+          }"
           label="Создать"
-          :data-design-frame="
-            dev
-              ? props.saving
-                ? 'components/button/loading'
-                : 'components/button/primary'
-              : undefined
-          "
           :loading="props.saving"
           :on-click="props.create"
         />
       </template>
     </Modal>
-    <slot v-if="dev" :screen="characterFrame(listState, dialogState)" />
   </section>
 </template>
 

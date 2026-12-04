@@ -1,26 +1,45 @@
 <script setup lang="ts">
 import { Avatar, Badge, Button, Card } from "@starter/components";
+import { ref } from "vue";
 
-import type { Character } from "~/contracts/character";
+import AppLink from "./AppLink.vue";
+
+import { CharacterActionError, type Character } from "~/contracts/character";
 import { characterStatuses } from "~/utils/characterStatus";
 
-defineProps<{
+const props = defineProps<{
   character: Pick<Character, "id" | "name" | "status">;
   remove: (id: string) => Promise<void>;
 }>();
+
+const removeError = ref("");
+
+async function removeCharacter() {
+  removeError.value = "";
+  try {
+    await props.remove(props.character.id);
+  } catch (caught) {
+    if (!(caught instanceof CharacterActionError)) {
+      throw caught;
+    }
+    removeError.value = caught.message;
+  }
+}
 </script>
 
 <template>
   <Card variant="outlined" padding="compact">
     <div class="character-card__item">
-      <Avatar :name="character.name" size="large" />
+      <Avatar :name="props.character.name" size="large" />
       <div class="character-card__meta">
         <h5 class="character-card__name">
-          <NuxtLink :to="`/characters/${encodeURIComponent(character.id)}`">
-            {{ character.name }}
-          </NuxtLink>
+          <AppLink
+            :to="`/characters/${encodeURIComponent(props.character.id)}`"
+          >
+            {{ props.character.name }}
+          </AppLink>
         </h5>
-        <Badge subtle v-bind="characterStatuses[character.status]" />
+        <Badge subtle v-bind="characterStatuses[props.character.status]" />
       </div>
     </div>
     <template #footer>
@@ -29,8 +48,11 @@ defineProps<{
         color="error"
         size="small"
         label="Удалить"
-        :on-click="() => remove(character.id)"
+        :on-click="removeCharacter"
       />
+      <p v-if="removeError" class="character-card__error" role="alert">
+        {{ removeError }}
+      </p>
     </template>
   </Card>
 </template>
@@ -48,6 +70,11 @@ defineProps<{
     flex-direction: column;
     gap: var(--spacing-02);
     min-width: 0;
+  }
+
+  &__error {
+    margin: 0;
+    color: var(--error-emphasis-color);
   }
 
   &__name {

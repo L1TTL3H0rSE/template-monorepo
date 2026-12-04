@@ -7,6 +7,7 @@ export type TextFieldProps = {
   label?: string;
   placeholder?: string;
   hint?: string;
+  instruction?: string;
   error?: string;
   size?: TextFieldSize;
   type?: "text" | "email" | "password" | "search" | "url";
@@ -26,7 +27,17 @@ const model = defineModel<string>({ default: "" });
 
 const inputId = useId();
 
-const describedById = computed(() => `${inputId}-description`);
+const descriptionId = `${inputId}-description`;
+const instructionId = `${inputId}-instruction`;
+const describedBy = computed(
+  () =>
+    [
+      props.instruction && instructionId,
+      (props.error || props.hint) && descriptionId,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined,
+);
 const hasError = computed(() => Boolean(props.error));
 </script>
 
@@ -57,8 +68,16 @@ const hasError = computed(() => Boolean(props.error));
       :required="props.required"
       :maxlength="props.maxlength"
       :aria-invalid="hasError || undefined"
-      :aria-describedby="props.hint || props.error ? describedById : undefined"
+      :aria-describedby="describedBy"
     />
+
+    <p
+      v-if="props.instruction"
+      :id="instructionId"
+      class="text-field__instruction"
+    >
+      {{ props.instruction }}
+    </p>
 
     <!--
       Подсказка и ошибка живут в одном узле с общим id: скринридер объявляет
@@ -67,7 +86,7 @@ const hasError = computed(() => Boolean(props.error));
     -->
     <p
       v-if="props.hint || props.error"
-      :id="describedById"
+      :id="descriptionId"
       class="text-field__description"
       :role="hasError ? 'alert' : undefined"
     >
@@ -125,10 +144,15 @@ const hasError = computed(() => Boolean(props.error));
     }
   }
 
+  &__instruction,
   &__description {
     margin: 0;
     color: var(--field-description-color);
     @include typography(p-s);
+  }
+
+  &__instruction {
+    color: var(--text-secondary-color);
   }
 
   &[size="large"] {
@@ -149,7 +173,7 @@ const hasError = computed(() => Boolean(props.error));
   &[invalid] {
     --field-border-color: var(--error-default-color);
     --field-accent-color: var(--error-default-color);
-    --field-description-color: var(--error-default-color);
+    --field-description-color: var(--error-emphasis-color);
   }
 }
 </style>

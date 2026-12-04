@@ -8,7 +8,7 @@
     "node": "^22.18.0 || >=24"
   },
   "scripts": {
-    "build:local": "pnpm --filter @starter/shared build && pnpm --filter @starter/api build && pnpm --filter @starter/components build:local && pnpm check:packages",
+    "build:local": "pnpm --filter @starter/shared build && pnpm --filter @starter/api build && pnpm --filter @starter/components build:local && pnpm --filter @starter/design-catalog build && pnpm check:packages",
     "dev": "pnpm build:local && pnpm --filter @starter/web dev",
     "build": "pnpm build:local && pnpm --filter @starter/web build",
     "lint": "pnpm lint:tooling && pnpm -r --if-present lint",
@@ -22,11 +22,13 @@
     "test:coverage": "pnpm -r --if-present test:coverage",
     "check:dist": "node scripts/dist-fresh.mts check",
     "check:packages": "node scripts/check-packages.mts",
-    "build:opendesign": "pnpm build:local && pnpm --filter @starter/web build:opendesign",
-    "design:setup": "pnpm build:opendesign && node scripts/design-setup.mts",
-    "design:publish": "node scripts/design-publish.mts",
-    "design:export": "pnpm build:opendesign && node scripts/design-export.mts",
-    "design:new": "node scripts/design-new.mts"
+    "build:opendesign": "pnpm build:local && pnpm design:prepare && pnpm --filter @starter/web build:opendesign",
+    "design:prepare": "pnpm --filter @starter/components exec node scripts/prepare-design-system.mts",
+    "design:setup": "pnpm build:opendesign && node packages/design-catalog/src/cli/setup.mts",
+    "design:publish": "node packages/design-catalog/src/cli/publish.mts",
+    "design:export": "node packages/design-catalog/src/cli/export.mts",
+    "design:new": "node packages/design-catalog/src/cli/new.mts",
+    "design:dev": "pnpm --filter @starter/web exec vite --config design/vite.config.ts"
   },
   "devDependencies": {
     "@types/node": "catalog:",

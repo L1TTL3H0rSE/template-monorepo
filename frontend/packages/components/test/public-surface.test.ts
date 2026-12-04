@@ -24,8 +24,6 @@ const ALLOWED_NON_COMPONENT_EXPORTS = [
   "useCustomBreakpoints",
   "useDisclosure",
   "useMappedModel",
-  // stores
-  "useModalsStore",
   // utils
   "breakpoints",
   "isBrowser",

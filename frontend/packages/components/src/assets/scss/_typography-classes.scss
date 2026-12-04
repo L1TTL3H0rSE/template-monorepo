@@ -1,0 +1,23 @@
+// Сгенерировано из src/design-tokens.json. Измените токен и запустите pnpm generate.
+
+@use "./typography-api" as *;
+
+.type-h-1 { @include typography(h-1); }
+.type-h-2 { @include typography(h-2); }
+.type-h-3 { @include typography(h-3); }
+.type-h-4 { @include typography(h-4); }
+.type-h-5 { @include typography(h-5); }
+.type-h-6 { @include typography(h-6); }
+.type-h-st-1 { @include typography(h-st-1); }
+.type-h-st-2 { @include typography(h-st-2); }
+.type-p-l { @include typography(p-l); }
+.type-p-primary { @include typography(p-primary); }
+.type-p-m { @include typography(p-m); }
+.type-p-s { @include typography(p-s); }
+.type-captions { @include typography(captions); }
+.type-forms-input-l { @include typography(forms-input-l); }
+.type-forms-input-m { @include typography(forms-input-m); }
+.type-forms-input-s { @include typography(forms-input-s); }
+.type-forms-button-l { @include typography(forms-button-l); }
+.type-forms-button-m { @include typography(forms-button-m); }
+.type-forms-button-s { @include typography(forms-button-s); }

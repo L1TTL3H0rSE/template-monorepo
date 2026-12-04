@@ -18,5 +18,16 @@
       <p class="text-field__description" id="error" role="alert">Минимум 2 символа</p>
     </div>
   </main>
+  <script>
+    const field = document.querySelector(".text-field");
+    const input = document.getElementById("name");
+    const description = document.getElementById("error");
+    input.addEventListener("input", () => {
+      field.removeAttribute("invalid");
+      input.removeAttribute("aria-invalid");
+      description.removeAttribute("role");
+      description.textContent = "От 2 до 60 символов";
+    }, { once: true });
+  </script>
 </body>
 </html>

@@ -1,0 +1,48 @@
+import type { FrameGroup } from "@starter/design-catalog/model";
+
+import {
+  characterListStates,
+  listLabels,
+  dialogLabels,
+} from "./characterStates.ts";
+
+export default {
+  group: "screens/characters",
+  section: "screens",
+  title: "Персонажи",
+  description:
+    "Поиск по имени, карточки персонажей и форма создания. Пагинация и отказ удаления доступны в Vue.",
+  order: 0,
+  width: 1000,
+  height: 630,
+  states: Object.fromEntries(
+    Object.entries(characterListStates).map(([id, { list, dialog }]) => [
+      id,
+      dialog === "closed"
+        ? listLabels[list]
+        : listLabels[list] + " · " + dialogLabels[dialog],
+    ]),
+  ),
+  keys: Object.fromEntries(
+    Object.entries(characterListStates).map(([id, { list, dialog }]) => [
+      id,
+      list + "/" + dialog,
+    ]),
+  ),
+  artifacts: { "empty-invalid": "prototypes/characters/v1/empty-invalid.html" },
+  activeRoute: "/characters",
+  routes: { "/characters": { state: "list" } },
+  controls: [
+    {
+      label: "Список",
+      options: Object.entries(listLabels).map(([id, label]) => ({ id, label })),
+    },
+    {
+      label: "Диалог",
+      options: Object.entries(dialogLabels).map(([id, label]) => ({
+        id,
+        label,
+      })),
+    },
+  ],
+} satisfies FrameGroup;

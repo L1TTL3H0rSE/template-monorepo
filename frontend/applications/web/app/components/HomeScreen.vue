@@ -1,10 +1,16 @@
 <script lang="ts" setup>
 import { Card } from "@starter/components";
-const dev = import.meta.env.DEV;
+
+import AppLink from "./AppLink.vue";
+
+import { vDesignFrame } from "~/utils/designMarker";
 </script>
 
 <template>
-  <section class="home">
+  <section
+    v-design-frame:screen="{ frame: 'screens/home/default' }"
+    class="home"
+  >
     <h1 class="home__title">Шаблон проекта</h1>
     <p class="home__lead">
       Go-бэкенд, pnpm-workspace, дизайн-система с OpenDesign и Nuxt-приложение.
@@ -13,7 +19,10 @@ const dev = import.meta.env.DEV;
 
     <div class="home__cards">
       <Card
-        :data-design-frame="dev ? 'components/card/elevated' : undefined"
+        v-design-frame="{
+          frame: 'components/card/elevated',
+          element: 'design-system-card',
+        }"
         title="Дизайн-система"
       >
         <p>
@@ -28,7 +37,7 @@ const dev = import.meta.env.DEV;
           провайдера через переменную окружения.
         </p>
         <template #footer>
-          <NuxtLink to="/characters">Открыть пример</NuxtLink>
+          <AppLink to="/characters">Открыть пример</AppLink>
         </template>
       </Card>
 

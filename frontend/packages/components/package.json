@@ -10,11 +10,13 @@
       "import": "./dist/index.js"
     },
     "./styles": "./dist/style.css",
+    "./design-tokens": "./src/design-tokens.generated.json",
     "./scss/*": "./src/assets/scss/*"
   },
   "files": [
     "dist",
-    "src/assets/scss"
+    "src/assets/scss",
+    "src/design-tokens.generated.json"
   ],
   "sideEffects": [
     "*.css",
@@ -25,7 +27,7 @@
     "build:local": "pnpm generate && vite build --minify false && pnpm build:types && node ../../scripts/check-import-output.mts dist && node ../../scripts/dist-fresh.mts write",
     "build:watch": "pnpm build:local && vite build --watch --minify false --emptyOutDir false",
     "build:types": "vue-tsc --declaration --emitDeclarationOnly -p tsconfig.types.json && resolve-tspaths -p tsconfig.types.json && node scripts/normalize-declarations.mts",
-    "generate": "node scripts/generate-breakpoints.mts && node scripts/generate-component-index.mts",
+    "generate": "node scripts/generate-tokens.mts && node scripts/generate-component-index.mts",
     "typecheck": "vue-tsc --noEmit -p tsconfig.lint.json",
     "test": "vitest run",
     "lint": "eslint .",
@@ -33,24 +35,26 @@
     "test:coverage": "vitest run --coverage"
   },
   "peerDependencies": {
-    "pinia": "^3.0.0",
     "vue": "^3.5.0"
   },
   "devDependencies": {
     "@starter/eslint-config": "workspace:*",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
+    "@vitest/browser-playwright": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vue/test-utils": "catalog:",
     "eslint": "catalog:",
     "happy-dom": "catalog:",
-    "pinia": "catalog:",
+    "playwright": "catalog:",
     "resolve-tspaths": "catalog:",
     "sass-embedded": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
     "vue": "catalog:",
-    "vue-tsc": "catalog:"
+    "vue-component-meta": "catalog:",
+    "vue-tsc": "catalog:",
+    "@starter/design-catalog": "workspace:*"
   }
 }

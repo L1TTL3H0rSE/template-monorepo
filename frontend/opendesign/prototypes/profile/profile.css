@@ -16,7 +16,7 @@ h1 {
 }
 
 h2 {
-  font-size: 1.125rem;
+  font-size: var(--type-h-5-font-size);
   line-height: 1.3;
 }
 
@@ -50,7 +50,7 @@ a { color: var(--link-default-color); }
 .comparison__variant {
   overflow: hidden;
   border: 1px solid var(--divider-default-color);
-  border-radius: 1rem;
+  border-radius: var(--radius-large);
   background: var(--background-light-color);
 }
 
@@ -64,7 +64,7 @@ a { color: var(--link-default-color); }
   border-bottom: 1px solid var(--divider-default-color);
 }
 
-.comparison__header a { font-size: 0.875rem; }
+.comparison__header a { font-size: var(--type-p-m-font-size); }
 
 .comparison iframe {
   display: block;
@@ -90,7 +90,7 @@ a { color: var(--link-default-color); }
   gap: var(--spacing-06);
   padding: clamp(1rem, 3vw, 2rem);
   border: 1px solid var(--divider-default-color);
-  border-radius: 0.75rem;
+  border-radius: var(--radius-large);
   background: var(--background-light-color);
 }
 
@@ -149,7 +149,7 @@ a { color: var(--link-default-color); }
 .profile__card #editor {
   max-width: 28rem;
   padding: var(--spacing-05);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-medium);
   background: var(--primary-light-color);
 }
 

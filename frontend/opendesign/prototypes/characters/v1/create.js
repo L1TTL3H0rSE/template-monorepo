@@ -5,10 +5,19 @@ const error = document.querySelector("#name-error");
 const search = document.querySelector("#search");
 const records = document.querySelector("#records");
 const names = [];
+const open = document.querySelector("#open");
 
-function showError(invalid) {
+function showError(message) {
+  const invalid = Boolean(message);
   nameInput.closest(".text-field").toggleAttribute("invalid", invalid);
-  nameInput.setAttribute("aria-invalid", String(invalid));
+  if (invalid) {
+    nameInput.setAttribute("aria-invalid", "true");
+    nameInput.setAttribute("aria-describedby", "name-error");
+  } else {
+    nameInput.removeAttribute("aria-invalid");
+    nameInput.removeAttribute("aria-describedby");
+  }
+  error.textContent = message;
   error.hidden = !invalid;
 }
 
@@ -25,22 +34,39 @@ function renderList() {
 }
 
 search.addEventListener("input", renderList);
-document.querySelector("#open").addEventListener("click", () => {
+nameInput.addEventListener("input", () => showError(""));
+open.addEventListener("click", () => {
   form.reset();
-  showError(false);
+  showError("");
   dialog.showModal();
 });
-document.querySelector("#cancel").addEventListener("click", () => dialog.close());
+function closeDialog() {
+  dialog.close();
+  open.focus();
+}
+
+dialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeDialog();
+});
+dialog.addEventListener("click", (event) => {
+  const { left, right, top, bottom } = dialog.getBoundingClientRect();
+  if (event.target === dialog && (event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom)) {
+    closeDialog();
+  }
+});
+document.querySelector("#close").addEventListener("click", closeDialog);
+document.querySelector("#cancel").addEventListener("click", closeDialog);
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   const name = nameInput.value.trim();
-  if (name.length < 2) {
-    showError(true);
+  if (name.length < 2 || name.length > 60) {
+    showError(name.length < 2 ? "Минимум 2 символа" : "Максимум 60 символов");
     nameInput.focus();
     return;
   }
   names.unshift(name);
   renderList();
-  dialog.close();
+  closeDialog();
 });
 dialog.showModal();

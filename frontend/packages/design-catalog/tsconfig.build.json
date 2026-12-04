@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true
+  },
+  "files": ["src/feedback.ts", "src/designScreenshot.ts", "src/urls.ts"]
+}

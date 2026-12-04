@@ -1,0 +1,11 @@
+// Сгенерировано из src/design-tokens.json. Измените токен и запустите pnpm generate.
+
+@use "./breakpoints" as *;
+
+@media (max-width: $breakpoint-tablet) {
+  .prototype-page__header-inner {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--spacing-04);
+  }
+}

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Имя уже занято</title>
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
+  <link rel="stylesheet" href="profile.css">
+  <script src="name-field.js" defer></script>
+</head>
+<body>
+  <main class="profile__field-sample">
+    <div class="text-field" data-design-element="profile-name" invalid>
+      <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
+      <input class="text-field__input" id="name" name="name" required value="Аргус Филч" aria-invalid="true" aria-describedby="name-instruction name-error">
+      <p class="text-field__instruction" id="name-instruction">От 2 до 60 символов</p>
+      <p class="text-field__description profile__error" id="name-error" role="alert">Это имя уже занято. Введите другое.</p>
+    </div>
+  </main>
+</body>
+</html>

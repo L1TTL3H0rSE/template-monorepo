@@ -15,7 +15,12 @@ const componentsDir = resolve(here, "../src/components");
 const target = resolve(componentsDir, "index.ts");
 
 const files = readdirSync(componentsDir)
-  .filter((name) => name.endsWith(".vue") && !name.startsWith("_"))
+  .filter(
+    (name) =>
+      name.endsWith(".vue") &&
+      !name.endsWith(".frame.vue") &&
+      !name.startsWith("_"),
+  )
   // localeCompare с явной локалью "en", а не голый .sort() и не сравнение по
   // умолчанию: порядок readdir зависит от файловой системы, а сортировка без
   // локали — от локали машины. Разный порядок даёт разный сгенерированный

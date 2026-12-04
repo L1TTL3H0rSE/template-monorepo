@@ -54,8 +54,13 @@ catalog:
   zod: ^4.4.3
 
   # сборка пакетов
+  html-to-image: 1.11.13
+  parse5: ^8.0.0
+  postcss: 8.5.26
+  postcss-value-parser: 4.2.0
   vite: ^8.2.1
   '@vitejs/plugin-vue': ^6.0.8
+  vue-component-meta: ^3.3.10
   vue-tsc: ^3.3.10
   resolve-tspaths: ^0.8.23
 
@@ -73,6 +78,8 @@ catalog:
 
   # тесты
   vitest: ^4.1.10
+  '@vitest/browser-playwright': 4.1.10
   '@vitest/coverage-v8': ^4.1.10
   '@vue/test-utils': ^2.4.11
   happy-dom: ^20.11.2
+  playwright: 1.58.2

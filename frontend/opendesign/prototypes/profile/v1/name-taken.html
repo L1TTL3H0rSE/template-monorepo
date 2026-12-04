@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Профиль персонажа · Имя уже занято</title>
+  <link rel="stylesheet" href="../../../design-system/tokens.css">
+  <link rel="stylesheet" href="profile.css">
+  <script src="profile.js" defer></script>
+</head>
+<body data-state="name-taken">
+  <!-- page-content -->
+  <main class="profile">
+    <article class="profile__card">
+      <p class="profile__label">Персонаж</p>
+      <div class="profile__identity">
+        <span class="avatar" size="large"><span class="avatar__fallback" id="initials" aria-hidden="true">ЭП</span></span>
+        <h1 id="character-name">Эйра Полуночная</h1>
+      </div>
+      <button class="button" type="button" id="rename" size="medium" variant="outlined" color="primary" aria-controls="editor" hidden>
+        <span class="button__label">Переименовать</span>
+      </button>
+      <section id="editor" aria-labelledby="editor-title">
+        <h2 id="editor-title">Редактирование имени</h2>
+        <form novalidate>
+          <div class="text-field" data-design-element="profile-name">
+            <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
+            <input class="text-field__input" id="name" name="name" required aria-describedby="name-instruction">
+            <p class="text-field__instruction" id="name-instruction">От 2 до 60 символов</p>
+            <p class="text-field__description profile__error" id="name-error" role="alert" hidden></p>
+          </div>
+          <div class="profile__actions">
+            <button class="button" type="submit" size="medium" color="primary"><span class="button__label">Сохранить</span></button>
+            <button class="button" type="button" id="cancel" size="medium" variant="outlined" color="secondary"><span class="button__label">Отмена</span></button>
+          </div>
+        </form>
+      </section>
+      <dl class="profile__details">
+        <div><dt>Статус</dt><dd><span class="badge" tone="success" subtle>Опубликован</span></dd></div>
+        <div><dt>Дата создания</dt><dd><time datetime="2026-03-02T10:00:00Z">2 марта 2026</time></dd></div>
+      </dl>
+      <p class="profile__notice" id="notice" role="status"></p>
+    </article>
+  </main>
+</body>
+</html>

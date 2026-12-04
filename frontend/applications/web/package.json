@@ -14,12 +14,13 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test:coverage": "vitest run --coverage",
-    "build:opendesign": "vite build --config design/vite.config.ts && vite build --config design/catalog/vite.config.ts"
+    "build:opendesign": "vite build --config design/vite.config.ts"
   },
   "dependencies": {
     "@pinia/nuxt": "catalog:",
     "@starter/api": "workspace:*",
     "@starter/components": "workspace:*",
+    "@starter/design-catalog": "workspace:*",
     "@starter/shared": "workspace:*",
     "@vueuse/core": "catalog:",
     "@vueuse/nuxt": "catalog:",
