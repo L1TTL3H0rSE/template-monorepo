@@ -834,6 +834,10 @@
           "url": "components.html#text-field-with-hint"
         },
         {
+          "id": "with-error",
+          "url": "components.html#text-field-with-error"
+        },
+        {
           "id": "required",
           "url": "components.html#text-field-required"
         },

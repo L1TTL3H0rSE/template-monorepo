@@ -2,6 +2,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -50,7 +51,12 @@ ${content}
 </html>
 `;
   const frontend = process.cwd();
-  const dir = join(workspace(frontend).project, "prototypes", slug);
+  const parent = join(workspace(frontend).project, "prototypes");
+  mkdirSync(parent, { recursive: true });
+  if (realpathSync(parent) !== parent) {
+    throw new Error("Каталог прототипов ведёт через ссылку: " + parent);
+  }
+  const dir = join(parent, slug);
   const envFile = workspace(frontend).env;
   const setting = existsSync(envFile)
     ? parseEnv(readFileSync(envFile, "utf8")).NUXT_PUBLIC_OPENDESIGN_PROJECT_URL

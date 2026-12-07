@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 export default defineNuxtConfig({
   ssr: false,
   compatibilityDate: "2025-07-15",
@@ -11,7 +13,9 @@ export default defineNuxtConfig({
     },
   ],
 
-  modules: ["@pinia/nuxt", "@vueuse/nuxt", "./design/nuxt"],
+  modules: ["@pinia/nuxt", "@vueuse/nuxt", "@starter/design-catalog/nuxt"],
+
+  alias: { "#screens": fileURLToPath(new URL("./screens", import.meta.url)) },
 
   css: ["@starter/components/styles"],
 

@@ -88,8 +88,7 @@ function sameValue(left: unknown, right: unknown): boolean {
  *    на экране после успеха;
  *  - `isDirty` даёт основание предупредить о несохранённых изменениях.
  *
- * Валидация сюда не входит намеренно: правила описываются схемой (zod) рядом с
- * контрактом домена, а не расползаются по компонентам.
+ * Правила валидации выбирает вызывающая форма.
  */
 export function useFormState<T extends object>(initial: T): FormState<T> {
   const baseline = shallowRef(copyValue(initial));

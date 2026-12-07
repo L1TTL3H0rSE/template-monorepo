@@ -41,11 +41,11 @@ export async function checkExports(directory: string) {
   return failures;
 }
 
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+export async function checkPackages(selected?: Set<string>) {
   for (const directory of libraryPackages()) {
+    if (selected && !selected.has(directory)) {
+      continue;
+    }
     assertFresh(directory);
     const failures = [
       ...checkImportOutput(join(directory, "dist")),
@@ -55,4 +55,11 @@ if (
       throw new Error(failures.join("\n"));
     }
   }
+}
+
+if (
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  await checkPackages();
 }

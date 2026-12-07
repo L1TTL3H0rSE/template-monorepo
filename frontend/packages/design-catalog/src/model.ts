@@ -1,6 +1,8 @@
 import { isArtifactHtmlPath } from "./urls.ts";
 
 export interface FrameGroup {
+  source?: string;
+  fixtureSource?: string;
   group: string;
   section: string;
   title: string;
@@ -61,6 +63,8 @@ export interface DesignPublication {
       entry: string;
       files: string[];
       variantFiles?: string[];
+      states?: Record<string, string>;
+      labels?: Record<string, string>;
       title?: string;
       version?: string;
     }
@@ -316,14 +320,45 @@ export function withPublication(
   for (const [slug, artifact] of Object.entries(publication.artifacts)) {
     const file = "prototypes/" + slug + "/" + artifact.entry;
     if (artifact.title && !catalogUses(catalog, file)) {
+      const states = Object.entries(artifact.states ?? {});
+      for (const [id, path] of states) {
+        if (
+          !/^[a-z0-9][a-z0-9-]*$/u.test(id) ||
+          ![
+            artifact.entry,
+            ...artifact.files,
+            ...(artifact.variantFiles ?? []),
+          ].includes(path) ||
+          !isArtifactHtmlPath("prototypes/" + slug + "/" + path)
+        ) {
+          throw new Error("Не опубликован HTML состояния " + slug + "/" + id);
+        }
+      }
       prototypes.push({
         id: "published/" + slug,
         title: artifact.title,
         description: "",
         width: 1000,
         height: 630,
-        controls: [],
-        frames: { "": file },
+        controls: states.length
+          ? [
+              {
+                label: "Состояние",
+                options: states.map(([id]) => ({
+                  id,
+                  label: artifact.labels?.[id] ?? id,
+                })),
+              },
+            ]
+          : [],
+        frames: states.length
+          ? Object.fromEntries(
+              states.map(([id, path]) => [
+                id,
+                "prototypes/" + slug + "/" + path,
+              ]),
+            )
+          : { "": file },
       });
     }
   }

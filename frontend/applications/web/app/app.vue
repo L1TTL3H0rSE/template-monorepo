@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { provide } from "vue";
 
-import { designMarkersEnabled } from "~/utils/designMarker";
+import { designMarkersEnabled } from "#screens/ui/designMarker";
 import { designToolsOptions } from "~/utils/designTools";
 
 const designTools = designToolsOptions(

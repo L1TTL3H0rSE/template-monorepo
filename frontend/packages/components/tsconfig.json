@@ -9,6 +9,7 @@
     "types": ["node", "vite/client"]
   },
   "include": [
+    "design/**/*",
     "src/**/*.ts",
     "src/**/*.d.ts",
     "src/**/*.vue",

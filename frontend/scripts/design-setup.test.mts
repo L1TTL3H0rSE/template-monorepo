@@ -8,6 +8,7 @@ import { basename, join } from "node:path";
 import { test } from "node:test";
 import { parseEnv } from "node:util";
 
+import { designAppFixture } from "./fixtures/design-app.mts";
 import { setup, updateEnv } from "../packages/design-catalog/src/cli/setup.mts";
 
 const key = "NUXT_PUBLIC_OPENDESIGN_PROJECT_URL";
@@ -44,19 +45,9 @@ test("регистрирует папку и систему один раз, з�
   const root = await mkdtemp(join(tmpdir(), "design-setup-"));
   context.after(() => rm(root, { recursive: true, force: true }));
   const frontend = join(root, "frontend");
-  await mkdir(frontend, { recursive: true });
-  await writeFile(
-    join(frontend, "design.config.json"),
-    JSON.stringify({
-      project: "opendesign",
-      env: "applications/web/.env",
-      catalog: "unused.ts",
-    }),
-  );
-  const folder = join(frontend, "opendesign");
+  const { app: web, project: folder } = designAppFixture(frontend);
   const source = join(folder, "design-system");
   const build = join(folder, "opendesign-build");
-  const web = join(frontend, "applications", "web");
   const env = join(web, ".env");
   const tokens = join(source, "tokens.css");
   await Promise.all(

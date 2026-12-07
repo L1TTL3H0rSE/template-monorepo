@@ -40,7 +40,9 @@ const styles = ["/* " + banner + " */", compileStylesheet("tokens.scss")];
 const catalog = [];
 const sections = [];
 const project = new URL("../", target);
-const frameGroups = discoverFrames([fileURLToPath(source)]);
+const frameGroups = discoverFrames([
+  fileURLToPath(new URL("../design/frames/", import.meta.url)),
+]);
 for (const file of componentFiles) {
   const name = file.slice(0, -4);
   const contract = components[name];

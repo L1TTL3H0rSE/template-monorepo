@@ -29,7 +29,9 @@
     "./discover": "./src/discover.mts",
     "./catalog/states": "./src/catalog/states.ts",
     "./vite": "./src/vite.mts",
-    "./registry": "./src/registry.ts"
+    "./registry": "./src/registry.ts",
+    "./nuxt": "./src/nuxt.mts",
+    "./project-catalog": "./src/project-catalog.mts"
   },
   "dependencies": {
     "html-to-image": "catalog:",
@@ -45,10 +47,13 @@
     "@axe-core/playwright": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
     "zod": "catalog:",
+    "nuxt": "catalog:",
+    "sass-embedded": "catalog:",
     "@starter/eslint-config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "playwright": "catalog:",
+    "prettier": "catalog:",
     "typescript": "catalog:",
     "vue-tsc": "catalog:"
   }

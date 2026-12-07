@@ -6,8 +6,8 @@ import {
 } from "@starter/design-catalog/urls";
 import { describe, expect, it } from "vitest";
 
-import { characterListStates } from "../../../../opendesign/prototypes/characters/v2/scenarios.ts";
 import { catalog, descriptors } from "../../design/catalog";
+import { characterListStates } from "../../opendesign/prototypes/characters/v2/scenarios.ts";
 
 import { characterFrame } from "~/utils/designFrames";
 

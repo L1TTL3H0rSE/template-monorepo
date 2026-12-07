@@ -4,7 +4,7 @@ import { page, userEvent } from "vitest/browser";
 import { h, nextTick, ref } from "vue";
 
 import "../src/assets/scss/global.scss";
-import ModalFrame from "../src/components/Modal.frame.vue";
+import ModalFrame from "../design/frames/Modal.frame.vue";
 import Modal from "../src/components/Modal.vue";
 
 enableAutoUnmount(afterEach);

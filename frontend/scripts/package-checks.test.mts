@@ -99,6 +99,21 @@ test("dist freshness includes source, compiler inputs and missing stamps", (t) =
   ]) {
     writeFileSync(join(root, file), "original");
   }
+  const dependency = join(root, "packages/widgets");
+  mkdirSync(join(dependency, "dist"), { recursive: true });
+  writeFileSync(
+    join(dependency, "package.json"),
+    JSON.stringify({ name: "widgets", scripts: { build: "tsc" } }),
+  );
+  writeFileSync(
+    join(pkg, "package.json"),
+    JSON.stringify({ name: "lib", dependencies: { widgets: "workspace:*" } }),
+  );
+  const stamp = join(dependency, "dist/.build-hash");
+  writeFileSync(stamp, "before");
+  writeFileSync(join(pkg, "dist/.build-hash"), fingerprint(pkg));
+  writeFileSync(stamp, "after");
+  assert.throws(() => assertFresh(pkg), /устарел/);
   const source = join(pkg, "src/index.ts");
   writeFileSync(source, "export const value = 1;");
   assert.throws(() => assertFresh(pkg), /устарел/);

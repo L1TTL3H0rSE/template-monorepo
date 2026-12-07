@@ -108,7 +108,7 @@ onErrorCaptured((reason) => {
   <main v-else-if="playground" class="sample">
     <component :is="playground" />
   </main>
-  <component :is="shell" v-else-if="entry.descriptor.activeRoute"
+  <component :is="shell" v-else-if="shell && entry.descriptor.activeRoute"
     ><component
       :is="entry.component"
       :key="id"

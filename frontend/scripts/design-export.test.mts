@@ -15,26 +15,19 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { designAppFixture } from "./fixtures/design-app.mts";
 import { exportDesign } from "../packages/design-catalog/src/cli/export.mts";
 import { authoredStylesheets } from "../packages/design-catalog/src/resources.mts";
 import { cssTokenViolations } from "../packages/design-catalog/src/styleTokens.mts";
 
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "design-export-"));
-  const source = join(root, "opendesign");
+  const { project: source } = designAppFixture(root);
   function write(file: string, value: string) {
     const path = join(source, file);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, value);
   }
-  writeFileSync(
-    join(root, "design.config.json"),
-    JSON.stringify({
-      project: "opendesign",
-      env: ".env",
-      catalog: "catalog.cjs",
-    }),
-  );
   write("design-system/tokens.css", ":root {}");
   const resources = {
     "nested.html":
@@ -69,11 +62,11 @@ function fixture() {
     );
   }
   manifest();
-  return { root, manifest, write };
+  return { root, source, manifest, write };
 }
 
 test("проверка стилей обходит утверждённые страницы, iframe и импорты CSS", (t) => {
-  const { root, write } = fixture();
+  const { root, source, write } = fixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));
   write(
     "prototypes/profile/view.html",
@@ -88,7 +81,7 @@ test("проверка стилей обходит утверждённые ст
   );
   const violations: string[] = [];
   const styles = authoredStylesheets(
-    realpathSync(join(root, "opendesign")),
+    realpathSync(source),
     ["prototypes/profile/view.html"],
     (file) => file.endsWith("/archived.css"),
     (file, css) => violations.push(...cssTokenViolations(file, css)),
@@ -106,7 +99,6 @@ test("проверка стилей обходит утверждённые ст
 test("оба режима экспорта требуют версию и выбранный вариант из DECISION.md", (t) => {
   const { root, manifest, write } = fixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, "catalog.cjs"), "exports.catalog = {sections: []}");
   write("index.html", "Витрина");
   function decision(entry: string, version: string) {
     write(
@@ -136,16 +128,8 @@ test("оба режима экспорта требуют версию и выб
 
 test("публикует только выбранные файлы и сохраняет прошлую сборку при ошибке", (t) => {
   const root = mkdtempSync(join(tmpdir(), "design-export-"));
-  writeFileSync(
-    join(root, "design.config.json"),
-    JSON.stringify({
-      project: "opendesign",
-      env: "applications/web/.env",
-      catalog: "unused.ts",
-    }),
-  );
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const source = join(root, "opendesign");
+  const { project: source } = designAppFixture(root);
   const profile = join(source, "prototypes", "profile");
   mkdirSync(profile, { recursive: true });
   mkdirSync(join(source, "design-system"));
@@ -236,7 +220,7 @@ if (errors.length) throw new Error("Ошибка компиляции Vue: " + e
     encoding: "utf8",
   });
   assert.match(result, /Каталог для публикации:/u);
-  const output = join(root, "dist/design-artifacts/profile");
+  const output = join(root, "dist/design-artifacts/web/profile");
   assert.match(
     readFileSync(join(output, "index.html"), "utf8"),
     /prototypes\/profile\/view\.html/u,
@@ -271,7 +255,6 @@ for (const [file, owner] of [
 test("одинаковый экспорт сохраняет SHA; новая ревизия не меняет HTML, CSS, фон, шрифт и картинку прежней", (t) => {
   const { root, write } = fixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, "catalog.cjs"), "exports.catalog = {sections: []}");
   write(
     "index.html",
     '<script src="opendesign-build/catalog-data.js"></script>',
@@ -303,7 +286,7 @@ test("одинаковый экспорт сохраняет SHA; новая р�
     original,
   );
   const index = JSON.parse(
-    readFileSync(join(root, "dist/design/revisions.json"), "utf8"),
+    readFileSync(join(root, "dist/design/web/revisions.json"), "utf8"),
   );
   const firstId = first.split(/[\\/]/u).at(-1);
   const secondId = second.split(/[\\/]/u).at(-1);
@@ -312,8 +295,9 @@ test("одинаковый экспорт сохраняет SHA; новая р�
     revisions: [firstId, secondId].sort(),
   });
   assert.ok(
-    readFileSync(join(root, "dist/design/latest/index.html"), "utf8").includes(
-      `../rev/${secondId}/index.html`,
-    ),
+    readFileSync(
+      join(root, "dist/design/web/latest/index.html"),
+      "utf8",
+    ).includes(`../rev/${secondId}/index.html`),
   );
 });

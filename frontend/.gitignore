@@ -5,6 +5,8 @@ dist/
 .vitest-attachments/
 opendesign-build/
 opendesign/.od-frames/
+applications/*/opendesign/.od-frames/
+applications/*/opendesign/design-system/
 opendesign/design-system/metadata.json
 *.tsbuildinfo
 .env

@@ -18,7 +18,7 @@
 | Началась собственная компонентная библиотека | OpenDesign Chromium smoke, затем browser behavior и a11y | Браузер, отдельное окружение тестов |
 | Появились сложные цепочки фасадов, auto-imports или второй frontend | Анализ графа зависимостей и циклов | Resolver Vue/Nuxt, контроль generated metadata |
 | Появились callback API с async-обработчиками | `no-misused-promises`, затем остальные typed rules | Дополнительные находки, уточнение TS projects |
-| Рост мёртвых exports/зависимостей | Knip | Явные entrypoints Nuxt, stories и генераторов |
+| Рост мёртвых exports/зависимостей | Knip | Явные точки входа Nuxt, фреймов OpenDesign и генераторов |
 | Появились подавления анализаторов | Политика исключений и её фикстуры | Узкий scanner комментариев, учёт причины и владельца |
 | Библиотеки публикуются или имеют второго потребителя | publint и consumer typecheck | Production-сборка и отдельный consumer |
 | Меняется общий конкурентный Go-код | `go test -race ./...` | CGO/C-компилятор, больше памяти и времени |

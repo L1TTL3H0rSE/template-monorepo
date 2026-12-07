@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -27,6 +29,19 @@ jobs:
       - run: node scripts/e2e/node_modules/playwright/cli.js install --with-deps chromium
       - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs --filter ./packages/components test --project browser
         working-directory: frontend
+      - name: Проверить затронутые приложения и их витрины
+        working-directory: frontend
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs check:affected --base "${BASE:-unknown}"
+      - name: Проверить весь workspace при ручном запуске
+        if: github.event_name == 'workflow_dispatch'
+        working-directory: frontend
+        run: |
+          for task in build:local check:dist lint typecheck typecheck:e2e test; do
+            node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs "$task"
+          done
   feedback:
     runs-on: ubuntu-latest
     defaults:

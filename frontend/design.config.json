@@ -1,5 +1,0 @@
-{
-  "project": "opendesign",
-  "env": "applications/web/.env",
-  "catalog": "applications/web/design/catalog.ts"
-}

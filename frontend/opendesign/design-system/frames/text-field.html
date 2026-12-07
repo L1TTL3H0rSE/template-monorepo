@@ -23,6 +23,11 @@
     <input class="text-field__input" id="name-medium-hint" type="text" placeholder="Введите имя" aria-describedby="name-medium-hint-hint">
     <p class="text-field__description" id="name-medium-hint-hint">От 2 до 60 символов</p>
   </div></template>
+  <template data-state="with-error"><div class="text-field" size="medium" invalid>
+    <label class="text-field__label" for="name-medium-error">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
+    <input class="text-field__input" id="name-medium-error" type="text" placeholder="Введите имя" required aria-invalid="true" aria-describedby="name-medium-error-text" data-clear-error="name-medium-error-text">
+    <p class="text-field__description" id="name-medium-error-text" role="alert" data-hint="От 2 до 60 символов">Минимум 2 символа</p>
+  </div></template>
   <template data-state="required"><div class="text-field" size="medium">
     <label class="text-field__label" for="name-medium-required">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
     <input class="text-field__input" id="name-medium-required" type="text" placeholder="Введите имя" required>

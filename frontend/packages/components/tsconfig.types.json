@@ -13,8 +13,6 @@
   ],
   "exclude": [
     "src/**/*.test.ts",
-    "src/**/*.frames.ts",
-    "src/**/*.frame.vue",
-    "src/**/*.examples/*.vue"
+    "design/**/*"
   ]
 }

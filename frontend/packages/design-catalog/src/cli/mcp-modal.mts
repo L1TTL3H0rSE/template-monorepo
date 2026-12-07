@@ -11,7 +11,7 @@ export const appMimeType = "text/html;profile=mcp-app";
 export const appMeta = { ui: { csp: {} } };
 
 export function modalResource(root: string) {
-  const project = realpathSync(workspace(root).project);
+  const project = realpathSync(workspace(root, "components").project);
   const read = (file: string) =>
     readFileSync(sourceFile(project, `design-system/${file}`), "utf8");
   const css = read("tokens.css").replace(/<\/style/giu, "<\\/style");

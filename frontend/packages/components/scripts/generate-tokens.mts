@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 
 import rawSource from "../src/design-tokens.json" with { type: "json" };
 
@@ -32,7 +38,13 @@ const banner =
   "Сгенерировано из src/design-tokens.json. Измените токен и запустите pnpm generate.";
 export function writeChanged(file: URL, content: string) {
   if (!existsSync(file) || readFileSync(file, "utf8") !== content) {
-    writeFileSync(file, content);
+    const next = new URL(file.href + "." + process.pid + ".tmp");
+    try {
+      writeFileSync(next, content);
+      renameSync(next, file);
+    } finally {
+      rmSync(next, { force: true });
+    }
   }
 }
 const src = (file: string) => new URL("../src/" + file, import.meta.url);

@@ -2,8 +2,8 @@
 import { provide } from "vue";
 
 import type { NuxtError } from "#app";
-import ErrorScreen from "~/components/ErrorScreen.vue";
-import { designMarkersEnabled } from "~/utils/designMarker";
+import ErrorScreen from "#screens/error/ErrorScreen.vue";
+import { designMarkersEnabled } from "#screens/ui/designMarker";
 import { designToolsOptions } from "~/utils/designTools";
 
 defineProps<{ error: NuxtError }>();

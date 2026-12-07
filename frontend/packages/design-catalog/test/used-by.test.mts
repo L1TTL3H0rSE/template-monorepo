@@ -11,13 +11,15 @@ test("used_by находит компонент по Nuxt-алиасу при н
   t.after(() => rm(root, { recursive: true, force: true }));
   const components = join(root, "packages/components");
   const app = join(root, "applications/shop/app/components");
+  const frames = join(root, "applications/shop/design/frames");
+  await mkdir(frames, { recursive: true });
   await mkdir(components, { recursive: true });
   await mkdir(app, { recursive: true });
   await writeFile(join(components, "package.json"), '{"name":"@shop/ui"}');
   await writeFile(join(app, "Chip.vue"), "<template><span /></template>");
   await writeFile(
-    join(app, "Chip.frames.ts"),
-    'export default { group: "components/chip", states: { default: "Обычный" } };',
+    join(frames, "Chip.frames.ts"),
+    'export default { source: "../../app/components/Chip.vue", group: "components/chip", states: { default: "Обычный" } };',
   );
   await writeFile(
     join(app, "Cart.vue"),

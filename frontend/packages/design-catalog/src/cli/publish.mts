@@ -14,9 +14,10 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, parseEnv } from "node:util";
 
-import { workspace, projectCatalog } from "./workspace.mts";
+import { workspace } from "./workspace.mts";
 import { readDecision } from "../decision.mts";
 import { catalogData, catalogUses, type DesignPublication } from "../model.ts";
+import { projectCatalog } from "../project-catalog.mts";
 import { validateResources } from "../resources.mts";
 import { catalogFrameHash, designCatalogFileUrl } from "../urls.ts";
 

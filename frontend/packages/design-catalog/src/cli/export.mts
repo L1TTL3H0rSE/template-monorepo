@@ -15,19 +15,20 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { workspace, projectCatalog } from "./workspace.mts";
+import { workspace } from "./workspace.mts";
 import { readDecision } from "../decision.mts";
 import {
   catalogData,
   withPublication,
   type DesignPublication,
 } from "../model.ts";
+import { projectCatalog } from "../project-catalog.mts";
 import { sourceFile, validateResources } from "../resources.mts";
 import { publishRevision } from "../revisions.mts";
 
 export function exportDesign(frontend: string, slug?: string) {
   const root = realpathSync(frontend);
-  const project = workspace(root).project;
+  const { project, id } = workspace(root);
   const manifest: DesignPublication = JSON.parse(
     readFileSync(join(project, "publish.json"), "utf8"),
   );
@@ -75,7 +76,7 @@ export function exportDesign(frontend: string, slug?: string) {
         files.add(file.replaceAll("\\", "/"));
       }
     }
-    for (const section of withPublication(projectCatalog(root), manifest)
+    for (const section of withPublication(projectCatalog(root, id), manifest)
       .sections) {
       const targets = [
         ...(section.links ?? []).map((link) => link.href),
@@ -101,9 +102,24 @@ export function exportDesign(frontend: string, slug?: string) {
   validateResources(project, files);
   const output =
     slug === undefined
-      ? join(root, "dist", "design")
-      : join(root, "dist", "design-artifacts", slug);
+      ? join(root, "dist", "design", id)
+      : join(root, "dist", "design-artifacts", id, slug);
   const parent = dirname(output);
+  for (const path of [
+    join(root, "dist"),
+    join(root, "dist", "design-artifacts"),
+    join(root, "dist", "design"),
+    parent,
+    output,
+    join(output, "rev"),
+    join(output, "latest"),
+    join(output, "__design_project.json"),
+    join(output, "latest", "__design_project.json"),
+  ]) {
+    if (existsSync(path) && realpathSync(path) !== path) {
+      throw new Error("Путь экспорта ведёт через ссылку: " + path);
+    }
+  }
   mkdirSync(parent, { recursive: true });
   if (realpathSync(parent) !== parent) {
     throw new Error(`Путь экспорта ведёт через ссылку: ${parent}`);
@@ -120,7 +136,7 @@ export function exportDesign(frontend: string, slug?: string) {
         writeFileSync(
           destination,
           catalogData(
-            projectCatalog(root),
+            projectCatalog(root, id),
             manifest,
             false,
             process.env.DESIGN_FEEDBACK_ENABLED === "true"
@@ -133,10 +149,21 @@ export function exportDesign(frontend: string, slug?: string) {
       }
     }
     if (slug === undefined) {
-      const lock = join(parent, ".design-revision-lock");
+      writeFileSync(
+        join(next, "__design_project.json"),
+        JSON.stringify({ id }),
+      );
+      const lock = join(parent, ".design-revision-lock-" + id);
       mkdirSync(lock);
       try {
-        return publishRevision(staging, next, output);
+        const archive = publishRevision(staging, next, output);
+        for (const dir of [output, join(output, "latest")]) {
+          copyFileSync(
+            join(archive, "__design_project.json"),
+            join(dir, "__design_project.json"),
+          );
+        }
+        return archive;
       } finally {
         rmSync(lock, { recursive: true });
       }

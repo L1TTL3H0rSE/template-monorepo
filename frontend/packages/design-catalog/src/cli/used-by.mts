@@ -1,6 +1,6 @@
-import { existsSync, globSync, readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, relative } from "node:path";
 
 import { babelParse, parse } from "vue/compiler-sfc";
 
@@ -37,14 +37,45 @@ function importsOf(file: string, source: string) {
   });
 }
 
+export function frameSources(root: string, app?: string) {
+  const require = createRequire(import.meta.url);
+  return globSync(
+    [
+      "packages/components/design/frames/**/*.frames.ts",
+      "applications/" + (app ?? "*") + "/design/frames/**/*.frames.ts",
+    ],
+    { cwd: root },
+  )
+    .sort()
+    .map((file) => {
+      const metadata = join(root, file);
+      const descriptor: FrameGroup = require(metadata).default;
+      const from = (path: string) =>
+        relative(root, resolve(dirname(metadata), path)).replaceAll("\\", "/");
+      return {
+        descriptor,
+        paths: {
+          implementation: descriptor.source && from(descriptor.source),
+          fixture: descriptor.fixtureSource && from(descriptor.fixtureSource),
+          frame: file
+            .replaceAll("\\", "/")
+            .replace(/\.frames\.ts$/u, ".frame.vue"),
+        },
+      };
+    });
+}
+
 export function usageIndex(
   root: string,
   item: Pick<CatalogItem, "group" | "primitive">,
   states: CatalogState[],
+  selected?: string,
 ) {
-  const require = createRequire(import.meta.url);
   const files = globSync(
-    ["applications/*/app/**/*.vue", "packages/*/src/**/*.vue"],
+    [
+      "applications/" + (selected ?? "*") + "/{app,screens}/**/*.vue",
+      "packages/*/src/**/*.vue",
+    ],
     { cwd: root },
   ).sort();
   const components = join(root, "packages/components");
@@ -53,16 +84,13 @@ export function usageIndex(
   ).name;
   const descriptors = new Map<string, FrameGroup>();
   const targets = new Set<string>();
-  for (const file of files) {
-    const absolute = join(root, file);
-    const metadata = absolute.replace(/\.vue$/u, ".frames.ts");
-    if (!existsSync(metadata)) {
+  for (const { descriptor, paths } of frameSources(root, selected)) {
+    if (!paths.implementation) {
       continue;
     }
-    const descriptor: FrameGroup = require(metadata).default;
-    descriptors.set(file, descriptor);
-    if (descriptor.group === item.group && !descriptor.extend) {
-      targets.add(absolute);
+    descriptors.set(paths.implementation, descriptor);
+    if (!descriptor.extend && descriptor.group === item.group) {
+      targets.add(resolve(root, paths.implementation));
     }
   }
   const matches = [];
@@ -96,13 +124,15 @@ export function usageIndex(
     }
     for (const { node, line } of imports) {
       const from = node.source.value;
-      const app = /^(applications\/[^/]+\/app)\//u.exec(projectPath)?.[1];
+      const app = /^(applications\/[^/]+)\//u.exec(projectPath)?.[1];
       const importedFile =
         app && /^(?:~|@)\//u.test(from)
-          ? resolve(root, app, from.slice(2))
-          : from.startsWith(".")
-            ? resolve(dirname(path), from)
-            : undefined;
+          ? resolve(root, app, "app", from.slice(2))
+          : app && from.startsWith("#screens/")
+            ? resolve(root, app, from.slice(1))
+            : from.startsWith(".")
+              ? resolve(dirname(path), from)
+              : undefined;
       for (const binding of node.specifiers) {
         const named =
           binding.type === "ImportSpecifier" &&
@@ -123,7 +153,7 @@ export function usageIndex(
           binding: binding.local.name,
           line,
         });
-        const owner = descriptors.get(file);
+        const owner = descriptors.get(projectPath);
         if (owner) {
           addPairs(owner.group, owner.states);
         }
@@ -134,6 +164,13 @@ export function usageIndex(
     evidence:
       "Импорт связывает исходные файлы. HTML-пара связывает состояние с макетом. Видимость компонента при конкретных данных проверяется в самом фрейме.",
     imports: matches,
+    byApp: matches.reduce<Record<string, typeof matches>>((groups, match) => {
+      const key = match.file.startsWith("applications/")
+        ? match.file.split("/")[1]!
+        : "shared";
+      (groups[key] ??= []).push(match);
+      return groups;
+    }, Object.create(null)),
     unreadable,
     artifacts: [...pairs].map(([file, ids]) => ({
       basis: "html-pair",

@@ -51,8 +51,18 @@ for (const sample of document.querySelectorAll(".sample")) {
                 .filter((id) => id !== errorId);
             field.closest(".text-field")?.removeAttribute("invalid");
             field.removeAttribute("aria-invalid");
-            field.setAttribute("aria-describedby", descriptions.join(" "));
             const error = byId(errorId);
+            if (error?.dataset.hint) {
+                error.textContent = error.dataset.hint;
+                error.removeAttribute("role");
+                return;
+            }
+            if (descriptions.length) {
+                field.setAttribute("aria-describedby", descriptions.join(" "));
+            }
+            else {
+                field.removeAttribute("aria-describedby");
+            }
             if (error) {
                 error.hidden = true;
             }

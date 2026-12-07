@@ -5,7 +5,11 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { designTokenViolations } from "./check-design.mts";
-import { fileTokenViolations } from "../packages/components/scripts/check-style-tokens.mts";
+import { designAppFixture } from "./fixtures/design-app.mts";
+import {
+  fileTokenViolations,
+  styleTokenViolations,
+} from "../packages/components/scripts/check-style-tokens.mts";
 
 test("проверка цветов и радиусов различает литералы и токены в исходном SCSS и CSS", () => {
   for (const [file, wrap] of [
@@ -53,7 +57,7 @@ test("проверка цветов и радиусов различает ли�
   );
 });
 
-test("проверка читает переименованные проект и каталог, а также второе приложение", async (t) => {
+test("проверка читает HTML выбранного приложения и проверяет стили приложений по отдельности", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "design-tokens-"));
   t.after(() => rmSync(root, { force: true, recursive: true }));
   const write = (file: string, content: string) => {
@@ -61,31 +65,48 @@ test("проверка читает переименованные проект 
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, content);
   };
+  designAppFixture(root, "web");
+  designAppFixture(root, "admin");
   write(
-    "design.config.json",
-    JSON.stringify({
-      project: "mockups",
-      env: "applications/portal/.env",
-      catalog: "applications/portal/design/renamed.mts",
-    }),
-  );
-  write("mockups/publish.json", '{"catalog":[],"artifacts":{}}');
-  write(
-    "applications/portal/design/renamed.mts",
-    'export const catalog = { sections: [{ id: "screens", items: [{ frames: { default: "preview.html" } }] }] };',
+    "applications/web/opendesign/publish.json",
+    '{"catalog":["preview.html"],"artifacts":{}}',
   );
   write(
-    "mockups/preview.html",
+    "applications/admin/opendesign/publish.json",
+    '{"catalog":[],"artifacts":{}}',
+  );
+  write(
+    "applications/web/opendesign/preview.html",
     '<link rel="stylesheet" href="theme.css"><style>p { color: red }</style>',
   );
-  write("mockups/theme.css", "p { color: red }");
-  write("applications/portal/app/main.css", "p { color: var(--color-text) }");
+  write("applications/web/opendesign/theme.css", "p { color: red }");
+  write("applications/web/app/main.css", "p { color: var(--color-text) }");
   write("applications/admin/app/main.css", "p { color: red }");
 
-  const violations = await designTokenViolations(root);
+  const violations = await designTokenViolations(root, "web");
   assert.deepEqual(violations.map((line) => line.split(":")[0]).sort(), [
-    "applications/admin/app/main.css",
-    "mockups/preview.html",
-    "mockups/theme.css",
+    "applications/web/opendesign/preview.html",
+    "applications/web/opendesign/theme.css",
   ]);
+  const admin = await designTokenViolations(root, "admin");
+  assert.deepEqual(
+    admin.map((line) => line.split(":")[0]),
+    ["applications/admin/app/main.css"],
+  );
+});
+
+test("проверяет токены экранов и Vue-фреймов в новых каталогах", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "design-tokens-"));
+  t.after(() => rmSync(root, { force: true, recursive: true }));
+  const files = [
+    "applications/web/screens/home/Home.css",
+    "applications/web/design/frames/Home.css",
+    "packages/components/design/frames/Modal.css",
+  ];
+  for (const file of files) {
+    const path = join(root, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, ".probe { color: red }");
+  }
+  assert.equal(styleTokenViolations(root, []).length, files.length);
 });

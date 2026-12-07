@@ -4,17 +4,18 @@ import { parentPort, workerData } from "node:worker_threads";
 
 import { parse, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
-import { usageIndex } from "./used-by.mts";
-import { projectCatalog, workspace } from "./workspace.mts";
+import { usageIndex, frameSources } from "./used-by.mts";
+import { workspace } from "./workspace.mts";
 import { catalogStates, type CatalogState } from "../catalog/states.ts";
 import { frameId, withPublication, type DesignPublication } from "../model.ts";
 import type { ComponentContract } from "../playground.ts";
+import { projectCatalog } from "../project-catalog.mts";
 import { sourceFile } from "../resources.mts";
 import { isArtifactHtmlPath } from "../urls.ts";
 
 export type Kind = "component" | "screen" | "state" | "token" | "prototype";
 export type Lookup =
-  | { id: string; usages?: boolean }
+  | { id: string; usages?: boolean; allApps?: boolean }
   | { query: string; kind?: Kind; limit: number };
 type Token = { name: string; value: string };
 type DesignSystem = {
@@ -69,8 +70,11 @@ function artifactSample(
 
 function lookup(root: string, base: string | undefined, request: Lookup) {
   const project = realpathSync(workspace(root).project);
+  const common = realpathSync(join(root, "opendesign"));
+  const ownerOf = (file?: string) =>
+    file?.startsWith("design-system/") ? common : project;
   const system: DesignSystem = JSON.parse(
-    readFileSync(join(project, "design-system/catalog.json"), "utf8"),
+    readFileSync(join(common, "design-system/catalog.json"), "utf8"),
   );
   const publication: DesignPublication = JSON.parse(
     readFileSync(join(project, "publish.json"), "utf8"),
@@ -112,7 +116,7 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
         [item.id, item.description, section.title].join(" "),
         () => ({
           description: item.description,
-          ...artifactSample(project, state, state.file),
+          ...artifactSample(ownerOf(state.file), state, state.file),
         }),
       );
       continue;
@@ -150,7 +154,7 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
           states: states
             .filter((s) => s.item === item)
             .map((s) => ({ id: frameId(s.file), title: s.title })),
-          ...artifactSample(project, state),
+          ...artifactSample(ownerOf(state.artifact), state),
         }),
       );
     }
@@ -158,7 +162,7 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
       group: item.group,
       component: item.primitive,
       vueExample: item.vueExamples?.[state.values.join("/")],
-      ...artifactSample(project, state),
+      ...artifactSample(ownerOf(state.artifact), state),
     }));
   }
 
@@ -202,13 +206,19 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
   }
 
   if ("id" in request) {
+    const app = workspace(root);
     const entry = entries.find((record) => record.summary.id === request.id);
     if (!entry) {
       throw new Error("Запись каталога не найдена: " + request.id);
     }
     if (entry.summary.kind === "component") {
       const owner = states.find((state) => state.item.group === request.id)!;
-      const used_by = usageIndex(root, owner.item, states);
+      const used_by = usageIndex(
+        root,
+        owner.item,
+        states,
+        request.allApps && owner.item.primitive ? undefined : app.id,
+      );
       return request.usages
         ? { ...entry.summary, used_by }
         : { ...entry.summary, ...entry.detail(), used_by };
@@ -218,7 +228,12 @@ function lookup(root: string, base: string | undefined, request: Lookup) {
         "Для used_by нужен ID группы компонентов из search_design.",
       );
     }
-    return { ...entry.summary, ...entry.detail() };
+    const sources = frameSources(root, app.id).find(({ descriptor }) =>
+      Object.keys(descriptor.states).some(
+        (key) => descriptor.group + "/" + key === request.id,
+      ),
+    );
+    return { ...entry.summary, ...entry.detail(), ...sources?.paths };
   }
   const query = request.query.trim().toLowerCase();
   const words = query.split(/[\s/_-]+/u).filter(Boolean);

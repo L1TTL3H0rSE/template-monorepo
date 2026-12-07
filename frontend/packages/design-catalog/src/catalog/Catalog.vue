@@ -104,6 +104,12 @@ const editorUrl = computed(() => {
     return;
   }
   const source = artifact.value ?? implementation.value;
+  if (!__DESIGN_COMMON__ && source.startsWith("design-system/")) {
+    return designEditorFileUrl(
+      __DESIGN_SHARED_EDITOR_URL__ ?? undefined,
+      source,
+    );
+  }
   const url = designEditorFileUrl(props.editorProject, source);
   // Встроенное превью передаёт относительную HTML-ссылку редактору через его обработчик навигации.
   return url && embedded ? props.projectRoot + source : url;

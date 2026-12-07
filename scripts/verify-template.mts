@@ -8,9 +8,9 @@ import { pathToFileURL, fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
 import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, snapshot, snapshotScriptExtension, stop, type CommandOptions, type RunningProcess } from "./e2e/runtime.mts";
-import { smokeDesign } from "./e2e/design.mts";
+import { smokeDemoDesign } from "./e2e/design.mts";
 import { smokeDesignFeedback } from "./e2e/design-feedback.mts";
-import { smokeDesignDev } from "./e2e/design-dev.mts";
+import { smokeDesignDev, smokeIndependentApplications, smokeRenamedApplication } from "./e2e/design-dev.mts";
 import { smokeDesignMcp } from "./e2e/design-mcp.mts";
 import { smoke, smokeDesignInspector, smokeOpenDesignDevTools } from "./e2e/browser.mts";
 import { addOrdersService, verifyServices } from "./e2e/services.mts";
@@ -55,7 +55,7 @@ interface Manifest {
 type GoCommand = (module: string, args: string[], stage: string) => Promise<string>;
 type LogPath = (stage: string) => string;
 type Chromium = Parameters<typeof smoke>[0];
-type Axe = Parameters<typeof smokeDesign>[2];
+type Axe = Parameters<typeof smokeDemoDesign>[2];
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { values } = parseArgs({ options: {
@@ -120,9 +120,9 @@ const docker = register("docker");
 const toolchain = register("go-toolchain");
 const names = ["acme", "overlap"];
 const projectSteps = [
-  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "opendesign-feedback-browser", "documented-dev",
+  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "documented-dev", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "opendesign-feedback-browser", "opendesign-two-apps",
   "orders-fixture", "go-build", "go-vet", "go-test", "go-lint", "orders-test-failure", "compose-services",
-  "repository-check", "go-lint-fixtures", "documentation", "mock-browser", "postgres", "backend-build", "migrations", "api", "cleanup",
+  "repository-check", "go-lint-fixtures", "documentation", "mock-browser", "postgres", "backend-build", "migrations", "api", "opendesign-clean-consumer", "cleanup",
 ] as const;
 type ProjectStages = Record<(typeof projectSteps)[number], Stage>;
 const projects: { name: string; steps: ProjectStages; identity?: Identity }[] = names.map(name => ({
@@ -246,11 +246,32 @@ try {
       }
       return smokeDesignDev(chromium, workspace, signal);
     }, installed && browserOK);
+    await stage(steps["documented-dev"], async () => {
+      const port = await freePort();
+      const proc = launch(process.execPath, [pnpm, "dev", "--host", "127.0.0.1", "--port", String(port)], {
+        cwd: join(dir, "frontend"), env: { NUXT_PUBLIC_API_PROVIDER: "mock", NUXT_PUBLIC_OPENDESIGN_PROJECT_URL: "https://design.example/projects/test", CI: "true" }, log: log("documented-dev"),
+      });
+      try {
+        await ready(`http://127.0.0.1:${port}`, proc, signal);
+        const origin = `http://127.0.0.1:${port}`;
+        const response = await fetch(origin + "/characters", { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
+        assert.equal(response.status, 200);
+        assert.match(await response.text(), /<div id="__nuxt"><\/div>/u);
+        if (browserOK) {
+          await smokeOpenDesignDevTools(chromium, origin);
+          await smokeDesignInspector(chromium, origin, target.displayName);
+        }
+        const mcp = browserOK && await smokeDesignMcp(chromium, join(dir, "frontend"), pnpm, origin, signal);
+        return { command: "pnpm dev", port, mcp };
+      } finally { await stop(proc); }
+    }, installed);
     const built = await stage(steps["build:local"], () => front(["build:local"], "build-local"), installed);
     for (const step of ["lint", "typecheck", "test"] as const) await stage(steps[step], () => front([step], step), built);
     const web = await stage(steps["web-build"], () => front(["--filter", `${target.npmScope}/web`, "build"], "web-build"), built);
-    const design = await stage(steps.opendesign, () => front(["build:opendesign"], "opendesign"), built);
-    await stage(steps["opendesign-browser"], () => smokeDesign(chromium, join(dir, "frontend/opendesign"), axe, join(output, `${project.name}-design`), signal), design && browserOK);
+    const design = await stage(steps.opendesign, () => front(["design:export", "--app", "web"], "opendesign"), built);
+    await stage(steps["opendesign-browser"], () =>
+      smokeDemoDesign(chromium, join(dir, "frontend"), axe, join(output, `${project.name}-design`), signal),
+    design && browserOK);
     await stage(steps["opendesign-feedback-browser"], () => smokeDesignFeedback(chromium, dir, log, signal), design && web && browserOK && goOK);
     await stage(steps["go-lint-fixtures"], () => node([`scripts/test-go-lint${scriptExtension}`], { log: log("go-lint-fixtures") }), consistent && goOK);
     const fixture = await stage(steps["orders-fixture"], () => addOrdersService(dir), liveEnabled && consistent && goOK && dockerOK);
@@ -273,31 +294,12 @@ try {
       const docs = readFileSync(join(dir, "docs/conventions/checks.md"), "utf8");
       for (const cmd of ["pnpm build:local", "pnpm lint", "pnpm typecheck", "pnpm test", "pnpm build:opendesign", "go build ./...", "go vet ./...", "go test ./..."]) assert.ok(docs.includes(cmd), `документация потеряла ${cmd}`);
       const readme = readFileSync(join(dir, "README.md"), "utf8");
-      assert.ok(readme.includes(`pnpm --filter ${target.npmScope}/web dev`));
+      assert.match(readme, /^pnpm dev(?:\s|$)/mu);
       assert.match(readme, /cp \.env\.example \.env[^\n]*\r?\n(?:[^\n]*\n)*?go run \.\/cmd\/app/);
       await go("gotemplate", ["run", "github.com/magefile/mage", "-l"], "mage-list");
       await go("gotemplate", ["run", "github.com/magefile/mage", "lint"], "mage-lint");
       return { commands: "Команды проверок выполнены отдельными этапами; Magefile с build tag скомпилирован и lint выполнен." };
     }, consistent && goOK);
-    await stage(steps["documented-dev"], async () => {
-      const port = await freePort();
-      const proc = launch(process.execPath, [pnpm, "--filter", `${target.npmScope}/web`, "dev", "--host", "127.0.0.1", "--port", String(port)], {
-        cwd: join(dir, "frontend"), env: { NUXT_PUBLIC_API_PROVIDER: "mock", NUXT_PUBLIC_OPENDESIGN_PROJECT_URL: "https://design.example/projects/test", CI: "true" }, log: log("documented-dev"),
-      });
-      try {
-        await ready(`http://127.0.0.1:${port}`, proc, signal);
-        const origin = `http://127.0.0.1:${port}`;
-        const response = await fetch(origin + "/characters", { signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]) });
-        assert.equal(response.status, 200);
-        assert.match(await response.text(), /<div id="__nuxt"><\/div>/u);
-        if (browserOK) {
-          await smokeOpenDesignDevTools(chromium, origin);
-          await smokeDesignInspector(chromium, origin, target.displayName);
-        }
-        const mcp = browserOK && await smokeDesignMcp(chromium, join(dir, "frontend"), pnpm, origin, signal);
-        return { command: `pnpm --filter ${target.npmScope}/web dev`, port, mcp };
-      } finally { await stop(proc); }
-    }, built);
     await stage(steps["mock-browser"], async () => {
       const port = await freePort();
       const proc = launch(process.execPath, [".output/server/index.mjs"], {
@@ -316,6 +318,12 @@ try {
       save();
     }
     await stage(steps["compose-services"], () => verifyServices(dir, log("compose-services"), signal, frontendEnabled ? chromium : undefined), fixture && (!frontendEnabled || browserOK));
+    await stage(steps["opendesign-two-apps"], () =>
+      smokeIndependentApplications(chromium, join(dir, "frontend"), pnpm, front, signal),
+    name === "acme" && built && browserOK);
+    await stage(steps["opendesign-clean-consumer"], () =>
+      smokeRenamedApplication(chromium, join(dir, "frontend"), pnpm, front, signal),
+    name === "overlap" && built && browserOK);
     await stage(steps.cleanup, () => { removeOwned(workspace, dir); assert.ok(!existsSync(dir)); }, copied && !signal.aborted && steps.cleanup.status !== "failed");
   }
 } catch (error) {

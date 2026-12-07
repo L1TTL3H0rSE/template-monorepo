@@ -182,6 +182,17 @@ pre {
     &lt;input class="text-field__input" id="name-medium-hint" type="text" placeholder="Введите имя" aria-describedby="name-medium-hint-hint"&gt;
     &lt;p class="text-field__description" id="name-medium-hint-hint"&gt;От 2 до 60 символов&lt;/p&gt;
   &lt;/div&gt;</code></pre></details>
+<h3 id="text-field-with-error">with-error</h3>
+<div class="sample"><div class="text-field" size="medium" invalid>
+    <label class="text-field__label" for="name-medium-error">Имя <span class="text-field__required" aria-hidden="true">*</span></label>
+    <input class="text-field__input" id="name-medium-error" type="text" placeholder="Введите имя" required aria-invalid="true" aria-describedby="name-medium-error-text" data-clear-error="name-medium-error-text">
+    <p class="text-field__description" id="name-medium-error-text" role="alert" data-hint="От 2 до 60 символов">Минимум 2 символа</p>
+  </div></div>
+<details><summary>Разметка</summary><pre><code>&lt;div class="text-field" size="medium" invalid&gt;
+    &lt;label class="text-field__label" for="name-medium-error"&gt;Имя &lt;span class="text-field__required" aria-hidden="true"&gt;*&lt;/span&gt;&lt;/label&gt;
+    &lt;input class="text-field__input" id="name-medium-error" type="text" placeholder="Введите имя" required aria-invalid="true" aria-describedby="name-medium-error-text" data-clear-error="name-medium-error-text"&gt;
+    &lt;p class="text-field__description" id="name-medium-error-text" role="alert" data-hint="От 2 до 60 символов"&gt;Минимум 2 символа&lt;/p&gt;
+  &lt;/div&gt;</code></pre></details>
 <h3 id="text-field-required">required</h3>
 <div class="sample"><div class="text-field" size="medium">
     <label class="text-field__label" for="name-medium-required">Имя <span class="text-field__required" aria-hidden="true">*</span></label>

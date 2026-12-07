@@ -29,9 +29,19 @@
 **/.nuxt
 **/.output
 **/opendesign-build
-**/storybook-static
 **/.pnpm-store
 **/.cache
+
+# Витрина OpenDesign собирается отдельно от production SPA.
+frontend/opendesign
+frontend/applications/*/design
+frontend/applications/*/design.config.ts
+frontend/applications/*/opendesign
+frontend/packages/components/design
+
+# Тесты запускаются отдельно от сборки образа.
+frontend/applications/*/test
+frontend/packages/*/test
 
 # Go. Путь узкий намеренно: `bin` — обычное имя каталога с исходниками, и
 # `**/bin` вырезал бы из контекста больше, чем артефакты сборки сервисов.

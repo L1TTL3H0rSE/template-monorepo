@@ -1,4 +1,4 @@
-import { catalog } from "virtual:design-metadata";
+import { catalog, title } from "virtual:design-metadata";
 import { createApp } from "vue";
 
 import Catalog from "../src/catalog/Catalog.vue";
@@ -13,6 +13,7 @@ declare global {
   }
 }
 async function mount() {
+  document.title = title + " — Витрина интерфейсов";
   const local = __DESIGN_DEV__;
   if (!local) {
     await new Promise<void>((resolve, reject) => {

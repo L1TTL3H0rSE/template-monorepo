@@ -51,7 +51,6 @@ const EXCLUDED_DIRECTORIES = new Set([
   ".nuxt",
   ".output",
   "opendesign-build",
-  "storybook-static",
   ".pnpm-store",
   "bin",
   "coverage",

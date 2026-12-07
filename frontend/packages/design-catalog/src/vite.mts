@@ -3,7 +3,7 @@ import { basename, extname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import vue from "@vitejs/plugin-vue";
-import { defaultClientConditions, normalizePath, type UserConfig } from "vite";
+import { defaultClientConditions, type UserConfig } from "vite";
 
 import { designAuditHandler } from "./accessibility-dev.mts";
 import { auditResource } from "./auditRequest.ts";
@@ -13,11 +13,11 @@ import { sourceFile } from "./resources.mts";
 type Asset = { fileName: string; source: string };
 interface CatalogBuild {
   project: string;
-  registry: string;
   metadata: string;
+  projectId: string;
   workspace: string;
   discoveryRoots: string[];
-  editorProject?: () => string | undefined;
+  editorProject?: (shared: boolean) => string | undefined;
   vite: UserConfig;
   assets: () => Asset[] | Promise<Asset[]>;
   prepare?: { inputs: string[]; run: () => Promise<void> };
@@ -52,22 +52,9 @@ export function catalogVite(config: CatalogBuild): UserConfig {
         "opendesign",
         ...(config.vite.resolve?.conditions ?? defaultClientConditions),
       ],
-      alias: [
-        {
-          find: "virtual:design-project",
-          replacement: normalizePath(config.registry),
-        },
-        {
-          find: "virtual:design-metadata",
-          replacement: normalizePath(config.metadata),
-        },
-        ...(Array.isArray(config.vite.resolve?.alias)
-          ? config.vite.resolve.alias
-          : []),
-      ],
       dedupe: ["vue"],
     },
-    server: { fs: { allow: [config.workspace] } },
+    server: { ...config.vite.server, fs: { allow: [config.workspace] } },
     build: {
       outDir: join(config.project, "opendesign-build"),
       emptyOutDir: true,
@@ -80,6 +67,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
     },
     plugins: [
       vue(),
+      ...(config.vite.plugins ?? []),
       {
         name: "design-catalog-assets",
         async config(_config, { command }) {
@@ -90,17 +78,39 @@ export function catalogVite(config: CatalogBuild): UserConfig {
             define: {
               __DESIGN_DEV__: JSON.stringify(command === "serve"),
               __DESIGN_EDITOR_URL__: JSON.stringify(
-                command === "serve" ? (config.editorProject?.() ?? null) : null,
+                command === "serve"
+                  ? (config.editorProject?.(false) ?? null)
+                  : null,
+              ),
+              __DESIGN_SHARED_EDITOR_URL__: JSON.stringify(
+                command === "serve"
+                  ? (config.editorProject?.(true) ?? null)
+                  : null,
+              ),
+              __DESIGN_COMMON__: JSON.stringify(
+                config.projectId === "components",
               ),
             },
           };
         },
         async generateBundle() {
+          this.emitFile({
+            type: "asset",
+            fileName: "__design_project.json",
+            source: JSON.stringify({ id: config.projectId }),
+          });
           for (const asset of await config.assets()) {
             this.emitFile({ type: "asset", ...asset });
           }
         },
         configureServer(server) {
+          server.middlewares.use(
+            server.config.base + "__design_project.json",
+            (_req, res) => {
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              res.end(JSON.stringify({ id: config.projectId }));
+            },
+          );
           server.middlewares.use(
             server.config.base + auditResource,
             designAuditHandler(
@@ -150,9 +160,24 @@ export function catalogVite(config: CatalogBuild): UserConfig {
             }
           }
           server.watcher.on("all", (event, file) => {
-            pending = undefined;
-            if (!["add", "change", "unlink"].includes(event)) {
+            if (
+              file.endsWith(".tmp") ||
+              !["add", "change", "unlink"].includes(event)
+            ) {
               return;
+            }
+            pending = undefined;
+            if (
+              event !== "change" &&
+              config.discoveryRoots.some((root) => isWithin(root, file))
+            ) {
+              for (const id of ["virtual:design-project", config.metadata]) {
+                const module = server.moduleGraph.getModuleById("\0" + id);
+                if (module) {
+                  server.moduleGraph.invalidateModule(module);
+                }
+              }
+              server.ws.send({ type: "full-reload" });
             }
             if (prepare?.inputs.some((input) => isWithin(input, file))) {
               changed = true;

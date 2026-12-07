@@ -22,9 +22,13 @@ frontend/
 pnpm install          # один lock-файл на весь workspace
 pnpm build:local      # сборка runtime-пакетов workspace
 pnpm dev              # приложение и вкладка OpenDesign в Nuxt DevTools
-pnpm design:dev       # автономная витрина с HMR
-pnpm design:mcp       # stdio-сервер каталога для AI-клиента
-pnpm design:setup     # сборка и регистрация в локальном редакторе
+pnpm app:new billing  # создать второй фронтенд и обновить lock-файл
+pnpm dev --app billing
+pnpm check --app billing
+pnpm check:affected   # изменения относительно HEAD, базу можно задать через --base
+pnpm design:dev --app billing   # автономная витрина с HMR
+pnpm design:mcp --app billing   # stdio-сервер каталога для AI-клиента
+pnpm design:setup --app billing # сборка и регистрация в локальном редакторе
 pnpm lint
 pnpm typecheck
 pnpm test

@@ -21,6 +21,7 @@ export default defineConfig({
     // Тот же alias `~`, что и у Nuxt: тест импортирует приложение теми же
     // путями, что и рантайм.
     alias: {
+      "#screens": fileURLToPath(new URL("./screens", import.meta.url)),
       "~": fileURLToPath(new URL("./app", import.meta.url)),
     },
   },
@@ -35,7 +36,7 @@ export default defineConfig({
       // обязателен, иначе .vue-файлы показывают ложные 100%. С vitest 4 он
       // включён всегда и отдельной опции не имеет.
 
-      include: ["app/**/*.{ts,vue}"],
+      include: ["app/**/*.{ts,vue}", "screens/**/*.{ts,vue}"],
       exclude: [
         "app/**/*.d.ts",
         // Не видны из Node-окружения — покрываются тестами test/nuxt.

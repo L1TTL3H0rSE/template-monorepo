@@ -9,63 +9,7 @@
     "design-system/frames/button.html",
     "design-system/frames/card.html",
     "design-system/frames/modal.html",
-    "design-system/frames/text-field.html",
-    "prototypes/characters/v2/character-card.html",
-    "prototypes/characters/v2/character-fields.html"
+    "design-system/frames/text-field.html"
   ],
-  "artifacts": {
-    "home": {
-      "entry": "index.html",
-      "files": ["error.html", "pages.css", "pages.js", "scenarios.json"],
-      "version": "v1"
-    },
-    "profile": {
-      "entry": "v2/index.html",
-      "files": [
-        "profile.css",
-        "profile.js",
-        "inline-edit.html",
-        "v1/view.html",
-        "v1/edit.html",
-        "v1/invalid.html",
-        "v1/invalid-long.html",
-        "v1/saving.html",
-        "v1/name-taken.html",
-        "v1/page-loading.html",
-        "v1/page-error.html",
-        "v1/name-field-taken.html",
-        "v1/name-field.js",
-        "v1/profile.css",
-        "v1/profile.js",
-        "v2/profile.css",
-        "v2/profile.js",
-        "v2/scenarios.json"
-      ],
-      "version": "v2"
-    },
-    "characters": {
-      "entry": "v2/index.html",
-      "files": [
-        "v1/create.js",
-        "v1/name-error.html",
-        "v1/empty-invalid.html",
-        "v2/characters.js",
-        "v2/characters.css",
-        "v2/scenarios.ts"
-      ],
-      "version": "v2"
-    },
-    "receipt": {
-      "entry": "index.html",
-      "files": [
-        "v1/style.css",
-        "v1/receipt.js",
-        "v1/component/queued.html",
-        "v1/component/received.html",
-        "v1/screen/queued.html",
-        "v1/screen/received.html"
-      ],
-      "version": "v1"
-    }
-  }
+  "artifacts": {}
 }

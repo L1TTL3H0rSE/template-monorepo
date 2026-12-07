@@ -104,6 +104,8 @@ services:
     build:
       context: .
       dockerfile: docker/Dockerfile.frontend
+      args:
+        APP_DIR: ${WEB_APP_DIR:-web}
     environment:
       NUXT_PUBLIC_API_PROVIDER: http
       NUXT_PUBLIC_API_BASE_URL: /api/v1

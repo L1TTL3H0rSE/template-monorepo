@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { BrowserType, FrameLocator, Page } from "playwright";
 
+import { activeDesignRevision, checkReceiptBrowser, installReceiptFixture } from "./design.mts";
+import { withDesignMcp, type DesignMatch } from "./design-mcp.mts";
 import { checkOrders } from "./design-orders.mts";
+import { freePort, launch, ready, removeOwned, stop, type RunningProcess } from "./runtime.mts";
 
 async function checkControls(page: Page) {
   await page
@@ -87,6 +90,242 @@ async function checkControls(page: Page) {
   await smallDialog.getByRole("button", { name: "Закрыть" }).click();
   await smallDialog.waitFor({ state: "hidden" });
   assert.ok(await largeDialog.isVisible());
+}
+
+export async function smokeIndependentApplications(
+  chromium: BrowserType,
+  workspace: string,
+  pnpm: string,
+  front: (args: string[], step: string) => Promise<string>,
+  signal: AbortSignal,
+) {
+  await front(["app:new", "billing", "--title", "Биллинг"], "billing-new");
+  await front(["install", "--frozen-lockfile"], "billing-install");
+  const browser = await chromium.launch({ headless: true });
+  const servers: RunningProcess[] = [];
+  try {
+    const fixtures = await browser.newPage();
+    const expected = { web: "Заказы веб-приложения", billing: "Заказы биллинга" };
+    for (const app of ["web", "billing"] as const) {
+      await checkOrders(fixtures, workspace, app, expected[app], front);
+      await front(["design:implement", "--app", app, "orders"], app + "-orders-implement");
+    }
+    assert.match(await readFile(join(workspace, "dist/design-artifacts/web/orders/prototypes/orders/v2/index.html"), "utf8"), /Заказы веб-приложения/u);
+    const project = join(workspace, "applications/billing/opendesign");
+    const component = ["--app", "billing", "order-total"];
+    await front(["design:new", ...component, "--component", "--title", "Итого"], "total-new");
+    const decision = join(project, "prototypes/order-total/DECISION.md");
+    await writeFile(decision, (await readFile(decision, "utf8"))
+      .replace("## Выбранный вариант", "## Выбранный вариант\nindex.html")
+      .replace("## Причина выбора", "## Причина выбора\nСумма без подробностей заказа."));
+    await front(["design:publish", ...component, "--title", "Итого"], "total-publish");
+    await front(["design:implement", ...component, "--component"], "total-implement");
+    await assert.rejects(() => front(["design:implement", ...component, "--component"], "total-duplicate"));
+    await installReceiptFixture(project);
+    await fixtures.close();
+    const origins = new Map<string, string>();
+    await Promise.all(["web", "billing"].map(async (app) => {
+      const port = await freePort();
+      const server = launch(process.execPath, [pnpm, "dev", "--app", app, "--host", "127.0.0.1", "--port", String(port)], {
+        cwd: workspace,
+        env: { CI: "true", NUXT_PUBLIC_API_PROVIDER: "mock" },
+      });
+      servers.push(server);
+      const origin = `http://127.0.0.1:${port}`;
+      origins.set(app, origin);
+      await ready(origin, server, signal);
+    }));
+
+    const sharedId = "screens/orders/default";
+    await withDesignMcp(workspace, pnpm, "web", signal, async (webMcp) =>
+      withDesignMcp(workspace, pnpm, "billing", signal, async (billingMcp) => {
+        const tabs = await Promise.all(([["web", webMcp], ["billing", billingMcp]] as const).map(async ([app, mcp]) => {
+          const spa = await browser.newPage();
+          const catalog = await browser.newPage();
+          const origin = origins.get(app)!;
+          await spa.goto(origin);
+          await spa.getByRole("heading", { level: 1 }).first().waitFor();
+          const catalogUrl = new URL("/__opendesign/", origin);
+          const response = await catalog.goto(catalogUrl.href);
+          assert.ok(response?.ok());
+          await catalog.getByRole("heading", { name: "Витрина интерфейсов" }).waitFor();
+          const { id } = await (await catalog.request.get(new URL("__design_project.json", catalogUrl).href)).json();
+          assert.equal(id, app);
+
+          const match = await mcp.call<DesignMatch>("get_design", { id: sharedId });
+          assert.equal(match.id, sharedId);
+          assert.equal(new URL(match.url).origin, origin);
+          await catalog.goto(match.url);
+          for (const panel of ["comparison-html", "comparison-vue"]) {
+            await catalog.frameLocator(`section[aria-labelledby="${panel}"] iframe`)
+              .getByRole("heading", { name: expected[app], exact: true }).waitFor();
+          }
+          return catalog;
+        }));
+
+        const total = await billingMcp.call<DesignMatch>("get_design", { id: "components/order-total/default" });
+        await tabs[1]!.goto(total.url);
+        for (const panel of ["comparison-html", "comparison-vue"]) {
+          await tabs[1]!.frameLocator(`section[aria-labelledby="${panel}"] iframe`)
+            .getByText("Итого", { exact: true }).waitFor();
+        }
+        const search = { kind: "prototype", query: "receipt доставлено" };
+        assert.deepEqual((await webMcp.call<{ matches: DesignMatch[] }>("search_design", search)).matches, []);
+        const { matches } = await billingMcp.call<{ matches: DesignMatch[] }>("search_design", search);
+        assert.equal(matches.length, 2);
+        const receipt = matches.find(({ id }) => id.endsWith("/screen/received.html"));
+        assert.ok(receipt);
+        await checkReceiptBrowser(tabs[1]!, receipt.url);
+
+        await withDesignMcp(workspace, pnpm, "billing", signal, async ({ call }) => {
+          const result = await call<{ app: string; url?: string; hint: string }>("get_design", { id: sharedId });
+          assert.equal(result.app, "billing");
+          assert.equal(result.url, undefined, "MCP биллинга выдал ссылку на состояние веб-приложения.");
+          assert.match(result.hint, /принадлежит другому проекту/u);
+        }, ["--showcase-url", origins.get("web") + "/__opendesign/"]);
+      }),
+    );
+
+    for (const app of ["web", "billing"]) {
+      await front(["design:export", "--app", app], app + "-catalog-export");
+      await readFile(join(workspace, "dist/design", app, "index.html"));
+      const output = await activeDesignRevision(workspace, app);
+      assert.deepEqual(JSON.parse(await readFile(join(output, "opendesign-build/__design_project.json"), "utf8")), { id: app });
+    }
+
+    const billing = join(workspace, "applications/billing");
+    const descriptor = join(billing, "design/frames/OrdersScreen.frames.ts");
+    const original = await readFile(descriptor, "utf8");
+    try {
+      assert.match(original, /prototypes\/orders\/v2\/index\.html/u);
+      await writeFile(descriptor, original.replace("prototypes/orders/v2/index.html", "prototypes/orders/missing.html"));
+      await assert.rejects(() => front(["design:export", "--app", "billing"], "billing-broken-pair"));
+    } finally {
+      await writeFile(descriptor, original);
+    }
+    await front(["design:export", "--app", "billing"], "billing-restored-pair");
+
+    for (const server of servers) await stop(server);
+    for (const file of [
+      "opendesign/prototypes/orders",
+      "screens/orders",
+      "design/frames/OrdersScreen.frames.ts",
+      "design/frames/OrdersScreen.frame.vue",
+      "design/fixtures/orders.ts",
+    ]) {
+      removeOwned(billing, join(billing, file));
+    }
+    const manifestPath = join(billing, "opendesign/publish.json");
+    const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+    delete manifest.artifacts.orders;
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+    await front(["design:export", "--app", "billing"], "billing-after-delete-export");
+    const clean = await activeDesignRevision(workspace, "billing");
+    assert.doesNotMatch(await readFile(join(clean, "opendesign-build/catalog-data.js"), "utf8"), /screens\/orders/u);
+    await withDesignMcp(workspace, pnpm, "billing", signal, async ({ rpc }) => {
+      const missing = await rpc<{ isError: boolean }>(
+        "tools/call", { name: "get_design", arguments: { id: sharedId } },
+      );
+      assert.equal(missing.isError, true);
+    });
+    removeOwned(join(workspace, "applications"), billing);
+    await front(["install", "--no-frozen-lockfile"], "billing-removed");
+    await front(["install", "--frozen-lockfile"], "web-only-install");
+    await front(["design:export"], "web-only-export");
+    await readFile(join(workspace, "dist/design/web/latest/index.html"));
+    return { origins: Object.fromEntries(origins), sharedId, sharedSlug: "orders", receipt: "billing", component: "components/order-total/default" };
+  } finally {
+    await Promise.all([browser.close(), ...servers.map(stop)]);
+  }
+}
+
+export async function smokeRenamedApplication(
+  chromium: BrowserType,
+  workspace: string,
+  pnpm: string,
+  front: (args: string[], step: string) => Promise<string>,
+  signal: AbortSignal,
+) {
+  const app = "storefront";
+  const appDir = join(workspace, "applications", app);
+  await rename(join(workspace, "applications/web"), appDir);
+  for (const path of ["app", "design", "screens", "test", "opendesign/prototypes", "opendesign/opendesign-build", ".nuxt", ".output"]) {
+    removeOwned(appDir, join(appDir, path));
+  }
+  const pkgPath = join(appDir, "package.json");
+  const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
+  pkg.name = pkg.name.replace(/\/web$/u, "/" + app);
+  await writeFile(pkgPath, JSON.stringify(pkg, null, 2) + "\n");
+  await writeFile(join(appDir, "design.config.ts"), 'export default { id: "storefront", title: "Витрина магазина" };\n');
+  const manifestPath = join(appDir, "opendesign/publish.json");
+  await writeFile(manifestPath, await readFile(join(workspace, "opendesign/publish.json")));
+  await mkdir(join(appDir, "opendesign/prototypes"), { recursive: true });
+  await mkdir(join(appDir, "app/pages"), { recursive: true });
+  await writeFile(join(appDir, "app/pages/index.vue"), "<template><main><h1>Витрина магазина</h1></main></template>\n");
+  await front(["install", "--no-frozen-lockfile"], "storefront-install");
+  await front(["build", "--app", app], "storefront-build");
+  await front(["check:design"], "storefront-check-design");
+  await front(["--filter", "./packages/design-catalog", "test"], "storefront-infrastructure-tests");
+  await front(["design:export", "--app", app], "storefront-design-system-export");
+  const designSystem = await activeDesignRevision(workspace, app);
+  const catalog = await readFile(join(designSystem, "opendesign-build/catalog-data.js"), "utf8");
+  assert.match(catalog, /components\/button/u);
+  assert.doesNotMatch(catalog, /screens\/characters|character-profile|prototypes\/receipt/u);
+  await withDesignMcp(workspace, pnpm, app, signal, async ({ call }) => {
+    const list = await call<{ matches: DesignMatch[] }>("search_design", { kind: "screen", query: "Персонажи" });
+    assert.deepEqual(list.matches, []);
+    const component = "components/button/primary";
+    assert.equal((await call<DesignMatch>("get_design", { id: component })).id, component);
+  });
+
+  const browser = await chromium.launch({ headless: true });
+  let server: RunningProcess | undefined;
+  try {
+    const page = await browser.newPage();
+    const title = "Заказы магазина";
+    await checkOrders(page, workspace, app, title, front);
+    await front(["design:implement", "--app", app, "orders"], "storefront-orders-implement");
+    const screen = join(appDir, "screens/orders/OrdersScreen.vue");
+    const source = await readFile(screen, "utf8");
+    await writeFile(screen, source.replace("{{ title }}</h1>", '{{ title }}</h1>\n  <a href="/">В магазин</a>'));
+    const artifact = join(appDir, "opendesign/prototypes/orders/v2/index.html");
+    const html = await readFile(artifact, "utf8");
+    await writeFile(artifact, html.replace("</h1>", '</h1><a href="/">В магазин</a>'));
+    await writeFile(join(appDir, "app/pages/index.vue"), '<template><main><h1>Витрина магазина</h1><NuxtLink to="/orders">Заказы магазина</NuxtLink></main></template>\n');
+    await writeFile(
+      join(appDir, "app/pages/orders.vue"),
+      `<script setup lang="ts">import OrdersScreen from "#screens/orders/OrdersScreen.vue";</script>
+<template><main><OrdersScreen title="${title}" /></main></template>\n`,
+    );
+    const port = await freePort();
+    const origin = `http://127.0.0.1:${port}`;
+    server = launch(process.execPath, [pnpm, "dev", "--app", app, "--host", "127.0.0.1", "--port", String(port)], {
+      cwd: workspace, env: { CI: "true" },
+    });
+    await ready(origin, server, signal);
+    await page.goto(origin);
+    await page.getByRole("link", { name: title }).click();
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await page.getByRole("link", { name: "В магазин" }).click();
+    await page.getByRole("heading", { name: "Витрина магазина", exact: true }).waitFor();
+    await page.goto(origin + "/__opendesign/");
+    await page.getByRole("heading", { name: "Витрина интерфейсов" }).waitFor();
+    await withDesignMcp(workspace, pnpm, app, signal, async ({ call }) => {
+      const { matches } = await call<{ matches: DesignMatch[] }>("search_design", { query: title, kind: "screen" });
+      assert.equal(matches.length, 1);
+      const target = await call<DesignMatch>("get_design", { id: "screens/orders/default" });
+      await page.goto(target.url);
+      for (const panel of ["comparison-html", "comparison-vue"]) {
+        const frame = page.frameLocator(`section[aria-labelledby="${panel}"] iframe`);
+        await frame.getByRole("heading", { name: title, exact: true }).waitFor();
+        assert.equal(await frame.getByRole("link", { name: "В магазин" }).getAttribute("href"), "/");
+      }
+    });
+    await front(["check:design"], "storefront-orders-check");
+    return { app, scope: pkg.name, screen: "screens/orders/default" };
+  } finally {
+    await Promise.all([browser.close(), stop(server)]);
+  }
 }
 
 const copyText = "Профиль для проверки выделения";
@@ -226,15 +465,16 @@ export async function smokeDesignDev(
   const packageData: { name: string } = JSON.parse(
     await readFile(join(workspace, "packages/components/package.json"), "utf8"),
   );
-  const require = createRequire(join(web, "package.json"));
+  const engine = join(workspace, "packages/design-catalog");
+  const require = createRequire(join(engine, "package.json"));
   const { createServer } = await import(
     pathToFileURL(require.resolve("vite")).href
   );
   const filename = "DevSmoke" + randomUUID().replaceAll("-", "");
-  const base = join(web, "app", "components", filename);
+  const base = join(web, "design", "frames", filename);
   const renderer = base + ".frame.vue";
   const descriptor = base + ".frames.ts";
-  const draftComponent = base + ".vue";
+  const draftComponent = join(web, "app", "components", filename + ".vue");
   const created: string[] = [];
   const browser = await chromium.launch({ headless: true });
   let closeServer: (() => Promise<void>) | undefined;
@@ -245,7 +485,7 @@ export async function smokeDesignDev(
   try {
     const server = await createServer({
       logLevel: "error",
-      configFile: join(web, "design", "vite.config.ts"),
+      configFile: join(engine, "vite.config.ts"),
       server: { host: "127.0.0.1", port: 0 },
     });
     closeServer = () => server.close();
@@ -283,7 +523,7 @@ export async function smokeDesignDev(
     await component.selectOption(`../app/components/${filename}.vue`);
     await open.click();
     await page.getByRole("button", { name: "Без именованного фрейма" }).waitFor();
-    await component.selectOption("../app/components/CharactersScreen.vue");
+    await component.selectOption("../screens/characters/CharactersScreen.vue");
     await open.click();
     const missingData = page.getByRole("status");
     await missingData.filter({ hasText: "Обязательные свойства" }).waitFor();
@@ -294,7 +534,7 @@ export async function smokeDesignDev(
 
     const title = "Проверка обнаружения фрейма";
     const artifactName = `prototypes/${filename}.html`;
-    const longArtifact = join(workspace, "opendesign", artifactName);
+    const longArtifact = join(web, "opendesign", artifactName);
     await writeFile(
       longArtifact,
       `<!doctype html><html lang="ru"><head><meta charset="utf-8"><link rel="stylesheet" href="../design-system/tokens.css"></head>
@@ -366,7 +606,7 @@ export async function smokeDesignDev(
 
     await checkLongPreviews(page, url, "components/" + filename.toLowerCase());
     const updatedArtifact = artifactName.replace(".html", "-updated.html");
-    const updatedFile = join(workspace, "opendesign", updatedArtifact);
+    const updatedFile = join(web, "opendesign", updatedArtifact);
     const wrapped = (file: string) =>
       new URL("__design__/opendesign-build/pages/" + file + "?state=a", url).href;
     assert.equal(
@@ -389,12 +629,9 @@ export async function smokeDesignDev(
     );
     await htmlPreview.getByRole("heading", { name: heading }).waitFor();
     assert.equal((await page.request.get(wrapped(artifactName))).status(), 404);
-    await checkOrders(page, workspace);
-
     assert.deepEqual(errors, []);
     return {
       scrolling: true,
-      orders: true,
       matrix: 72,
       controls: true,
       earlyPreview: true,

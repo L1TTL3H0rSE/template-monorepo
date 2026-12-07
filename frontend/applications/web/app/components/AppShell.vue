@@ -1,20 +1,19 @@
 <script lang="ts" setup>
-import AppLink from "./AppLink.vue";
+import { navigation } from "../../navigation";
 
-const links = [
-  { to: "/", label: "Главная" },
-  { to: "/characters", label: "Персонажи" },
-];
+import AppLink from "#screens/ui/AppLink.vue";
 </script>
 
 <template>
   <div class="layout">
     <header class="layout__header">
       <div class="container layout__header-inner">
-        <AppLink class="layout__brand" to="/">Starter</AppLink>
+        <AppLink class="layout__brand" :to="navigation.brand.to">
+          {{ navigation.brand.label }}
+        </AppLink>
         <nav class="layout__nav">
           <AppLink
-            v-for="link in links"
+            v-for="link in navigation.links"
             :key="link.to"
             class="layout__link"
             :to="link.to"
@@ -31,7 +30,7 @@ const links = [
 
     <footer class="layout__footer">
       <div class="container">
-        <small>Шаблон проекта. Замените содержимое на своё.</small>
+        <small>{{ navigation.footer }}</small>
       </div>
     </footer>
   </div>

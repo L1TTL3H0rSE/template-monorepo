@@ -125,7 +125,7 @@ test("real consumer configs reject a floating promise in source, tests and Vue",
   }
 });
 
-test("presentation boundary rejects Nuxt imports and auto-imports in nested Vue components", async () => {
+test("presentation boundary rejects Nuxt imports and auto-imports in nested Vue screens", async () => {
   const cwd = resolve(workspace, "applications/web");
   const lint = new ESLint({
     cwd,
@@ -157,7 +157,7 @@ const route = useRoute();
   <NuxtImg :src="config.public.apiBaseUrl + route.path + useAppConfig().asset" />
 </template>
 `,
-    { filePath: "app/components/nested/PresentationProbe.vue" },
+    { filePath: "screens/nested/PresentationProbe.vue" },
   );
   assert.ok(result);
   for (const name of ["#imports", "~/api/api", "useRoute"]) {
@@ -182,7 +182,7 @@ const route = useRoute();
   );
 });
 
-test("presentation boundary allows prototype scenario files only in frames", async () => {
+test("screens reject app, design, neighboring apps and frameworks while app uses screens", async () => {
   const cwd = resolve(workspace, "applications/web");
   const lint = new ESLint({
     cwd,
@@ -198,25 +198,40 @@ test("presentation boundary allows prototype scenario files only in frames", asy
       boundaries(pathToFileURL(resolve(cwd, "eslint.config.mts")).href),
     ],
   });
-  for (const [file, request, allowed] of [
-    ["Probe.frames.ts", "home/scenarios.json", true],
-    ["Probe.frames.ts", "characters/v2/scenarios.ts", true],
-    ["Probe.frames.ts", "home/other.json", false],
-    ["Probe.frames.ts", "home/nested/scenarios.json", false],
-    ["Probe.ts", "home/scenarios.json", false],
-  ] as const) {
-    const [result] = await lint.lintText(
-      `import scenarios from "../../../../opendesign/prototypes/${request}";`,
-      { filePath: resolve(cwd, "app/components", file) },
-    );
+  const cases = [
+    ["screens/Probe.ts", 'import "./../app/utils/marker";', 1],
+    ["screens/Probe.ts", 'import "#screens/../app/utils/marker";', 1],
+    ["screens/Probe.ts", 'import "#screens/../design/fixtures/example";', 1],
+    ["screens/Probe.ts", 'import "~/contracts/example";', 1],
+    ["screens/Probe.ts", 'import "pinia";', 1],
+    ["screens/Probe.ts", 'import "@starter/api";', 1],
+    ["screens/Probe.ts", 'export * from "../design/fixtures/example";', 1],
+    [
+      "screens/Probe.ts",
+      'export * from "../../neighbor/screens/SomeScreen";',
+      1,
+    ],
+    ["screens/Probe.ts", 'import("../opendesign/prototypes/scenarios");', 1],
+    ["screens/Probe.ts", 'import("#screens/characters/model");', 0],
+    ["app/pages/probe.ts", 'import "#screens/characters/model";', 0],
+    ["app/pages/probe.ts", 'import "../../design/fixtures/example";', 1],
+    ["app/pages/probe.ts", 'import "~~/opendesign/prototypes/scenarios";', 1],
+    [
+      "design/frames/probe.ts",
+      'import "../../opendesign/prototypes/scenarios";',
+      0,
+    ],
+  ] as const;
+  for (const [filePath, code, errorCount] of cases) {
+    const [result] = await lint.lintText(code, { filePath });
     assert.ok(result);
     assert.equal(
       result.errorCount,
-      allowed ? 0 : 1,
-      `${file}: ${request}: ${JSON.stringify(result.messages)}`,
+      errorCount,
+      JSON.stringify(result.messages),
     );
-    if (!allowed) {
-      assert.equal(result.messages[0]?.ruleId, "workspace/boundaries");
-    }
+    assert.ok(
+      result.messages.every(({ ruleId }) => ruleId === "workspace/boundaries"),
+    );
   }
 });

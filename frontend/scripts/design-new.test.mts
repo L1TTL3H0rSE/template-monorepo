@@ -12,26 +12,20 @@ import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { designAppFixture } from "./fixtures/design-app.mts";
+
 test("создаёт самостоятельный черновик и сохраняет существующие варианты", (t) => {
   const root = mkdtempSync(join(tmpdir(), "design new "));
-  writeFileSync(
-    join(root, "design.config.json"),
-    JSON.stringify({
-      project: "opendesign",
-      env: "applications/web/.env",
-      catalog: "unused.ts",
-    }),
-  );
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const script = fileURLToPath(
     new URL("../packages/design-catalog/src/cli/new.mts", import.meta.url),
   );
-  const prototypes = join(root, "opendesign", "prototypes");
+  const { app, project } = designAppFixture(root);
+  const prototypes = join(project, "prototypes");
   mkdirSync(join(root, "scripts"));
   mkdirSync(prototypes, { recursive: true });
-  mkdirSync(join(root, "applications", "web"), { recursive: true });
   writeFileSync(
-    join(root, "applications", "web", ".env"),
+    join(app, ".env"),
     "NUXT_PUBLIC_OPENDESIGN_PROJECT_URL=http://localhost:7456/projects/abc\n",
   );
   const run = (...args: string[]) =>

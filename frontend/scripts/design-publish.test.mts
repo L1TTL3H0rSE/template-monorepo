@@ -9,30 +9,44 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
-import {
-  catalogData,
-  publicationCatalog,
-  type DesignPublication,
-} from "../applications/web/design/catalog.ts";
+import { designAppFixture } from "./fixtures/design-app.mts";
 import { exportDesign } from "../packages/design-catalog/src/cli/export.mts";
 import { publishDesign } from "../packages/design-catalog/src/cli/publish.mts";
+import {
+  catalogData as serialize,
+  withPublication,
+  type DesignPublication,
+} from "../packages/design-catalog/src/model.ts";
+import { projectCatalog } from "../packages/design-catalog/src/project-catalog.mts";
 
 test("выбранный вариант попадает в меню, поиск и экспорт; повторная публикация заменяет выбор", (t) => {
   const frontend = mkdtempSync(join(tmpdir(), "design publish "));
-  writeFileSync(
-    join(frontend, "design.config.json"),
-    JSON.stringify({
-      project: "opendesign",
-      env: "applications/web/.env",
-      catalog: fileURLToPath(
-        new URL("../applications/web/design/catalog.ts", import.meta.url),
-      ),
-    }),
-  );
   t.after(() => rmSync(frontend, { recursive: true, force: true }));
-  const project = join(frontend, "opendesign");
+  const custom = {
+    sections: [
+      {
+        id: "prototypes",
+        title: "Прототипы",
+        items: [
+          {
+            id: "profile",
+            title: "Профиль",
+            description: "",
+            width: 800,
+            height: 600,
+            controls: [],
+            frames: { "": "prototypes/profile/v1/invalid.html" },
+          },
+        ],
+      },
+    ],
+  };
+  const { project } = designAppFixture(frontend, "web", custom.sections);
+  const catalogData = (publication: DesignPublication, editable: boolean) =>
+    serialize(projectCatalog(frontend), publication, editable);
+  const publicationCatalog = (publication: DesignPublication) =>
+    withPublication(projectCatalog(frontend), publication);
   const dir = join(project, "prototypes/orders");
   const manifest = join(project, "publish.json");
   const data = join(project, "opendesign-build/catalog-data.js");

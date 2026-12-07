@@ -73,11 +73,12 @@ export function fileTokenViolations(
 export function styleTokenViolations(
   root: string,
   htmlStyles: Iterable<string>,
+  app = "*",
 ) {
   const sourceFiles = globSync(
     [
-      "applications/*/app/**/*.{vue,scss,css}",
-      "packages/components/src/**/*.{vue,scss,css}",
+      "applications/" + app + "/{app,screens,design}/**/*.{vue,scss,css}",
+      "packages/components/{src,design}/**/*.{vue,scss,css}",
       "packages/components/scripts/design-system/*.scss",
     ],
     { cwd: root },

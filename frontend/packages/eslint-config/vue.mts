@@ -23,7 +23,9 @@ export default tseslint.config(
       "**/.nuxt/**",
       "**/.output/**",
       "**/opendesign-build/**",
-      "**/storybook-static/**",
+      "**/opendesign/design-system/**",
+      // JS внутри HTML-макетов поставляется вместе с версией артефакта.
+      "**/opendesign/prototypes/**/*.js",
       "**/coverage/**",
       "**/test-results/**",
       "**/node_modules/**",

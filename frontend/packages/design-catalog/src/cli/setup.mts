@@ -314,9 +314,10 @@ async function replaceFile(path: string, contents: string) {
 }
 
 export async function setup(frontend: string, server: string | undefined) {
-  const directory = realpathSync.native(workspace(frontend).project);
+  const selected = workspace(frontend);
+  const directory = realpathSync.native(selected.project);
   const identity = pathIdentity(directory);
-  const envFile = workspace(frontend).env;
+  const envFile = selected.env;
   const source = join(directory, "design-system");
   const staging = join(directory, ".od-frames");
   const fingerprint = createHash("sha256")
@@ -383,7 +384,7 @@ export async function setup(frontend: string, server: string | undefined) {
     if (!project) {
       const imported = await request(origin, "/api/import/folder", "POST", {
         baseDir: directory,
-        name: basename(dirname(frontend)),
+        name: basename(dirname(frontend)) + " · " + selected.id,
       });
       project = readProject(imported.project);
     }

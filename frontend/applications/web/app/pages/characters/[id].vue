@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import CharacterProfilePending from "#screens/characters/components/CharacterProfilePending.vue";
 import { useApi } from "~/api/api";
-import CharacterProfilePending from "~/components/CharacterProfilePending.vue";
-import CharacterProfileScreen from "~/components/CharacterProfileScreen.vue";
+import CharacterProfileEditor from "~/components/CharacterProfileEditor.vue";
 import { useCharacterProfile } from "~/composables/useCharacterProfile";
+import { characterProfileFrame } from "~/utils/designFrames";
 
 definePageMeta({
   key: false,
@@ -23,11 +24,16 @@ const { character, error, rename, retry } = useCharacterProfile(
 </script>
 
 <template>
-  <CharacterProfileScreen
+  <CharacterProfileEditor
     v-if="character"
     :key="character.id"
     :character="character"
     :rename="rename"
   />
-  <CharacterProfilePending v-else :error="error" @retry="retry" />
+  <CharacterProfilePending
+    v-else
+    :error="error"
+    :screen="characterProfileFrame(error ? 'page-error' : 'page-loading')"
+    @retry="retry"
+  />
 </template>

@@ -27,12 +27,15 @@ go run ./cmd/app                            # http://localhost:8080
 # 3. Фронтенд (в другом терминале)
 cd frontend
 pnpm install
-pnpm build:local                            # пакеты экспортируют dist — собрать обязательно
-pnpm --filter @starter/web dev             # http://localhost:3000
+pnpm dev                                    # соберёт нужные пакеты и запустит http://localhost:3000
 ```
 
 Приложение по умолчанию работает на фикстурах (`NUXT_PUBLIC_API_PROVIDER=mock`)
 и поднимается без бэкенда.
+
+Для второго фронтенда выполните `pnpm app:new billing`. Затем запускайте
+`pnpm dev --app web` и `pnpm dev --app billing` в разных терминалах.
+Для каждого приложения доступны собственные витрина, MCP и статический экспорт.
 
 Готовность Go-сервиса проверяется по `http://localhost:8080/health`.
 Чтобы работать из Nuxt с PostgreSQL, запустите из корня `docker compose --parallel 4 up -d --build` вместо отдельных процессов и откройте `http://localhost:3000/characters`. Локальный шлюз назначает запросам демонстрационного пользователя.

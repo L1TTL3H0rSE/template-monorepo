@@ -13,8 +13,7 @@
     "test": "vitest run",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "test:coverage": "vitest run --coverage",
-    "build:opendesign": "vite build --config design/vite.config.ts"
+    "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
     "@pinia/nuxt": "catalog:",
@@ -25,8 +24,7 @@
     "@vueuse/core": "catalog:",
     "@vueuse/nuxt": "catalog:",
     "pinia": "catalog:",
-    "sass-embedded": "catalog:",
-    "zod": "catalog:"
+    "sass-embedded": "catalog:"
   },
   "devDependencies": {
     "@starter/eslint-config": "workspace:*",

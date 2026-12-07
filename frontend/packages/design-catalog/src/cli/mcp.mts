@@ -9,6 +9,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 
 import type { Lookup } from "./mcp-data.mts";
+import { workspace } from "./workspace.mts";
 import { isLocalShowcase } from "../accessibility-dev.mts";
 import { requestDesignAudit } from "../auditRequest.ts";
 import {
@@ -22,14 +23,16 @@ import {
 // MCP-клиент может запускать сервер из собственного рабочего каталога.
 const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const { values } = parseArgs({
-  options: { "showcase-url": { type: "string" } },
+  options: { "showcase-url": { type: "string" }, app: { type: "string" } },
 });
+const selected = workspace(root, values.app);
+process.env.DESIGN_APP = selected.id;
 
-function showcaseUrl() {
+async function showcaseUrl() {
   let base = values["showcase-url"];
   if (!base) {
     try {
-      const file = join(root, ".cache/opendesign-dev.json");
+      const file = join(root, ".cache/opendesign", selected.id + ".json");
       const active: { pid: number; url: string } = JSON.parse(
         readFileSync(file, "utf8"),
       );
@@ -58,11 +61,25 @@ function showcaseUrl() {
   ) {
     throw new Error("Для витрины нужен HTTP(S)-адрес без логина и пароля.");
   }
-  return url.href;
+  try {
+    const response = await fetch(new URL("__design_project.json", url), {
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (
+      response.ok &&
+      ((await response.json()) as { id?: string }).id === selected.id
+    ) {
+      return url.href;
+    }
+  } catch {
+    // После перезапуска тот же порт может принадлежать другой SPA.
+    return;
+  }
 }
 
 async function lookup(request: Lookup) {
-  const base = showcaseUrl();
+  const base = await showcaseUrl();
   const worker = new Worker(new URL("./mcp-data.mts", import.meta.url), {
     workerData: { root, base, request },
     stdout: true,
@@ -80,9 +97,19 @@ async function lookup(request: Lookup) {
     ? data
     : {
         ...data,
-        hint: "Для ссылок запустите pnpm dev в frontend этого проекта или укажите --showcase-url.",
+        hint:
+          "Витрина недоступна или принадлежит другому проекту. Запустите pnpm dev --app " +
+          selected.id +
+          " или проверьте --showcase-url.",
       };
-  return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+  return {
+    content: [
+      {
+        type: "text" as const,
+        text: JSON.stringify({ app: selected.id, ...result }),
+      },
+    ],
+  };
 }
 
 const server = new McpServer({ name: "opendesign", version: "1.0.0" });
@@ -91,10 +118,13 @@ server.registerTool(
   {
     description:
       "Найти прямые Vue-импорты компонента и HTML-пары зарегистрированных состояний, связанных с его использованием.",
-    inputSchema: { id: z.string().trim().min(1).max(512) },
+    inputSchema: {
+      id: z.string().trim().min(1).max(512),
+      allApps: z.boolean().optional(),
+    },
     annotations: { readOnlyHint: true },
   },
-  ({ id }) => lookup({ id, usages: true }),
+  ({ id, allApps }) => lookup({ id, usages: true, allApps }),
 );
 server.registerTool(
   "search_design",
@@ -153,7 +183,7 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   async (selection) => {
-    const base = showcaseUrl();
+    const base = await showcaseUrl();
     if (!base || !isLocalShowcase(new URL(base))) {
       throw new Error(
         "Для проверки откройте локальную dev-витрину этого проекта.",

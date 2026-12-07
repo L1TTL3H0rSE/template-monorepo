@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import HomeScreen from "~/components/HomeScreen.vue";
+import HomeScreen from "#screens/home/HomeScreen.vue";
 
 useHead({ title: "Starter — главная" });
 </script>

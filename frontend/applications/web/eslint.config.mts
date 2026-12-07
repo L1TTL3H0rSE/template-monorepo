@@ -7,7 +7,7 @@ export default [
   ...typed(import.meta.url),
   boundaries(import.meta.url),
   {
-    files: ["app/components/**/*.vue"],
+    files: ["app/components/**/*.vue", "screens/**/*.vue", "design/**/*.vue"],
     ignores: ["app/components/DesignInspector.client.vue"],
     rules: {
       "vue/no-undef-components": "error",

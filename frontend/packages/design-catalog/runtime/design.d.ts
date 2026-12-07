@@ -1,4 +1,6 @@
 declare const __DESIGN_DEV__: boolean;
+declare const __DESIGN_COMMON__: boolean;
+declare const __DESIGN_SHARED_EDITOR_URL__: string | null;
 declare const __DESIGN_EDITOR_URL__: string | null;
 /// <reference types="vite/client" />
 declare module "virtual:design-project" {
@@ -6,12 +8,13 @@ declare module "virtual:design-project" {
 
   import type { createRegistry } from "@starter/design-catalog/registry";
   export const registry: ReturnType<typeof createRegistry>;
-  export const shell: Component;
+  export const shell: Component | null;
   export const primitives: Record<string, () => Promise<Component>>;
   export const previewComponents: Record<string, () => Promise<Component>>;
   export function install(app: App): void;
 }
 declare module "virtual:design-metadata" {
   import type { CatalogSection } from "@starter/design-catalog/model";
+  export const title: string;
   export const catalog: { sections: CatalogSection[] };
 }

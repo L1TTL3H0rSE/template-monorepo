@@ -30,7 +30,6 @@ const NESTED_ARTIFACTS = [
   ".nuxt",
   ".output",
   "opendesign-build",
-  "storybook-static",
   ".pnpm-store",
 ];
 
@@ -66,4 +65,20 @@ test("представительное нарушение делает пров�
 
   assert.deepEqual(rootAnchoredArtifacts(broken), ["node_modules"]);
   assert.deepEqual(missingRecursive(broken), ["node_modules"]);
+});
+
+
+test("production-контекст исключает исходники витрин и тесты", () => {
+  const patterns = dockerignore.split(/\r?\n/u);
+  for (const path of [
+    "frontend/opendesign",
+    "frontend/applications/*/design",
+    "frontend/applications/*/design.config.ts",
+    "frontend/applications/*/opendesign",
+    "frontend/packages/components/design",
+    "frontend/applications/*/test",
+    "frontend/packages/*/test",
+  ]) {
+    assert.ok(patterns.includes(path), path);
+  }
 });

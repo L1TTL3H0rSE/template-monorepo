@@ -72,8 +72,11 @@ export default function boundaries(configUrl: string) {
         (entry) => entry.root === project && entry.kind === "packages",
       )?.name;
       const local = slash(relative(source, context.filename));
+      const fromProject = slash(relative(project, context.filename));
+      const screen = !owner && fromProject.startsWith("screens/");
+      const production = /^(?:app|src|screens)\//u.test(fromProject);
       const presentation =
-        owner === "components" || (!owner && isPresentation(local));
+        owner === "components" || screen || (!owner && isPresentation(local));
       function check(node: TSESTree.Literal | null) {
         if (!node || typeof node.value !== "string") {
           return;
@@ -89,11 +92,23 @@ export default function boundaries(configUrl: string) {
           });
           return;
         }
-        const target = request.startsWith(".")
-          ? resolve(dirname(context.filename), request)
-          : /^[~@]\//.test(request)
-            ? resolve(source, request.slice(2))
-            : null;
+        let target: string | null = null;
+        if (request.startsWith(".")) {
+          target = resolve(dirname(context.filename), request);
+        } else if (request.startsWith("#screens/")) {
+          target = resolve(
+            project,
+            "screens",
+            request.slice("#screens/".length),
+          );
+        } else if (/^(?:~~|@@)\//u.test(request)) {
+          target = resolve(project, request.slice(3));
+        } else if (/^[~@]\//u.test(request)) {
+          target = resolve(source, request.slice(2));
+        } else if (/^(?:[A-Za-z]:[\\/]|\/)/u.test(request)) {
+          target = resolve(request);
+        }
+        const targetPath = target && slash(relative(project, target));
         const imported = packages.find(
           (entry) =>
             request === entry.manifest.name ||
@@ -123,7 +138,7 @@ export default function boundaries(configUrl: string) {
             request,
           );
         const routerOrNuxt =
-          /^(?:vue-router(?:\/|$)|(?:@nuxt|nuxt)(?:\/|$)|#(?:app|imports|components)(?:\/|$))/.test(
+          /^(?:vue-router(?:\/|$)|(?:@nuxt|nuxt)(?:\/|$)|#(?:app|imports|components|build|internal|vue-router)(?:\/|$))/.test(
             request,
           );
         if (
@@ -157,17 +172,42 @@ export default function boundaries(configUrl: string) {
             (!owner &&
               target &&
               (!imported || imported.root === project) &&
+              !targetPath?.startsWith("screens/") &&
               !(
-                /\.frames?\.(?:vue|ts)$/u.test(local) &&
-                (slash(relative(source, target)).startsWith("adapters/mock/") ||
-                  /^opendesign\/prototypes\/[\w-]+\/(?:v\d+\/)?scenarios\.(?:json|ts)$/u.test(
-                    slash(relative(workspace, target)),
-                  ))
+                local.startsWith("composables/") &&
+                targetPath === "app/adapters/characterDesign"
+              ) &&
+              !(
+                local === "components/AppShell.vue" &&
+                targetPath === "navigation"
               ) &&
               !isPresentation(slash(relative(source, target)))))
         ) {
           reason =
             "презентационный код получает зависимости через props или Vue-плагин";
+        }
+        if (
+          production &&
+          ((targetPath && /^(?:design|opendesign)\//u.test(targetPath)) ||
+            /(?:^|\/)opendesign\//u.test(request) ||
+            (target &&
+              /^(?:packages|applications)\/[^/]+\/design\//u.test(
+                slash(relative(workspace, target)),
+              )))
+        ) {
+          reason = "рабочий код не зависит от фреймов, фикстур и макетов";
+        }
+        if (
+          screen &&
+          (routerOrNuxt ||
+            /^(?:pinia(?:\/|$)|@pinia\/|nitropack(?:\/|$))/u.test(request) ||
+            request.startsWith("node:") ||
+            (targetPath !== null && !targetPath.startsWith("screens/")) ||
+            (imported &&
+              imported.root !== project &&
+              imported.name !== "components"))
+        ) {
+          reason = "экран зависит только от слоя экранов, Vue и дизайн-системы";
         }
         if (
           owner &&
@@ -220,7 +260,12 @@ export default function boundaries(configUrl: string) {
     },
   };
   const config = {
-    files: ["src/**/*.{js,ts,tsx,vue}", "app/**/*.{js,ts,tsx,vue}"],
+    files: [
+      "src/**/*.{js,ts,tsx,vue}",
+      "app/**/*.{js,ts,tsx,vue}",
+      "screens/**/*.{js,ts,tsx,vue}",
+      "design/**/*.{js,ts,tsx,vue}",
+    ],
     plugins: { workspace: { rules: { boundaries: rule } } },
     rules: { "workspace/boundaries": "error" },
   } satisfies TSESLint.FlatConfig.Config;

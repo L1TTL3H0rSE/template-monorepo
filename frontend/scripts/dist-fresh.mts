@@ -3,6 +3,8 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { dependencies, graph } from "./workspace-graph.mts";
+
 const workspace = fileURLToPath(new URL("..", import.meta.url));
 
 export function libraryPackages(root = workspace) {
@@ -22,13 +24,27 @@ export function libraryPackages(root = workspace) {
 }
 
 export function fingerprint(directory: string) {
+  const root = resolve(directory, "../..");
+  const hash = createHash("sha256");
+  if (existsSync(join(directory, "package.json"))) {
+    const packages = graph(root);
+    const local = relative(root, directory).replaceAll("\\", "/");
+    const needed = dependencies(packages, local);
+    for (const { path, scripts } of packages.values()) {
+      if (path !== local && needed.has(path) && scripts.build) {
+        hash
+          .update(path)
+          .update(readFileSync(join(root, path, "dist/.build-hash")));
+      }
+    }
+  }
   const files: string[] = [];
   function walk(root: string) {
     for (const entry of readdirSync(root, { withFileTypes: true })) {
       const file = join(root, entry.name);
       if (entry.isDirectory()) {
         walk(file);
-      } else if (!/\.(?:test|stories)\.[^.]+$/.test(entry.name)) {
+      } else if (!/\.test\.[^.]+$/.test(entry.name)) {
         files.push(file);
       }
     }
@@ -53,7 +69,6 @@ export function fingerprint(directory: string) {
   ]) {
     files.push(resolve(directory, "../..", file));
   }
-  const hash = createHash("sha256");
   for (const file of files.sort()) {
     hash.update(relative(directory, file).replaceAll("\\", "/"));
     hash.update("\0");

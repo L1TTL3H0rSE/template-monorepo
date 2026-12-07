@@ -55,5 +55,6 @@ ADR фиксирует **границы** решения и его цену, ч�
 | [0009](0009-design-catalog-build-boundary.md) | Сборка API витрины и работа с исходниками | accepted |
 | [0010](0010-spa-rendering.md) | Клиентский рендеринг приложений и витрины | accepted |
 | [0011](0011-html-design-fixtures.md) | HTML-макет задаёт вид состояния на фиксированных данных | accepted |
+| [0012](0012-application-design.md) | Экраны приложения и общая инфраструктура витрин | accepted |
 
 Шаблон: [`_template.md`](_template.md).
