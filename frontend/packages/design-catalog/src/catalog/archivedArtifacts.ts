@@ -1,7 +1,10 @@
 import { artifactPreviewHref, frameId, type CatalogItem } from "../model.ts";
 import { isArtifactHtmlPath } from "../urls.ts";
 
-type Artifact = Pick<CatalogItem, "artifactFixture" | "artifactFixtures"> & {
+type Artifact = Pick<
+  CatalogItem,
+  "artifactFixture" | "artifactFixtures" | "artifactFixturePrefix"
+> & {
   version?: string;
   href: (fixture?: string) => string | undefined;
 };
@@ -44,6 +47,7 @@ export function archivedArtifacts(source: string, root: URL) {
         !isStringRecord(entry.artifacts) ||
         !isOptionalString(entry.activeRoute) ||
         !isOptionalString(entry.artifactFixture) ||
+        !isOptionalString(entry.artifactFixturePrefix) ||
         (entry.artifactFixtures != null &&
           (!Array.isArray(entry.artifactFixtures) ||
             !entry.artifactFixtures.every(
@@ -65,6 +69,7 @@ export function archivedArtifacts(source: string, root: URL) {
           version: item.referenceVersions?.[html],
           artifactFixture: item.artifactFixture ?? undefined,
           artifactFixtures: item.artifactFixtures ?? undefined,
+          artifactFixturePrefix: item.artifactFixturePrefix ?? undefined,
           href(fixture) {
             const href = artifactPreviewHref(item, key, fixture);
             return href && new URL(href, root).href;

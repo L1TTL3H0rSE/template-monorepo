@@ -5,6 +5,7 @@ import { computed, nextTick, useId, useTemplateRef, watch } from "vue";
 import CharacterCard, { type RemovalState } from "./CharacterCard.vue";
 
 import type { Character } from "~/contracts/character";
+import { characterPageFixture } from "~/utils/characterFixtures";
 import { characterFrame } from "~/utils/designFrames";
 import { useDesignMarkers } from "~/utils/designMarker";
 
@@ -76,13 +77,23 @@ const dialogState = computed(() => {
 const screen = computed(() =>
   characterFrame(listState.value, dialogState.value),
 );
+const fixture = computed(() =>
+  characterPageFixture(
+    props.page,
+    props.totalPages,
+    props.items,
+    removals.value,
+  ),
+);
 
 function setRemoval(id: string, value: RemovalState | undefined) {
+  const next = { ...removals.value };
   if (value) {
-    removals.value[id] = value;
+    next[id] = value;
   } else {
-    delete removals.value[id];
+    delete next[id];
   }
+  removals.value = next;
 }
 
 watch(createForm, async (form) => {
@@ -94,7 +105,10 @@ watch(createForm, async (form) => {
 </script>
 
 <template>
-  <section v-design-frame:screen="{ frame: screen }" class="characters">
+  <section
+    v-design-frame:screen="{ frame: screen, fixture }"
+    class="characters"
+  >
     <header class="characters__header">
       <h1 class="characters__title">Персонажи</h1>
       <Button
@@ -124,8 +138,8 @@ watch(createForm, async (form) => {
       Шаблон, в котором есть только v-for, показывает пустой экран и при
       загрузке, и при сбое сети — пользователь не может их различить.
     -->
-    <p v-if="listState === 'loading'" class="characters__state">Загружаем…</p>
-    <p v-else-if="listState === 'error'" class="characters__state" role="alert">
+    <p v-if="props.pending" class="characters__state">Загружаем…</p>
+    <p v-else-if="props.error" class="characters__state" role="alert">
       {{ props.error }}
     </p>
     <p v-else-if="!props.items.length" class="characters__state">

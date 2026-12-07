@@ -1,26 +1,23 @@
 import { globSync, readFileSync } from "node:fs";
 import { SourceMap } from "node:module";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { compileString } from "sass-embedded";
 import { parse } from "vue/compiler-sfc";
 
 import { cssTokenViolations } from "../../design-catalog/src/styleTokens.mts";
 
-const workspace = new URL("../../../", import.meta.url);
+const workspace = fileURLToPath(new URL("../../../", import.meta.url));
 const loadPaths = [
   fileURLToPath(new URL("../src/assets/scss/", import.meta.url)),
 ];
-const sourceFiles = globSync(
-  [
-    "applications/web/app/**/*.{vue,scss,css}",
-    "packages/components/src/**/*.{vue,scss,css}",
-    "packages/components/scripts/design-system/*.scss",
-  ],
-  { cwd: fileURLToPath(workspace) },
-);
-export function fileTokenViolations(file: string, source: string) {
-  const url = new URL(file.replaceAll("\\", "/"), workspace);
+export function fileTokenViolations(
+  file: string,
+  source: string,
+  root = workspace,
+) {
+  const url = pathToFileURL(resolve(root, file));
   if (
     source.startsWith("// Сгенерировано из src/design-tokens.json.") ||
     url.pathname.endsWith("/src/assets/scss/effects.scss")
@@ -73,12 +70,24 @@ export function fileTokenViolations(file: string, source: string) {
   });
 }
 
-export function styleTokenViolations(htmlStyles: Iterable<string>) {
+export function styleTokenViolations(
+  root: string,
+  htmlStyles: Iterable<string>,
+) {
+  const sourceFiles = globSync(
+    [
+      "applications/*/app/**/*.{vue,scss,css}",
+      "packages/components/src/**/*.{vue,scss,css}",
+      "packages/components/scripts/design-system/*.scss",
+    ],
+    { cwd: root },
+  );
   return [...sourceFiles, ...htmlStyles].flatMap((file) => {
     const path = file.replaceAll("\\", "/");
     return fileTokenViolations(
       path,
-      readFileSync(new URL(path, workspace), "utf8"),
+      readFileSync(resolve(root, path), "utf8"),
+      root,
     );
   });
 }

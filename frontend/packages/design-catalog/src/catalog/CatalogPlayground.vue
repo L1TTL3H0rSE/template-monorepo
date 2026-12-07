@@ -5,6 +5,7 @@ import {
   matrixAxes,
   matrixVariants,
   playgroundContract,
+  playgroundSnippet,
   type ComponentContract,
   type Property,
   type Slots,
@@ -51,34 +52,9 @@ const axes = computed(() => matrixAxes(contract.value));
 const variants = computed(() => matrixVariants(contract.value));
 const sharedMatrix = computed(() => contract.value?.matrix?.mode === "shared");
 
-const kebab = (name: string) =>
-  name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
-const escapeAttribute = (value: string) =>
-  value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-
-const snippet = computed(() => {
-  const name = contract.value?.name;
-  if (!name) {
-    return "";
-  }
-  const attributes = Object.entries(values.value).map(([key, value]) =>
-    typeof value === "string"
-      ? `${kebab(key)}="${escapeAttribute(value)}"`
-      : `:${kebab(key)}="${String(value)}"`,
-  );
-  const tag = [name, ...attributes].join(" ");
-  const content = Object.entries(slots.value).map(
-    ([slot, value]) =>
-      `  <template #${slot}>{{ ${JSON.stringify(value).replace(/&/g, "\\u0026").replace(/</g, "\\u003c")} }}</template>`,
-  );
-  return content.length
-    ? `<${tag}>\n${content.join("\n")}\n</${name}>`
-    : `<${tag} />`;
-});
+const snippet = computed(() =>
+  playgroundSnippet(contract.value?.name, values.value, slots.value),
+);
 
 function reset() {
   values.value = { ...initialValues.value };

@@ -120,7 +120,7 @@ const artifactFrame = computed(() => {
     const fixture = selectedFixture.value;
     if (
       fixture === archived.artifactFixture ||
-      (fixture && archived.artifactFixtures?.includes(fixture))
+      (fixture && matchesArtifactFixture(archived, fixture))
     ) {
       return archived.href(fixture);
     }

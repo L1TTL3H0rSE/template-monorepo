@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { compile, createSSRApp, defineComponent, h } from "vue";
+import { renderToString } from "vue/server-renderer";
+
 import {
   artifactPreviewFile,
   artifactPreviewHref,
@@ -11,7 +14,31 @@ import {
   withPublication,
   type FrameGroup,
 } from "../src/model.ts";
-import { playgroundValues } from "../src/playground.ts";
+import { playgroundSnippet, playgroundValues } from "../src/playground.ts";
+
+test("Vue-пример выводит содержимое слота как текст", async () => {
+  const source = playgroundSnippet(
+    "Example",
+    {},
+    {
+      default: `Итого: {{ total }} "да" 'нет' & <b>текст</b>`,
+    },
+  );
+  const Example = defineComponent({
+    setup(_, { slots }) {
+      return () => h("p", slots.default?.());
+    },
+  });
+  const app = createSSRApp({
+    render: compile(source),
+    components: { Example },
+  });
+
+  assert.equal(
+    await renderToString(app),
+    "<p>Итого: {{ total }} &quot;да&quot; &#39;нет&#39; &amp; &lt;b&gt;текст&lt;/b&gt;</p>",
+  );
+});
 const descriptor: FrameGroup = {
   group: "screens/orders",
   section: "screens",
@@ -92,6 +119,7 @@ test("у сценариев общий исходник, а у каждого п
     artifactScenarios: { file, states: ["empty", "busy"] },
     activeRoute: "/orders",
     artifactFixtures: ["sample-1"],
+    artifactFixturePrefix: "orders:",
     legacyArtifacts: descriptor.artifacts,
   };
   const item = assembleCatalog([group], sections).sections[0]!.items[0]!;
@@ -105,6 +133,10 @@ test("у сценариев общий исходник, а у каждого п
     preview + "?state=busy&fixture=sample-1",
   );
   assert.equal(matchesArtifactFixture(item, "another"), false);
+  assert.equal(
+    artifactPreviewHref(item, "busy", "orders:page=2&row=3"),
+    preview + "?state=busy&fixture=orders%3Apage%3D2%26row%3D3",
+  );
   for (const [states, expected] of [
     [["empty"], /Нет HTML-макета.*busy/u],
     [["empty", "unknown"], /Неизвестный или повторный.*unknown/u],

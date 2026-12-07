@@ -4,7 +4,8 @@ const records = [
   { id: "22222222-2222-2222-2222-222222222222", name: "Каспиан Верт", status: "Черновик", tone: "warning" },
   { id: "33333333-3333-3333-3333-333333333333", name: "Морвен из Пепельной Гряды", status: "В архиве", tone: "neutral" },
 ];
-const scenario = new URLSearchParams(location.search).get("state") ?? "list";
+const params = new URLSearchParams(location.search);
+const scenario = params.get("state") ?? "list";
 const dialogModes = ["create-failed", "invalid-long", "invalid", "saving", "create"];
 const dialogMode = dialogModes.find((mode) => scenario.endsWith("-" + mode));
 const list = dialogMode ? scenario.slice(0, -dialogMode.length - 1) : scenario;
@@ -13,10 +14,23 @@ const search = find("search");
 const dialog = find("dialog");
 const nameInput = find("name");
 const paginated = list.startsWith("paginated");
-const pageSize = list === "paginated-middle" ? 1 : 2;
 let page = list === "paginated-middle" || list === "paginated-last" ? 2 : 1;
 let removal = list === "remove-error" || list === "removing" ? list : "";
 const firstId = records[0].id;
+// Ссылка из Nuxt задаёт видимые демонстрационные карточки и их состояния.
+const fixture = params.get("fixture");
+const snapshot = fixture?.startsWith("characters:")
+  ? new URLSearchParams(fixture.slice("characters:".length)) : null;
+const snapshotPage = Number(snapshot?.get("page"));
+const snapshotPages = Number(snapshot?.get("pages"));
+const rowEntries = (snapshot?.getAll("row") ?? []).map(row => row.split(":"));
+const snapshotRows = new Map(rowEntries);
+const hasSnapshot = Number.isSafeInteger(snapshotPage) && Number.isSafeInteger(snapshotPages)
+  && snapshotPage >= 1 && snapshotPage <= snapshotPages && snapshotRows.size === rowEntries.length
+  && rowEntries.every(([id, action, ...rest]) => records.some(record => record.id === id)
+    && !rest.length && [undefined, "pending", "error"].includes(action));
+const pageSize = hasSnapshot ? Math.ceil(records.length / snapshotPages) : list === "paginated-middle" ? 1 : 2;
+if (hasSnapshot) page = snapshotPage;
 let nextId = 1;
 let submitting = false;
 if (["empty", "error", "loading"].includes(list)) records.length = 0;
@@ -33,12 +47,14 @@ function busy(button, value) {
 function renderList() {
   const query = search.value.trim().toLowerCase();
   const matches = records.filter(({ name }) => query.length < 2 || name.toLowerCase().includes(query));
-  const total = paginated ? Math.ceil(matches.length / pageSize) : 1;
+  const total = hasSnapshot ? snapshotPages : paginated ? Math.ceil(matches.length / pageSize) : 1;
   page = Math.max(1, Math.min(page, total));
-  const visible = paginated ? matches.slice((page - 1) * pageSize, page * pageSize) : matches;
+  const visible = hasSnapshot && page === snapshotPage
+    ? [...snapshotRows.keys()].flatMap(id => matches.filter(record => record.id === id))
+    : paginated || hasSnapshot ? matches.slice((page - 1) * pageSize, page * pageSize) : matches;
   const message = find("list-message");
   message.textContent = list === "loading" ? "Загружаем…" : list === "error"
-    ? "Не удалось загрузить персонажей" : !matches.length ? "Ничего не найдено." : "";
+    ? "Не удалось загрузить персонажей" : !visible.length ? "Ничего не найдено." : "";
   message.hidden = !message.textContent;
   if (list === "error") message.setAttribute("role", "alert");
   find("cards").hidden = !message.hidden;
@@ -66,8 +82,9 @@ function card(record) {
   badge.textContent = record.status;
   badge.setAttribute("tone", record.tone);
   const button = element.querySelector("button");
-  busy(button, record.id === firstId && removal === "removing");
-  element.querySelector('[role="alert"]').hidden = record.id !== firstId || removal !== "remove-error";
+  busy(button, hasSnapshot ? snapshotRows.get(record.id) === "pending" : record.id === firstId && removal === "removing");
+  element.querySelector('[role="alert"]').hidden = hasSnapshot
+    ? snapshotRows.get(record.id) !== "error" : record.id !== firstId || removal !== "remove-error";
   button.addEventListener("click", async () => {
     busy(button, true);
     await new Promise((resolve) => setTimeout(resolve, 180));

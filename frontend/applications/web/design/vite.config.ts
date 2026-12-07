@@ -21,19 +21,6 @@ const components = resolve(workspace, "packages/components");
 const source = resolve(components, "src");
 const scssApi = import.meta.resolve("@starter/components/scss/api.scss");
 const execute = promisify(execFile);
-const legacyPages = [
-  "prototypes/characters/v1/empty-invalid.html",
-  ...[
-    "view",
-    "edit",
-    "invalid",
-    "invalid-long",
-    "saving",
-    "name-taken",
-    "page-loading",
-    "page-error",
-  ].map((state) => "prototypes/profile/v1/" + state + ".html"),
-];
 export default catalogVite({
   workspace,
   project,
@@ -102,12 +89,15 @@ export default catalogVite({
         }).css,
       },
     ];
-    const previews = new Map(legacyPages.map((file) => [file, "/characters"]));
+    const previews = new Map<string, string>();
     for (const item of catalog.sections.flatMap((section) => section.items)) {
       if (!item.activeRoute) {
         continue;
       }
-      for (const file of Object.values(item.artifacts ?? {})) {
+      for (const file of [
+        ...Object.values(item.legacyArtifacts ?? {}),
+        ...Object.values(item.artifacts ?? {}),
+      ]) {
         previews.set(file, item.activeRoute);
       }
     }

@@ -100,3 +100,39 @@ export function playgroundValues(raw: string | null): Values {
   }
   return clean;
 }
+
+const kebab = (name: string) =>
+  name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
+const escapeAttribute = (value: string) =>
+  value
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+export function playgroundSnippet(
+  name: string | undefined,
+  values: Values,
+  slots: Slots,
+): string {
+  if (!name) {
+    return "";
+  }
+  const attributes = Object.entries(values).map(([key, value]) =>
+    typeof value === "string"
+      ? `${kebab(key)}="${escapeAttribute(value)}"`
+      : `:${kebab(key)}="${String(value)}"`,
+  );
+  const tag = [name, ...attributes].join(" ");
+  const content = Object.entries(slots).map(([slot, value]) => {
+    // Vue ищет конец интерполяции до разбора строкового литерала.
+    const literal = JSON.stringify(value)
+      .replace(/&/g, "\\u0026")
+      .replace(/</g, "\\u003c")
+      .replace(/}/g, "\\u007d");
+    return `  <template #${slot}>{{ ${literal} }}</template>`;
+  });
+  return content.length
+    ? `<${tag}>\n${content.join("\n")}\n</${name}>`
+    : `<${tag} />`;
+}

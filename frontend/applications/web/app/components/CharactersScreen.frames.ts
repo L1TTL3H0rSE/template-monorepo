@@ -37,6 +37,7 @@ export default {
     "empty-invalid": "prototypes/characters/v1/empty-invalid.html",
   },
   activeRoute: "/characters",
+  artifactFixturePrefix: "characters:",
   routes: { "/characters": { state: "list" } },
   controls: [
     {

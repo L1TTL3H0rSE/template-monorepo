@@ -32,10 +32,25 @@ it("открывает встроенную витрину без настрое
   expect(designToolsOptions(config, true, origin)?.localShowcase).toBe(
     config.designLocalShowcaseUrl,
   );
-  const editorOnly = { ...config, designLocalShowcaseUrl: "" };
-  expect(
-    designToolsOptions(editorOnly, true, origin)?.localShowcase,
-  ).toBeUndefined();
+  const withEditor = {
+    ...config,
+    designLocalShowcaseUrl: "",
+    designFeedbackEnabled: true,
+  };
+  const tools = designToolsOptions(withEditor, true, origin)!;
+  expect(tools.editor).toBe(config.opendesignProjectUrl);
+  expect(tools.localShowcase).toBe(origin + "/demo/__opendesign/");
+  const frame = "screens/character-profile/view";
+  expect(designFrameUrl(tools, frame, { fixture: "second" })).toBe(
+    origin +
+      "/demo/__opendesign/#frame=screens%2Fcharacter-profile%2Fview&fixture=second",
+  );
+  expect(designFrameUrl(tools, frame, { thread: "thread" })).toContain(
+    "/designer/rev/",
+  );
+  expect(localFrameUrl({ editor: tools.editor }, frame, "second")).toContain(
+    "&fixture=second",
+  );
 });
 
 it("разделяет редактор, локальную витрину и обратную связь", () => {

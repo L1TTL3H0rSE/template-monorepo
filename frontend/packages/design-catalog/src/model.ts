@@ -16,6 +16,7 @@ export interface FrameGroup {
   activeRoute?: string;
   artifactFixture?: string;
   artifactFixtures?: string[];
+  artifactFixturePrefix?: string;
   routes?: Record<string, { state: string; fixture?: string }>;
   primitive?: string;
   width?: number;
@@ -38,6 +39,7 @@ export interface CatalogItem {
   activeRoute?: string;
   artifactFixture?: string;
   artifactFixtures?: string[];
+  artifactFixturePrefix?: string;
   controls: CatalogControl[];
   frames: Record<string, string>;
   vueExamples?: Record<string, string>;
@@ -85,11 +87,19 @@ export function artifactPreviewFile(item: CatalogItem, key: string) {
   const file = item.artifacts?.[key];
   return file && item.activeRoute ? "opendesign-build/pages/" + file : file;
 }
-export function matchesArtifactFixture(item: CatalogItem, fixture?: string) {
+export function matchesArtifactFixture(
+  item: Pick<
+    CatalogItem,
+    "artifactFixture" | "artifactFixtures" | "artifactFixturePrefix"
+  >,
+  fixture?: string,
+) {
   return (
     !fixture ||
     item.artifactFixture === fixture ||
-    !!item.artifactFixtures?.includes(fixture)
+    !!item.artifactFixtures?.includes(fixture) ||
+    (!!item.artifactFixturePrefix &&
+      fixture.startsWith(item.artifactFixturePrefix))
   );
 }
 export function artifactPreviewHref(
@@ -103,7 +113,7 @@ export function artifactPreviewHref(
     return file;
   }
   const query = new URLSearchParams({ state });
-  if (fixture && item.artifactFixtures?.includes(fixture)) {
+  if (fixture && matchesArtifactFixture(item, fixture)) {
     query.set("fixture", fixture);
   }
   return file + "?" + query;
@@ -274,6 +284,7 @@ export function assembleCatalog(
       activeRoute: group.activeRoute,
       artifactFixture: group.artifactFixture,
       artifactFixtures: group.artifactFixtures,
+      artifactFixturePrefix: group.artifactFixturePrefix,
     });
   }
   for (const entry of descriptors) {

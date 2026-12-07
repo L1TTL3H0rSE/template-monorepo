@@ -66,7 +66,7 @@ function frameUrl(root: string, id: string) {
   return below(root, `opendesign-build/frame.html?${new URLSearchParams({ frame: id })}`);
 }
 
-async function assertNameConflict(page: Page) {
+async function assertNameConflict(page: Page, exerciseSave: boolean) {
   const input = page.getByRole("textbox", { name: "Имя персонажа" });
   const alert = page.getByRole("alert").filter({ hasText: conflict });
   const save = page.getByRole("button", { name: "Сохранить" });
@@ -74,6 +74,8 @@ async function assertNameConflict(page: Page) {
   await alert.waitFor();
   assert.equal(await input.inputValue(), takenName);
   assert.equal(await input.getAttribute("aria-invalid"), "true");
+  assert.ok(await save.isEnabled());
+  if (!exerciseSave) return;
 
   await page.getByRole("button", { name: "Отмена" }).click();
   await rename.click();
@@ -105,9 +107,14 @@ async function assertNameConflict(page: Page) {
   await page.getByRole("heading", { name: originalName }).waitFor();
 }
 
-async function saveProfile(page: Page, initial: string) {
+async function assertProfileForm(page: Page, initial: string, exerciseSave: boolean) {
   const input = page.getByRole("textbox", { name: "Имя персонажа" });
   if (initial === "view") {
+    await page.getByRole("heading", { name: originalName }).waitFor();
+    if (!exerciseSave) {
+      await page.getByRole("button", { name: "Переименовать" }).waitFor();
+      return;
+    }
     await page.getByRole("button", { name: "Переименовать" }).click();
   }
   if (initial === "invalid") {
@@ -118,6 +125,9 @@ async function saveProfile(page: Page, initial: string) {
     await page.getByRole("alert").filter({ hasText: "Максимум 60 символов" }).waitFor();
     assert.equal((await input.inputValue()).length, 61);
   }
+  await input.waitFor();
+  await page.getByRole("button", { name: "Сохранить" }).waitFor();
+  if (!exerciseSave) return;
   await input.fill("Ива Северная");
   await page.getByRole("alert").waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Сохранить" }).click();
@@ -125,7 +135,7 @@ async function saveProfile(page: Page, initial: string) {
   await page.getByRole("status").filter({ hasText: "Имя сохранено" }).waitFor();
 }
 
-async function assertCharacters(page: Page, state: string) {
+async function assertCharacters(page: Page, state: string, exerciseCreate: boolean) {
   const { list, dialog } = characterListStates[state]!;
   const screen = page.locator(".characters");
   await screen.waitFor();
@@ -170,7 +180,7 @@ async function assertCharacters(page: Page, state: string) {
     await modal.getByRole("alert").filter({ hasText: long ? "Максимум 60 символов" : "Минимум 2 символа" }).waitFor();
   }
   if (dialog === "create-failed") await modal.getByRole("alert").filter({ hasText: "Не удалось создать персонажа" }).waitFor();
-  if (state === "empty-invalid" || state === "list-create-failed") {
+  if (exerciseCreate && (state === "empty-invalid" || state === "list-create-failed")) {
     await input.fill("Ива Северная");
     await input.press("Enter");
     await modal.waitFor({ state: "hidden" });
@@ -199,12 +209,12 @@ async function componentContent(page: Page, id: string) {
 
 async function assertPair(page: Page, id: string, side: "vue" | "html") {
   if (id === profile) {
-    await assertNameConflict(page);
+    await assertNameConflict(page, side === "vue");
     return;
   }
   if (id.startsWith("screens/characters/")) {
     if (side === "vue") assert.equal(await page.locator(".characters").getAttribute("data-design-screen"), id);
-    return assertCharacters(page, id.slice("screens/characters/".length));
+    return assertCharacters(page, id.slice("screens/characters/".length), side === "vue");
   }
   if (id === "components/button/links") {
     const disabled = page.getByRole("link", { name: "Недоступная ссылка" });
@@ -267,8 +277,12 @@ async function assertPair(page: Page, id: string, side: "vue" | "html") {
     await page.getByRole("status").filter({ hasText: "Загружаем…" }).waitFor();
   } else if (state === "page-error") {
     await page.getByRole("alert").filter({ hasText: "Не удалось загрузить персонажа" }).waitFor();
-    await page.getByText("Повторить", { exact: true }).click();
-    await page.getByRole("heading", { name: originalName }).waitFor();
+    const retry = page.getByText("Повторить", { exact: true });
+    await retry.waitFor();
+    if (side === "vue") {
+      await retry.click();
+      await page.getByRole("heading", { name: originalName }).waitFor();
+    }
   } else if (state === "saving") {
     const save = page.getByRole("button", { name: "Сохранить" });
     assert.equal(await save.getAttribute("aria-busy"), "true");
@@ -276,7 +290,7 @@ async function assertPair(page: Page, id: string, side: "vue" | "html") {
     assert.ok(await page.getByRole("textbox", { name: "Имя персонажа" }).isDisabled());
   } else {
     assert.ok(["view", "edit", "invalid", "invalid-long"].includes(state), id);
-    await saveProfile(page, state);
+    await assertProfileForm(page, state, side === "vue");
   }
 }
 
@@ -470,8 +484,8 @@ export async function smokeDesign(
       }
     }
 
-    for (const url of [frame(profile), below(root, cases[0]!.artifact)]) {
-      await page.goto(url);
+    {
+      await page.goto(frame(profile));
       await page.getByRole("alert").filter({ hasText: conflict }).waitFor();
       // Убираем реакцию на попытку сохранить занятое имя в одной реализации.
       // Начальная фикстура остаётся прежней и поэтому не выдаёт поломку до действия.
@@ -484,7 +498,7 @@ export async function smokeDesign(
           }
         }, { capture: true });
       }, takenName);
-      await assert.rejects(() => assertNameConflict(page), /должно показать ошибку/u);
+      await assert.rejects(() => assertNameConflict(page, true), /должно показать ошибку/u);
     }
 
     await page.goto(frame("components/button/async-click"));

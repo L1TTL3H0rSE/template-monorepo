@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { BrowserType } from "playwright";
+import type { BrowserType, Page } from "playwright";
 
 export async function smokeOpenDesignDevTools(chromium: BrowserType, url: string) {
   const browser = await chromium.launch({ headless: true });
@@ -59,8 +59,8 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string, d
     const popup = page.waitForEvent("popup");
     await page.getByRole("button", { name: "Удалить", exact: true }).first().click();
     const frame = await popup;
-    await frame.waitForURL(target => /\/api\/projects\/[^/]+\/raw\/index\.html$/u.test(target.pathname) &&
-      new URLSearchParams(target.hash.slice(1)).get("frame") === "opendesign-build/v1/components/card/character.html", { waitUntil: "commit" });
+    await frame.waitForURL(target => target.origin === new URL(url).origin && target.pathname.endsWith("/__opendesign/") &&
+      new URLSearchParams(target.hash.slice(1)).get("frame") === "components/card/character", { waitUntil: "commit" });
     const catalogPath = new URL(frame.url()).pathname;
     await frame.close();
     await card.waitFor();
@@ -74,7 +74,7 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string, d
     assert.ok(targetHref);
     const target = new URL(targetHref);
     assert.equal(target.pathname, catalogPath);
-    assert.equal(new URLSearchParams(target.hash.slice(1)).get("frame"), "opendesign-build/v1/screens/characters/list-invalid.html");
+    assert.equal(new URLSearchParams(target.hash.slice(1)).get("frame"), "screens/characters/list-invalid");
     await select.click();
     await page.locator(".modal__backdrop").click({ position: { x: 4, y: 4 } });
     await dock.getByText("Здесь нет привязки к витрине. Выберите выделенный компонент.", { exact: true }).waitFor();
@@ -84,14 +84,14 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string, d
     const modalField = page.waitForEvent("popup");
     await dialog.getByRole("textbox", { name: "Имя" }).click();
     const fieldPopup = await modalField;
-    await fieldPopup.waitForURL(target => new URLSearchParams(target.hash.slice(1)).get("frame") === "opendesign-build/v1/components/text-field/with-error.html", { waitUntil: "commit" });
+    await fieldPopup.waitForURL(target => new URLSearchParams(target.hash.slice(1)).get("frame") === "components/text-field/with-error", { waitUntil: "commit" });
     await fieldPopup.close();
     await select.click();
     await page.keyboard.press("Escape");
     await dialog.waitFor();
     assert.equal(await select.getAttribute("aria-pressed"), "false");
     await dialog.getByRole("button", { name: "Отмена" }).click();
-    await card.getByRole("link").click();
+    await page.getByRole("link", { name: "Каспиан Верт" }).click();
     await page.getByRole("button", { name: "Переименовать" }).click();
     const name = page.getByRole("textbox", { name: "Имя персонажа" });
     await name.fill(" ");
@@ -100,28 +100,92 @@ export async function smokeDesignInspector(chromium: BrowserType, url: string, d
     const profileHref = await screen.getAttribute("href");
     assert.ok(profileHref);
     const profileTarget = new URL(profileHref);
-    assert.equal(new URLSearchParams(profileTarget.hash.slice(1)).get("frame"), "opendesign-build/v1/screens/character-profile/invalid.html");
+    const profileParams = new URLSearchParams(profileTarget.hash.slice(1));
+    assert.equal(profileParams.get("frame"), "screens/character-profile/invalid");
+    assert.equal(profileParams.get("fixture"), "22222222-2222-2222-2222-222222222222");
+    const editor = await dock.getByRole("link", { name: /Редактор/u }).getAttribute("href");
+    assert.ok(editor && editor !== profileHref && new URL(editor).pathname.includes("/projects/"));
     await name.fill("А".repeat(61));
     await name.press("Enter");
     await page.getByRole("alert").filter({ hasText: "Максимум 60 символов" }).waitFor();
     const longNameHref = await screen.getAttribute("href");
     assert.ok(longNameHref);
     const longName = new URL(longNameHref);
-    assert.equal(new URLSearchParams(longName.hash.slice(1)).get("frame"), "opendesign-build/v1/screens/character-profile/invalid-long.html");
+    assert.equal(new URLSearchParams(longName.hash.slice(1)).get("frame"), "screens/character-profile/invalid-long");
     await select.click();
     const fieldOpened = page.waitForEvent("popup");
     await name.click();
     const field = await fieldOpened;
     await field.waitForURL(target => target.pathname === catalogPath &&
-      new URLSearchParams(target.hash.slice(1)).get("frame") === "opendesign-build/v1/components/text-field/profile-name-long.html", { waitUntil: "commit" });
+      new URLSearchParams(target.hash.slice(1)).get("frame") === "components/text-field/profile-name-long", { waitUntil: "commit" });
     await field.close();
     await name.fill("  Ива  ");
     await name.press("Enter");
     await page.getByRole("heading", { name: "Ива", exact: true }).waitFor();
     await page.goBack();
     await page.getByRole("link", { name: "Ива", exact: true }).waitFor();
+    await page.reload();
+    await verifyRemovalLink(page);
   } finally {
     await browser.close();
+  }
+}
+
+async function verifyRemovalLink(page: Page) {
+  await page.getByRole("link", { name: "Каспиан Верт" }).waitFor();
+  // Управляем длительностью запроса через порт, чтобы детерминированно открыть обе ссылки.
+  await page.evaluate(async () => {
+    const resources = performance.getEntriesByType("resource").map((entry) => new URL(entry.name));
+    const moduleUrl = (suffix: string) => {
+      const match = resources.find((url) => url.pathname.endsWith(suffix));
+      if (!match) throw new Error("Не загружен модуль " + suffix);
+      return match.href;
+    };
+    const { useCharactersStore } = await import(moduleUrl("/stores/characters.ts"));
+    const { useApi } = await import(moduleUrl("/api/api.ts"));
+    const { CharacterActionError } = await import(moduleUrl("/contracts/character.ts"));
+    const store = useCharactersStore();
+    store.pagination.perPage = 1;
+    await store.load();
+    useApi().characters.remove = () => new Promise((_resolve, reject) => {
+      window.addEventListener("reject-test-removal", () => reject(new CharacterActionError(
+        "Не удалось удалить персонажа. Попробуйте ещё раз.",
+      )), { once: true });
+    });
+  });
+  await page.getByRole("button", { name: "Вперёд" }).click();
+  await page.getByRole("link", { name: "Каспиан Верт" }).waitFor();
+  await page.getByRole("button", { name: "Удалить" }).click();
+  const link = page.getByRole("link", { name: "Открыть экран в OpenDesign" });
+  for (const state of ["removing", "remove-error"]) {
+    if (state === "remove-error") {
+      await page.evaluate(() => window.dispatchEvent(new Event("reject-test-removal")));
+      await page.getByRole("alert").filter({ hasText: "Не удалось удалить персонажа." }).waitFor();
+    }
+    const href = await link.getAttribute("href");
+    assert.ok(href);
+    assert.equal(new URLSearchParams(new URL(href).hash.slice(1)).get("frame"), "screens/characters/" + state);
+    const opening = page.waitForEvent("popup");
+    await link.click();
+    const catalog = await opening;
+    try {
+      await catalog.waitForURL(url => new URLSearchParams(url.hash.slice(1)).get("frame") === "screens/characters/" + state);
+      await catalog.getByRole("button", { name: "Сравнить", exact: true }).click();
+      await catalog.reload();
+      const panes = catalog.locator(".preview__comparison iframe");
+      await panes.nth(1).waitFor({ state: "attached" });
+      for (const pane of await panes.all()) {
+        const view = pane.contentFrame();
+        await view.getByText("2 / 3", { exact: true }).waitFor();
+        await view.getByRole("link", { name: "Каспиан Верт", exact: true }).waitFor();
+        assert.equal(await view.locator(".character-card__name").count(), 1);
+        if (state === "removing") {
+          assert.equal(await view.getByRole("button", { name: "Удалить" }).getAttribute("aria-busy"), "true");
+        } else {
+          await view.getByRole("alert").filter({ hasText: "Не удалось удалить персонажа." }).waitFor();
+        }
+      }
+    } finally { await catalog.close(); }
   }
 }
 

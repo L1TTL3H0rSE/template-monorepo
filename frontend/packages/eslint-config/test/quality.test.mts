@@ -181,3 +181,42 @@ const route = useRoute();
     JSON.stringify(result.messages),
   );
 });
+
+test("presentation boundary allows prototype scenario files only in frames", async () => {
+  const cwd = resolve(workspace, "applications/web");
+  const lint = new ESLint({
+    cwd,
+    overrideConfigFile: true,
+    overrideConfig: [
+      {
+        files: ["**/*.ts"],
+        languageOptions: {
+          parser: tseslint.parser,
+          parserOptions: { tsconfigRootDir: cwd },
+        },
+      },
+      boundaries(pathToFileURL(resolve(cwd, "eslint.config.mts")).href),
+    ],
+  });
+  for (const [file, request, allowed] of [
+    ["Probe.frames.ts", "home/scenarios.json", true],
+    ["Probe.frames.ts", "characters/v2/scenarios.ts", true],
+    ["Probe.frames.ts", "home/other.json", false],
+    ["Probe.frames.ts", "home/nested/scenarios.json", false],
+    ["Probe.ts", "home/scenarios.json", false],
+  ] as const) {
+    const [result] = await lint.lintText(
+      `import scenarios from "../../../../opendesign/prototypes/${request}";`,
+      { filePath: resolve(cwd, "app/components", file) },
+    );
+    assert.ok(result);
+    assert.equal(
+      result.errorCount,
+      allowed ? 0 : 1,
+      `${file}: ${request}: ${JSON.stringify(result.messages)}`,
+    );
+    if (!allowed) {
+      assert.equal(result.messages[0]?.ruleId, "workspace/boundaries");
+    }
+  }
+});

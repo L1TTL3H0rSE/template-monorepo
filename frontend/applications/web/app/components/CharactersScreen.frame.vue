@@ -7,24 +7,34 @@ import CharactersScreen from "./CharactersScreen.vue";
 import { characterListStates } from "../../../../opendesign/prototypes/characters/v2/scenarios.ts";
 import { exampleCharacters } from "../adapters/mock/characters";
 import { useCharacterForm } from "../composables/useCharacterForm";
+import { readCharacterPage } from "../utils/characterFixtures";
 
-const props = defineProps<{ state: string }>();
+const props = defineProps<{ state: string; fixture?: string }>();
+const snapshot = readCharacterPage(props.fixture);
 const { list, dialog } = characterListStates[props.state]!;
 const paginated = list.startsWith("paginated");
-const pagination = usePagination(list === "paginated-middle" ? 1 : 2);
+const pagination = usePagination(
+  snapshot
+    ? Math.ceil(exampleCharacters.length / snapshot.pages)
+    : list === "paginated-middle"
+      ? 1
+      : 2,
+);
 const { page, offset, perPage, totalPages } = pagination;
 const records = ref(
   ["empty", "error", "loading"].includes(list) ? [] : [...exampleCharacters],
 );
 
-const removals = ref<Record<string, RemovalState | undefined>>({});
+const removals = ref<Record<string, RemovalState | undefined>>(
+  snapshot?.removals ?? {},
+);
 const firstId = exampleCharacters[0]!.id;
-if (list === "remove-error") {
+if (!snapshot && list === "remove-error") {
   removals.value[firstId] = {
     error: "Не удалось удалить персонажа. Попробуйте ещё раз.",
   };
 }
-if (list === "removing") {
+if (!snapshot && list === "removing") {
   removals.value[firstId] = { pending: true };
 }
 const search = ref(
@@ -60,15 +70,26 @@ const filtered = computed(() => {
     ? records.value
     : records.value.filter((item) => item.name.toLowerCase().includes(query));
 });
-const items = computed(() =>
-  paginated
+const items = computed(() => {
+  if (snapshot && page.value === snapshot.page) {
+    return snapshot.items.filter((item) =>
+      filtered.value.some(({ id }) => id === item.id),
+    );
+  }
+  return paginated || snapshot
     ? filtered.value.slice(offset.value, offset.value + perPage.value)
-    : filtered.value,
-);
+    : filtered.value;
+});
 
 watch(search, pagination.reset);
-watch(() => filtered.value.length, pagination.setTotal, { immediate: true });
-if (list === "paginated-middle" || list === "paginated-last") {
+watch(
+  () => (snapshot ? snapshot.pages * perPage.value : filtered.value.length),
+  pagination.setTotal,
+  { immediate: true },
+);
+if (snapshot) {
+  page.value = snapshot.page;
+} else if (list === "paginated-middle" || list === "paginated-last") {
   pagination.next();
 }
 
@@ -109,7 +130,7 @@ watch(open, () => {
     :pending="list === 'loading'"
     :error="list === 'error' ? 'Не удалось загрузить персонажей' : null"
     :page="page"
-    :total-pages="paginated ? totalPages : 1"
+    :total-pages="snapshot || paginated ? totalPages : 1"
     :name-error="form.errors.name"
     :create-error="actionError"
     :saving="pinnedSaving || form.submitting.value"

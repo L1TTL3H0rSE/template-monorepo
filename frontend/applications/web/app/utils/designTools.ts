@@ -46,7 +46,7 @@ export function designToolsOptions(
     : undefined;
   const localShowcase = development
     ? (webAddress(config.designLocalShowcaseUrl) ??
-      (!editor && origin && config.designDevShowcasePath
+      (origin && config.designDevShowcasePath
         ? new URL(config.designDevShowcasePath, origin).href
         : undefined))
     : undefined;
@@ -83,7 +83,15 @@ export function localFrameUrl(
     url.hash = params.toString();
     return url.href;
   }
-  return designCatalogUrl(options.editor, frame);
+  const fallback = designCatalogUrl(options.editor, frame);
+  if (!fallback || !fixture) {
+    return fallback;
+  }
+  const url = new URL(fallback);
+  const params = new URLSearchParams(url.hash.slice(1));
+  params.set("fixture", fixture);
+  url.hash = params.toString();
+  return url.href;
 }
 
 export function designFrameUrl(
@@ -104,7 +112,7 @@ export function designFrameUrl(
   if (!frame) {
     return;
   }
-  if (!options.feedback) {
+  if (!options.feedback || (!thread && options.localShowcase)) {
     return localFrameUrl(options, frame, fixture);
   }
   const directory =

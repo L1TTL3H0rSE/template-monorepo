@@ -54,5 +54,6 @@ ADR фиксирует **границы** решения и его цену, ч�
 | [0008](0008-quality-checks.md) | Обязательные проверки и рецепты расширения | accepted |
 | [0009](0009-design-catalog-build-boundary.md) | Сборка API витрины и работа с исходниками | accepted |
 | [0010](0010-spa-rendering.md) | Клиентский рендеринг приложений и витрины | accepted |
+| [0011](0011-html-design-fixtures.md) | HTML-макет задаёт вид состояния на фиксированных данных | accepted |
 
 Шаблон: [`_template.md`](_template.md).
