@@ -1,38 +1,26 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { discoverFrames } from "@starter/design-catalog/discover";
+import { componentId } from "@starter/design-catalog/model";
 import { compile, compileString } from "sass-embedded";
 import ts from "typescript";
 import { parse } from "vue/compiler-sfc";
-import { createChecker } from "vue-component-meta";
 
-import { components } from "./component-contracts.mts";
 import { tokenCatalog, writeChanged } from "./generate-tokens.mts";
+import { componentContracts } from "./read-component-contracts.mts";
 
 const source = new URL("../src/components/", import.meta.url);
 const target = new URL("../../../opendesign/design-system/", import.meta.url);
 const loadPaths = [
   fileURLToPath(new URL("../src/assets/scss/", import.meta.url)),
 ];
-const componentFiles = readdirSync(source)
-  .filter(
-    (name) =>
-      name.endsWith(".vue") &&
-      !name.endsWith(".frame.vue") &&
-      !name.startsWith("_"),
-  )
-  .sort();
-const checker = createChecker(
-  fileURLToPath(new URL("../tsconfig.json", import.meta.url)),
-);
 const banner = "Сгенерировано командой pnpm design:prepare.";
 const escape = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const id = (name: string) =>
-  name.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
+const id = componentId;
 const assets = new URL("./design-system/", import.meta.url);
 const compileStylesheet = (file: string) =>
   compile(fileURLToPath(new URL(file, assets)), { loadPaths }).css;
@@ -40,99 +28,57 @@ const styles = ["/* " + banner + " */", compileStylesheet("tokens.scss")];
 const catalog = [];
 const sections = [];
 const project = new URL("../", target);
-const frameGroups = discoverFrames([
-  fileURLToPath(new URL("../design/frames/", import.meta.url)),
-]);
-for (const file of componentFiles) {
-  const name = file.slice(0, -4);
-  const contract = components[name];
-  assert.ok(
-    contract,
-    `Добавьте описание HTML-контракта для ${name} в component-contracts.mts`,
-  );
+const frameGroups = discoverFrames(
+  [fileURLToPath(new URL("../design/frames/", import.meta.url))],
+  [],
+  false,
+);
+const publication = JSON.parse(
+  readFileSync(new URL("publish.json", project), "utf8"),
+) as { catalog: string[] };
+const contracts = componentContracts();
+const { name: componentPackage } = JSON.parse(
+  readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+) as { name: string };
+const local = contracts.map(
+  ({ name, contract, props, slots, events, models, diagnostics }) => {
+    const { slots: _slots, example: _example, ...metadata } = contract ?? {};
+    return {
+      id: id(name),
+      name,
+      props,
+      slots,
+      events,
+      models,
+      diagnostics,
+      ...metadata,
+    };
+  },
+);
+for (const {
+  name,
+  contract,
+  props,
+  slots,
+  events,
+  models,
+  diagnostics,
+} of contracts) {
+  const scenarios = frameGroups.find(
+    ({ primitive }) => primitive === name,
+  )?.artifactScenarios;
+  if (!scenarios || !publication.catalog.includes(scenarios.file)) {
+    continue;
+  }
+  if (diagnostics?.length) {
+    throw new Error(diagnostics.join("\n"));
+  }
+  const file = name + ".vue";
   const url = new URL(file, source);
   const { descriptor, errors } = parse(readFileSync(url, "utf8"), {
     filename: file,
   });
   assert.equal(errors.length, 0, `${file}: ${errors.join("\n")}`);
-  const meta = checker.getComponentMeta(fileURLToPath(url));
-  const props = meta.props
-    .filter((property) => !property.global)
-    .map((property) => {
-      const {
-        name,
-        type,
-        required,
-        description,
-        default: defaultValue,
-      } = property;
-      const typeObject = property.getTypeObject();
-      const members = (
-        typeObject.isUnion() ? typeObject.types : [typeObject]
-      ).filter(
-        (member) =>
-          !(member.flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Null)),
-      );
-      const options = members.every(
-        (member) => member.isStringLiteral() || member.isNumberLiteral(),
-      )
-        ? members.map((member) => member.value)
-        : [];
-      let kind: "enum" | "boolean" | "string" | "number" | undefined;
-      if (options.length) {
-        kind = "enum";
-      } else if (
-        members.length &&
-        members.every((member) => member.flags & ts.TypeFlags.BooleanLike)
-      ) {
-        kind = "boolean";
-      } else if (
-        members.length === 1 &&
-        members[0]!.flags & ts.TypeFlags.String
-      ) {
-        kind = "string";
-      } else if (
-        members.length === 1 &&
-        members[0]!.flags & ts.TypeFlags.Number
-      ) {
-        kind = "number";
-      }
-      let initial = contract.example?.props?.[name];
-      if (initial === undefined && defaultValue !== undefined) {
-        if (kind === "string" || kind === "enum") {
-          const defaultText = defaultValue.replace(/^["']|["']$/g, "");
-          initial =
-            kind === "string"
-              ? defaultText
-              : options.find((option) => String(option) === defaultText);
-        } else if (kind === "boolean") {
-          initial = defaultValue === "true";
-        } else if (kind === "number") {
-          initial = Number(defaultValue);
-        }
-      }
-      return {
-        name,
-        type,
-        required,
-        description,
-        default: defaultValue,
-        control: kind && { kind, options, initial },
-      };
-    });
-  const slots = meta.slots.map(({ name, type, description }) => ({
-    name,
-    type,
-    description: contract.slots[name] ?? description,
-    initial: contract.example?.slots?.[name],
-  }));
-  const events = meta.events.map(({ name, type, signature, description }) => ({
-    name,
-    type,
-    signature,
-    description,
-  }));
-
   for (const style of descriptor.styles) {
     assert.ok(
       !style.scoped &&
@@ -148,11 +94,7 @@ for (const file of componentFiles) {
     );
   }
 
-  const { slots: _slots, example: _example, ...metadata } = contract;
-  const scenarios = frameGroups.find(
-    ({ primitive }) => primitive === name,
-  )?.artifactScenarios;
-  assert.ok(scenarios, `${name}: укажите HTML-страницу в artifactScenarios.`);
+  const { slots: _slots, example: _example, ...metadata } = contract ?? {};
   const sampleUrl = new URL(scenarios.file, project);
   const document = `<template>${readFileSync(sampleUrl, "utf8")}</template>`;
   const samples = parse(document, { filename: scenarios.file });
@@ -295,6 +237,7 @@ for (const file of componentFiles) {
     props,
     slots,
     events,
+    ...(models.length ? { models } : {}),
     ...metadata,
     states: [...states.keys()].map((state) => ({
       id: state,
@@ -303,7 +246,7 @@ for (const file of componentFiles) {
   });
   sections.push(
     `<section aria-labelledby="${id(name)}">\n<h2 id="${id(name)}">${name}</h2>\n` +
-      `<p>${escape(metadata.behavior)}</p>\n` +
+      `<p>${escape(metadata.behavior ?? "")}</p>\n` +
       [...states]
         .map(
           ([state, snippet]) =>
@@ -314,12 +257,6 @@ for (const file of componentFiles) {
       "\n</section>",
   );
 }
-assert.equal(
-  catalog.length,
-  Object.keys(components).length,
-  "Есть описания для отсутствующих компонентов",
-);
-
 const html = `<!doctype html>
 <!-- ${banner} -->
 <html lang="ru">
@@ -360,6 +297,20 @@ writeChanged(new URL("tokens.css", target), styles.join("\n\n") + "\n");
 writeChanged(new URL("components.html", target), html);
 writeChanged(
   new URL("catalog.json", target),
-  JSON.stringify({ components: catalog, tokens: tokenCatalog }, null, 2) + "\n",
+  JSON.stringify(
+    { componentPackage, components: catalog, tokens: tokenCatalog },
+    null,
+    2,
+  ) + "\n",
+);
+const cache = new URL("../../../.cache/", import.meta.url);
+mkdirSync(cache, { recursive: true });
+writeChanged(
+  new URL("design-system.catalog.json", cache),
+  JSON.stringify(
+    { componentPackage, components: local, tokens: tokenCatalog },
+    null,
+    2,
+  ) + "\n",
 );
 console.log(`design-system: подготовлено ${catalog.length} компонентов`);

@@ -3,15 +3,22 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
 
 import { analyzeDesignState, auditFrame } from "./accessibility.mts";
-import type { AuditResult } from "./accessibility.mts";
+import type { AuditSelection, AuditResult } from "./accessibility.mts";
 import { auditHeader } from "./auditRequest.ts";
+import { catalogStates } from "./catalog/states.ts";
+import { frameId } from "./model.ts";
 import type { CatalogSection } from "./model.ts";
+import { runScenario } from "./runScenario.mts";
+import { resolveSize, type Viewports } from "./viewports.ts";
 
 const selectionSchema = z
   .object({
     id: z.string().min(1).max(512),
     side: z.enum(["html", "vue"]),
-    device: z.enum(["mobile", "desktop"]),
+    scenario: z.string().min(1).max(128).optional(),
+    through: z.coerce.number().int().positive().max(100).optional(),
+    variant: z.string().min(1).max(128).optional(),
+    device: z.string().min(1).max(128),
     fixture: z.string().min(1).max(512).optional(),
   })
   .strict();
@@ -27,7 +34,8 @@ export function isLocalShowcase(url: URL) {
 
 export function designAuditHandler(
   base: string,
-  catalog: () => Promise<{ sections: CatalogSection[] }>,
+  catalog: () => Promise<{ sections: CatalogSection[]; viewports: Viewports }>,
+  onResult?: (selection: AuditSelection, result: AuditResult) => void,
 ) {
   let running = false;
   return async (req: IncomingMessage, res: ServerResponse) => {
@@ -73,7 +81,40 @@ export function designAuditHandler(
     const selection = parsed.data;
     running = true;
     try {
-      const { sections } = await catalog();
+      const { sections, viewports } = await catalog();
+      const size = resolveSize(viewports, selection.device);
+      if (!size) {
+        res
+          .writeHead(400)
+          .end(JSON.stringify({ error: "Неизвестный размер окна." }));
+        return;
+      }
+      const state = catalogStates(sections).find(
+        (s) => (frameId(s.file) ?? s.file) === selection.id,
+      );
+      const key = state?.values.join("/") ?? "";
+      const scenario = state?.item.scenarios?.[key]?.find(
+        (s) => s.id === selection.scenario,
+      );
+      if (selection.scenario || selection.through !== undefined) {
+        if (
+          !scenario ||
+          selection.side !== "vue" ||
+          (selection.fixture && selection.fixture !== scenario.fixture)
+        ) {
+          throw new Error(
+            "Недоступный сценарий для выбранного фрейма и фикстуры",
+          );
+        }
+        selection.fixture = scenario.fixture;
+      }
+      const variants = state?.item.artifactTargets?.[key];
+      const target = selection.variant
+        ? variants?.find((t) => t.id === selection.variant)
+        : variants?.[0];
+      if (selection.variant && !target) {
+        throw new Error("Нет такого варианта HTML");
+      }
       const url = new URL(
         auditFrame(sections, selection),
         new URL(base, origin),
@@ -85,10 +126,7 @@ export function designAuditHandler(
       const browser = await chromium.launch({ timeout: 10_000 });
       let result: AuditResult;
       try {
-        const viewport =
-          selection.device === "mobile"
-            ? { width: 390, height: 844 }
-            : { width: 1280, height: 800 };
+        const viewport = { width: size.width, height: size.height };
         const context = await browser.newContext({
           viewport,
           serviceWorkers: "block",
@@ -102,6 +140,9 @@ export function designAuditHandler(
         );
         const page = await context.newPage();
         page.setDefaultTimeout(10_000);
+        if (selection.side === "html" && target?.clock) {
+          await page.clock.setFixedTime(new Date(target.clock));
+        }
         const response = await page.goto(url.href);
         if (!response?.ok()) {
           throw new Error("Не удалось открыть выбранную сторону.");
@@ -123,12 +164,39 @@ export function designAuditHandler(
             throw new Error("Выбранный Vue-фрейм не загрузился.");
           }
         }
+        if (selection.side === "html" && target?.ready) {
+          await page
+            .locator('[data-design-ready="' + target.ready + '"]')
+            .waitFor({ state: "attached", timeout: target.timeoutMs ?? 10000 });
+        }
+        const scenarioResult = scenario
+          ? await runScenario(page, scenario, selection.through)
+          : undefined;
         result = await analyzeDesignState(AxeBuilder, page, selection, {
           "aria-dialog-name": { enabled: true },
         });
+        if (scenarioResult) {
+          result.scenarioResult = scenarioResult;
+          result.screenshot =
+            "data:image/jpeg;base64," +
+            (
+              await page.screenshot({
+                type: "jpeg",
+                quality: 70,
+                animations: "disabled",
+              })
+            ).toString("base64");
+        }
+        if (selection.side === "html") {
+          result.rendered = (await page.locator("body").innerText()).slice(
+            0,
+            4000,
+          );
+        }
       } finally {
         await browser.close();
       }
+      onResult?.(selection, result);
       res.end(JSON.stringify(result));
     } catch (error) {
       res.writeHead(422).end(

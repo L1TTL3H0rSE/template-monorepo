@@ -121,7 +121,10 @@ export function publishDesign(frontend: string, args: string[]) {
       variantFiles,
     };
     const next = JSON.stringify(publication, null, 2) + "\n";
-    writeFileSync(nextData, catalogData(catalog, publication, true));
+    writeFileSync(
+      nextData,
+      catalogData(catalog, publication, true, undefined, true),
+    );
     writeFileSync(nextManifest, next);
     const backup = join(staging, "previous.json");
     copyFileSync(manifestFile, backup);

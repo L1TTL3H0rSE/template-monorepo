@@ -8,6 +8,17 @@ export function designAppFixture(
   id = "web",
   sections: CatalogSection[] = [{ id: "tokens", title: "Токены", items: [] }],
 ) {
+  const source = join(root, "packages/components/src");
+  mkdirSync(source, { recursive: true });
+  writeFileSync(
+    join(source, "design-tokens.json"),
+    JSON.stringify({
+      breakpoints: {
+        tablet: { $value: { value: 767, unit: "px" } },
+        tablet_large: { $value: { value: 1023, unit: "px" } },
+      },
+    }),
+  );
   const app = join(root, "applications", id);
   const project = join(app, "opendesign");
   mkdirSync(project, { recursive: true });

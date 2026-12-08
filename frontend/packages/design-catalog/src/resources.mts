@@ -143,8 +143,13 @@ function htmlResources(
     }
     const style = attr(element, "style");
     if (style) {
-      cssResources(`a{${style}}`, collect);
-      inspectStyle?.(`a{${style}}`);
+      // В .dc.html движок подставляет значения из данных уже в браузере.
+      const inline =
+        "a{" +
+        style.replace(/\{\{\s*[\w.]+\s*\}\}/gu, "var(--placeholder)") +
+        "}";
+      cssResources(inline, collect);
+      inspectStyle?.(inline);
     }
     if (tag === "style") {
       const css = element.childNodes

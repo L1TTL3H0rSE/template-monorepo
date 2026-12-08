@@ -5,16 +5,32 @@ import {
   defineAsyncComponent,
   h,
   onErrorCaptured,
+  onScopeDispose,
   ref,
-  type Component,
+  shallowRef,
 } from "vue";
 
+import { fetchAppContract, missingAppProps } from "../src/appContractRequest";
 import {
+  kebab,
   matrixVariants,
+  playgroundBaseline,
   playgroundContract,
-  playgroundValues,
+  playgroundModels,
+  validatePlayground,
+  type ComponentContract,
   type Values,
 } from "../src/playground";
+import {
+  previewEventArgs,
+  previewMessage,
+  type PreviewCell,
+} from "../src/playgroundBridge";
+import {
+  playgroundMapping,
+  playgroundSlotIcon,
+  type PlaygroundBindings,
+} from "../src/playgroundMappings";
 
 const query = new URLSearchParams(location.search);
 const id = query.get("frame") ?? "";
@@ -23,79 +39,414 @@ const fixture = query.get("fixture") ?? undefined;
 const entry = registry.frames.get(id);
 const error = ref("");
 
-const playground = computed(() => {
-  const primitive = entry?.descriptor.primitive;
-  if (query.get("playground") !== "1" || !primitive) {
-    return;
-  }
-  const load = Object.entries(primitives).find(([path]) =>
+const primitive = entry?.descriptor.primitive;
+const authorInstance =
+  entry?.state?.renderer === "author"
+    ? entry.state.playgroundInstance
+    : undefined;
+const channel = query.get("channel");
+const load =
+  primitive &&
+  Object.entries(primitives).find(([path]) =>
     path.endsWith("/" + primitive + ".vue"),
   )?.[1];
-  if (!load) {
-    return;
-  }
-  const component = defineAsyncComponent(load);
-  let values, slotValues;
-  try {
-    values = playgroundValues(query.get("props"));
-    slotValues = playgroundValues(query.get("slots"));
-  } catch {
-    return () => h("p", { role: "alert" }, "Некорректные параметры фрейма");
-  }
-  if (query.get("matrix") === "1") {
-    return defineAsyncComponent(async () => {
-      const contract = await playgroundContract(
-        new URL(
-          __DESIGN_DEV__
-            ? import.meta.env.BASE_URL + "__design__/design-system/catalog.json"
-            : "../design-system/catalog.json",
-          location.href,
-        ),
-        primitive,
-      );
-      if (contract?.matrix?.mode !== "shared") {
-        return preview(component, values, slotValues);
-      }
-      const rows = matrixVariants(contract).map(
-        ({ label, combination, exclusion }) =>
-          h("figure", { key: label }, [
-            h("figcaption", label),
-            exclusion
-              ? h("p", exclusion)
-              : h(
-                  preview(component, { ...values, ...combination }, slotValues),
-                ),
-          ]),
-      );
-      return () => h("div", { class: "variant-matrix" }, rows);
-    });
-  }
-  return preview(component, values, slotValues);
-});
+const contractUrl = new URL(
+  __DESIGN_DEV__
+    ? import.meta.env.BASE_URL + "__design__/design-system/catalog.json"
+    : "../design-system/catalog.json",
+  location.href,
+);
+const controller = new AbortController();
+const cells = shallowRef<PreviewCell[]>([]);
+const activeContract = shallowRef<ComponentContract>();
+const standardContract = shallowRef<ComponentContract>();
+const demoFailures = new WeakSet<Error>();
+let generation = 0;
 
-function preview(component: Component, values: Values, slotValues: Values) {
-  const props = ref(values);
-  const slots = Object.fromEntries(
-    Object.entries(slotValues).map(([name, value]) => [
-      name,
-      () => String(value),
-    ]),
-  );
-  return () =>
-    h(
-      component,
-      {
-        ...props.value,
-        "onUpdate:modelValue": (value: string) =>
-          (props.value.modelValue = value),
-        "onUpdate:open": (value: boolean) => (props.value.open = value),
-      },
-      slots,
+function send(message: Record<string, unknown>) {
+  if (channel && window.parent !== window) {
+    window.parent.postMessage(
+      { ...message, channel, generation },
+      location.origin,
     );
+  }
 }
 
+function receive(event: MessageEvent<unknown>) {
+  if (event.source !== window.parent || event.origin !== location.origin) {
+    return;
+  }
+  const message = previewMessage(event.data, channel);
+  if (
+    !message ||
+    message.type !== "values" ||
+    typeof message.generation !== "number" ||
+    message.generation <= generation ||
+    !Array.isArray(message.cells) ||
+    message.cells.length > 100
+  ) {
+    return;
+  }
+  const contract = activeContract.value;
+  if (!contract) {
+    return;
+  }
+  const next: PreviewCell[] = [];
+  for (const cell of message.cells) {
+    if (
+      !cell ||
+      typeof cell.id !== "string" ||
+      next.some(({ id }) => cell.id === id)
+    ) {
+      return;
+    }
+    const result = validatePlayground(contract, cell.values, cell.slots);
+    if (Object.keys(result.errors).length) {
+      return;
+    }
+    next.push({ id: cell.id, values: result.values, slots: result.slots });
+  }
+  generation = message.generation;
+  cells.value = next;
+}
+
+function mappedProps(
+  mappings: PlaygroundBindings | undefined,
+  values: Record<string, unknown>,
+  cell?: string,
+) {
+  const resolved: Record<string, unknown> = { ...values };
+  for (const [name, value] of Object.entries(values)) {
+    const mapping = playgroundMapping(mappings, name, value);
+    if (!mapping) {
+      continue;
+    }
+    const mapped = mapping.create();
+    if (
+      mapping.kind !== "action" ||
+      typeof mapped !== "function" ||
+      cell === undefined
+    ) {
+      resolved[name] = mapped;
+      continue;
+    }
+    resolved[name] = async (...args: unknown[]) => {
+      send({ type: "event", cell, name, args: previewEventArgs(args) });
+      try {
+        const result: unknown = await mapped(...args);
+        send({
+          type: "event",
+          cell,
+          name: name + " · результат",
+          args: previewEventArgs([result]),
+        });
+        return result;
+      } catch (reason) {
+        const failure =
+          reason instanceof Error ? reason : new Error(String(reason));
+        demoFailures.add(failure);
+        send({
+          type: "event",
+          cell,
+          name: name + " · ошибка",
+          args: previewEventArgs([failure.message]),
+        });
+        throw failure;
+      }
+    };
+  }
+  return resolved;
+}
+
+function loadStandardContract() {
+  if (primitive) {
+    return playgroundContract(contractUrl, primitive, controller.signal);
+  }
+  if (__DESIGN_DEV__) {
+    return fetchAppContract(
+      new URL(import.meta.env.BASE_URL, location.href).href,
+      id,
+      controller.signal,
+    );
+  }
+}
+
+const standard =
+  entry?.standard &&
+  defineAsyncComponent(async () => {
+    const stateValues = { ...entry.defaults, ...entry.state?.props };
+    const stateSlots = entry.state?.slots ?? {};
+    const gallery = entry.state?.gallery;
+    standardContract.value = await loadStandardContract();
+    const overrides = ref<Record<string, Values>>({});
+    const baseline = computed(() => {
+      const current = standardContract.value;
+      return current
+        ? playgroundBaseline(current, { props: stateValues, slots: stateSlots })
+        : { values: stateValues, slots: stateSlots };
+    });
+    const samples = computed(() => {
+      const options =
+        standardContract.value?.props.find(({ name }) => name === gallery?.prop)
+          ?.control?.options ?? [];
+      if (!gallery || !standardContract.value) {
+        return [{ key: "", values: baseline.value.values }];
+      }
+      const order = new Set(
+        gallery.order?.filter((value) => options.includes(value)),
+      );
+      options.forEach((value) => order.add(value));
+      return [...order]
+        .filter((value) => !gallery.exclude?.includes(value))
+        .map((value) => ({
+          key: JSON.stringify(value),
+          values: {
+            ...baseline.value.values,
+            [gallery.prop]: value,
+            ...(gallery.labelProp
+              ? { [gallery.labelProp]: String(value) }
+              : {}),
+          },
+        }));
+    });
+
+    function renderSample({ key, values }: (typeof samples.value)[number]) {
+      const contract = standardContract.value;
+      const models = contract && playgroundModels(contract);
+      const effective = contract
+        ? validatePlayground(contract, overrides.value[key] ?? {}).values
+        : {};
+      const listeners = Object.fromEntries(
+        [...(models?.values() ?? [])].map((property) => [
+          "onUpdate:" + property.name,
+          (value: unknown) => {
+            if (contract) {
+              const next = validatePlayground(contract, {
+                [property.name]: value,
+              });
+              if (!Object.keys(next.errors).length) {
+                overrides.value[key] = {
+                  ...overrides.value[key],
+                  ...next.values,
+                };
+              }
+            }
+          },
+        ]),
+      );
+      const slots = Object.fromEntries(
+        Object.entries(baseline.value.slots).map(([name, value]) => [
+          name,
+          playgroundSlotIcon(contract?.bindings, name, value) ?? (() => value),
+        ]),
+      );
+      return h(
+        entry!.component,
+        {
+          ...mappedProps(contract?.bindings, { ...values, ...effective }),
+          ...listeners,
+          key,
+        },
+        slots,
+      );
+    }
+    return () => {
+      const contract = standardContract.value;
+      const missing = contract
+        ? missingAppProps(contract, baseline.value.values)
+        : [];
+      if (missing.length) {
+        return h(
+          "p",
+          { role: "status" },
+          "Задайте значения для обязательных свойств: " + missing.join(", "),
+        );
+      }
+      return gallery
+        ? h("div", { class: "samples" }, samples.value.map(renderSample))
+        : renderSample(samples.value[0]!);
+    };
+  });
+
+const playground =
+  query.get("playground") === "1" && load && primitive
+    ? defineAsyncComponent(async () => {
+        const [component, contract] = await Promise.all([
+          load(),
+          playgroundContract(contractUrl, primitive, controller.signal),
+        ]);
+        if (!contract) {
+          throw new Error("Описание компонента не найдено.");
+        }
+        activeContract.value = contract;
+        if (channel) {
+          window.addEventListener("message", receive);
+          send({ type: "ready" });
+        } else {
+          const baseline = playgroundBaseline(contract, {
+            props: { ...entry?.defaults, ...entry?.state?.props },
+            slots: entry?.state?.slots,
+          });
+          const result = validatePlayground(
+            contract,
+            { ...baseline.values, ...JSON.parse(query.get("props") ?? "{}") },
+            { ...baseline.slots, ...JSON.parse(query.get("slots") ?? "{}") },
+          );
+          const rows =
+            query.get("matrix") === "1" && contract.matrix?.mode === "shared"
+              ? matrixVariants(contract).filter(({ exclusion }) => !exclusion)
+              : [{ label: "Предпросмотр", combination: {} }];
+          cells.value = rows.map(({ label, combination }) => ({
+            id: label,
+            values: { ...result.values, ...combination },
+            slots: result.slots,
+          }));
+        }
+
+        function sample(cell: PreviewCell) {
+          const currentContract = activeContract.value ?? contract;
+          if (!currentContract) {
+            return;
+          }
+          const models = playgroundModels(currentContract);
+          const handlers: Record<string, (...args: unknown[]) => void> = {};
+          for (const event of currentContract.events ?? []) {
+            const name = event.name;
+            const property = [...models.values()].find(
+              (property) =>
+                name.startsWith("update:") &&
+                kebab(name.slice(7)) === kebab(property.name),
+            );
+            const normalized = name.replace(/-([a-z])/gu, (_, letter: string) =>
+              letter.toUpperCase(),
+            );
+            const handler =
+              "on" + normalized.charAt(0).toUpperCase() + normalized.slice(1);
+            handlers[handler] ??= (...args: unknown[]) => {
+              send({
+                type: "event",
+                cell: cell.id,
+                name,
+                args:
+                  cell.values.type === "password"
+                    ? ["[скрыто]"]
+                    : previewEventArgs(args),
+              });
+              if (!property) {
+                return;
+              }
+              const result = validatePlayground(currentContract, {
+                [property.name]: args[0],
+              });
+              if (Object.keys(result.errors).length) {
+                return;
+              }
+              cells.value = cells.value.map((current) =>
+                current.id === cell.id
+                  ? {
+                      ...current,
+                      values: { ...current.values, ...result.values },
+                    }
+                  : current,
+              );
+              send({
+                type: "model",
+                cell: cell.id,
+                name: property.name,
+                value: result.values[property.name],
+              });
+            };
+          }
+          const slots = Object.fromEntries(
+            Object.entries(cell.slots).map(([name, value]) => [
+              name,
+              playgroundSlotIcon(currentContract.bindings, name, value) ??
+                (() => value),
+            ]),
+          );
+          const bindings = {
+            ...handlers,
+            ...mappedProps(currentContract.bindings, cell.values, cell.id),
+          };
+          if (authorInstance && entry) {
+            return h(entry.component, {
+              key: cell.id,
+              state,
+              fixture,
+              playground: { instance: authorInstance, bindings, slots },
+            });
+          }
+          return h(component, { ...bindings, key: cell.id }, slots);
+        }
+        return () =>
+          cells.value.length === 1
+            ? sample(cells.value[0]!)
+            : h(
+                "div",
+                { class: "variant-matrix" },
+                cells.value.map((cell) =>
+                  h("figure", { key: cell.id }, [
+                    h("figcaption", cell.id),
+                    sample(cell),
+                  ]),
+                ),
+              );
+      })
+    : undefined;
+
+const hot = import.meta.hot;
+if (hot && playground && primitive && channel) {
+  let latest = 0;
+  const refresh = async () => {
+    const request = ++latest;
+    try {
+      const current = await playgroundContract(
+        contractUrl,
+        primitive,
+        controller.signal,
+      );
+      if (current && request === latest && !controller.signal.aborted) {
+        activeContract.value = current;
+        send({ type: "ready" });
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        console.warn("Не удалось обновить контракт Playground.", reason);
+      }
+    }
+  };
+  hot.on("design:system-updated", refresh);
+  onScopeDispose(() => hot.off("design:system-updated", refresh));
+}
+
+if (hot && standard && !playground) {
+  let latest = 0;
+  const refresh = async () => {
+    const request = ++latest;
+    try {
+      const contract = await loadStandardContract();
+      if (contract && request === latest && !controller.signal.aborted) {
+        standardContract.value = contract;
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) {
+        console.warn("Не удалось обновить контракт основного фрейма.", reason);
+      }
+    }
+  };
+  hot.on("design:system-updated", refresh);
+  onScopeDispose(() => hot.off("design:system-updated", refresh));
+}
+
+onScopeDispose(() => {
+  controller.abort();
+  window.removeEventListener("message", receive);
+});
+
 onErrorCaptured((reason) => {
-  error.value = String(reason);
+  if (!(reason instanceof Error) || !demoFailures.has(reason)) {
+    error.value = String(reason);
+  }
   return false;
 });
 </script>
@@ -109,20 +460,20 @@ onErrorCaptured((reason) => {
     <component :is="playground" />
   </main>
   <component :is="shell" v-else-if="shell && entry.descriptor.activeRoute"
-    ><component
+    ><component :is="standard" v-if="standard" /><component
       :is="entry.component"
+      v-else
       :key="id"
       :state="state"
       :fixture="fixture"
   /></component>
-  <component
-    :is="entry.component"
-    v-else-if="entry.descriptor.section === 'screens'"
-    :state="state"
-    :fixture="fixture"
-  />
+  <template v-else-if="entry.descriptor.section === 'screens'">
+    <component :is="standard" v-if="standard" />
+    <component :is="entry.component" v-else :state="state" :fixture="fixture" />
+  </template>
   <main v-else class="sample">
-    <component :is="entry.component" :state="state" :fixture="fixture" />
+    <component :is="standard" v-if="standard" />
+    <component :is="entry.component" v-else :state="state" :fixture="fixture" />
   </main>
 </template>
 <style lang="scss">

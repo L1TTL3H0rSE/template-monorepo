@@ -182,7 +182,7 @@ const route = useRoute();
   );
 });
 
-test("screens reject app, design, neighboring apps and frameworks while app uses screens", async () => {
+test("screens reject app, design, neighboring apps and frameworks while app uses screens", async (t) => {
   const cwd = resolve(workspace, "applications/web");
   const lint = new ESLint({
     cwd,
@@ -233,5 +233,35 @@ test("screens reject app, design, neighboring apps and frameworks while app uses
     assert.ok(
       result.messages.every(({ ruleId }) => ruleId === "workspace/boundaries"),
     );
+  }
+  const contracts = [
+    [
+      "screens reject a type import from shared",
+      'import type { TableQuery } from "@starter/shared";',
+      1,
+    ],
+    [
+      "screens reject a value import from shared",
+      'import { usePagination } from "@starter/shared";',
+      1,
+    ],
+    [
+      "screens allow a local type import",
+      'import type { TableQuery } from "./model";',
+      0,
+    ],
+  ] as const;
+  for (const [name, code, errorCount] of contracts) {
+    await t.test(name, async () => {
+      const [result] = await lint.lintText(code, {
+        filePath: "screens/nested/PresentationProbe.ts",
+      });
+      assert.ok(result);
+      assert.equal(result.errorCount, errorCount);
+      assert.deepEqual(
+        result.messages.map(({ ruleId }) => ruleId),
+        errorCount ? ["workspace/boundaries"] : [],
+      );
+    });
   }
 });

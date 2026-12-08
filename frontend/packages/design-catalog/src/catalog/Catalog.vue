@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
+import { appFixtures } from "virtual:design-metadata";
 import {
   computed,
+  defineAsyncComponent,
   nextTick,
   onMounted,
   onScopeDispose,
@@ -11,14 +13,18 @@ import {
   watch,
 } from "vue";
 
+import { isolatedArtifactHref } from "../artifact-preview";
+import AppFixturePreview from "./AppFixturePreview.vue";
 import { archivedArtifacts } from "./archivedArtifacts";
+import { describeObservation } from "../scenarioObservation";
+import CatalogCoverage from "./CatalogCoverage.vue";
 import CatalogFeedback from "./CatalogFeedback.vue";
 import CatalogPlayground from "./CatalogPlayground.vue";
 import CatalogSearch from "./CatalogSearch.vue";
 import CatalogViewport from "./CatalogViewport.vue";
-import { catalogStates, type CatalogState } from "./states";
-import type { AuditResult, AuditSelection } from "../accessibility.mts";
-import { requestDesignAudit } from "../auditRequest";
+import ComparisonLab, { type ComparisonSource } from "./ComparisonLab.vue";
+import { figmaUrl } from "../figma";
+import ViewportControls from "./ViewportControls.vue";
 import {
   artifactPreviewHref,
   matchesArtifactFixture,
@@ -27,23 +33,30 @@ import {
   type CatalogItem,
   type CatalogSection,
 } from "../model";
-import { designEditorFileUrl } from "../urls";
+import { resolveSize, type Viewports } from "../viewports";
+import { catalogStates, type CatalogState } from "./states";
+import type { AuditResult, AuditSelection } from "../accessibility.mts";
+import { requestDesignAudit } from "../auditRequest";
+import { designEditorFileUrl, isArtifactHtmlPath } from "../urls";
 
 const props = defineProps<{
   sections: CatalogSection[];
   projectRoot: string;
   initialSearch: string;
+  viewports: Viewports;
   editorProject?: string;
   feedbackBase?: string;
 }>();
 
+const CatalogCreateState = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./CatalogCreateState.vue"))
+  : undefined;
+const ScenarioRecorder = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./ScenarioRecorder.vue"))
+  : undefined;
 const states = catalogStates(props.sections);
 const paired = states.filter((state) => state.artifact);
-const devices = {
-  mobile: { label: "Телефон", viewport: { width: 390, height: 844 } },
-  desktop: { label: "Компьютер", viewport: { width: 1280, height: 800 } },
-} as const;
-type Device = keyof typeof devices;
+const actual = ref(false);
 
 const revision = location.pathname.match(
   /\/rev\/([0-9a-f]{64})\/opendesign-build\/index\.html$/u,
@@ -53,6 +66,7 @@ const publishedRoot = revision
   : undefined;
 const initial = stateFromLocation();
 const host = useTemplateRef("previewHost");
+const experimentHost = useTemplateRef("experimentHost");
 const frameLink = useTemplateRef("frameLink");
 
 const mode = ref(initial.mode);
@@ -69,17 +83,57 @@ const item = shallowRef(initial.state.item);
 const values = ref([...initial.state.values]);
 const showArtifact = ref(initial.showArtifact);
 const compare = ref(initial.compare);
-const device = ref<Device>(initial.device);
+const device = ref(initial.device);
+const appOpen = ref(initial.application);
+
+const experiment = shallowRef<ComparisonSource[]>();
+
 const artifactRevision = ref(0);
 const audit = shallowRef<AuditResult>();
 const auditError = ref("");
+const checks = ref<Record<string, string>>({});
 const auditing = ref(false);
 let auditController: AbortController | undefined;
 let auditSelection = 0;
 
+const variants = ref(new Map<string, string>());
+
+const viewport = computed(() => {
+  const { width, height } = resolveSize(props.viewports, device.value)!;
+  return { width, height, actual: actual.value };
+});
+
 const key = computed(() => values.value.join("/"));
 const implementation = computed(() => item.value.frames[key.value]!);
-const baseArtifact = computed(() => item.value.artifacts?.[key.value]);
+const appFrame = computed(() => frameId(implementation.value) ?? "");
+const hasFixture = computed(() => Object.hasOwn(appFixtures, appFrame.value));
+
+const targets = computed(() => item.value.artifactTargets?.[key.value]);
+const variant = computed({
+  get() {
+    return variants.value.get(
+      JSON.stringify([implementation.value, fixture.value]),
+    );
+  },
+  set(id: string | undefined) {
+    const key = JSON.stringify([implementation.value, fixture.value]);
+    if (id) {
+      variants.value.set(key, id);
+    } else {
+      variants.value.delete(key);
+    }
+  },
+});
+const target = computed(() =>
+  variant.value
+    ? targets.value?.find((t) => t.id === variant.value)
+    : targets.value?.find((t) =>
+        matchesArtifactFixture(item.value, fixture.value, key.value, t.id),
+      ),
+);
+const baseArtifact = computed(
+  () => target.value?.entry ?? item.value.artifacts?.[key.value],
+);
 const archivedArtifact = computed(() =>
   archived.value?.get(frameId(implementation.value) ?? implementation.value),
 );
@@ -87,7 +141,12 @@ const selectedFixture = computed(
   () => fixture.value ?? item.value.artifactFixture,
 );
 const matchesFixture = computed(() =>
-  matchesArtifactFixture(item.value, fixture.value),
+  matchesArtifactFixture(
+    item.value,
+    fixture.value,
+    key.value,
+    target.value?.id ?? variant.value,
+  ),
 );
 const artifact = computed(() =>
   matchesFixture.value ? baseArtifact.value : undefined,
@@ -95,7 +154,8 @@ const artifact = computed(() =>
 const referenceVersion = computed(() =>
   reference.value
     ? archivedArtifact.value?.version
-    : item.value.referenceVersions?.[artifact.value ?? implementation.value],
+    : (target.value?.version ??
+      item.value.referenceVersions?.[artifact.value ?? implementation.value]),
 );
 const development = __DESIGN_DEV__;
 const embedded = !development && window.self !== window.top;
@@ -124,19 +184,25 @@ const artifactFrame = computed(() => {
       return;
     }
     const fixture = selectedFixture.value;
-    if (
-      fixture === archived.artifactFixture ||
-      (fixture && matchesArtifactFixture(archived, fixture))
-    ) {
-      return archived.href(fixture);
+    if (!fixture && archived.artifactFixture) {
+      return;
     }
-    return;
+    return archived.href(fixture, target.value?.id);
   }
-  const previewFile = artifactPreviewHref(item.value, key.value, fixture.value);
+  const previewFile = artifactPreviewHref(
+    item.value,
+    key.value,
+    fixture.value,
+    target.value?.id ?? variant.value,
+  );
   if (!matchesFixture.value || !previewFile) {
     return;
   }
-  const url = new URL(props.projectRoot + previewFile, document.baseURI);
+  const source = previewSource(previewFile, !!target.value?.resources?.length);
+  if (!source) {
+    return;
+  }
+  const url = new URL(source, document.baseURI);
   if (artifactRevision.value) {
     url.searchParams.set("design-revision", String(artifactRevision.value));
   }
@@ -159,6 +225,73 @@ const vueFrame = computed(() => {
   return url.href;
 });
 
+const figmaRefs = computed(() => item.value.figma?.[key.value] ?? []);
+const comparisonSources = computed(() => {
+  const result: ComparisonSource[] = [
+    { id: "vue", label: "Vue", src: vueFrame.value },
+  ];
+  if (artifactFrame.value) {
+    result.push({
+      id: "html",
+      label: reference.value
+        ? "HTML · " + reference.value.slice(0, 10)
+        : "HTML",
+      src: artifactFrame.value,
+    });
+  }
+  for (const option of targets.value ?? []) {
+    const link = artifactPreviewHref(
+      item.value,
+      key.value,
+      fixture.value,
+      option.id,
+    );
+    const src = link && previewSource(link, !!option.resources?.length);
+    if (src) {
+      result.push({
+        id: "variant-" + option.id,
+        label: option.label,
+        src,
+      });
+    }
+  }
+  for (const ref of figmaRefs.value) {
+    if (ref.snapshot) {
+      result.push({
+        id: ["figma", ref.file, ref.node, ref.revision].join("-"),
+        label: "Figma · " + ref.variant + " · " + ref.revision,
+        src: props.projectRoot + ref.snapshot,
+        figma: ref,
+      });
+    }
+  }
+  if (reference.value && publishedRoot && frameId(implementation.value)) {
+    const previous = new URL(
+      "rev/" + reference.value + "/opendesign-build/frame.html",
+      publishedRoot,
+    );
+    previous.search = new URL(vueFrame.value).search;
+    result.push({
+      id: "previous",
+      label: "Vue · " + reference.value.slice(0, 10),
+      src: previous.href,
+    });
+    const current = artifactPreviewHref(
+      item.value,
+      key.value,
+      fixture.value,
+      variant.value,
+    );
+    if (current) {
+      result.push({
+        id: "current-html",
+        label: "HTML · текущий",
+        src: props.projectRoot + current,
+      });
+    }
+  }
+  return result;
+});
 const frame = computed(() =>
   showArtifact.value && artifactFrame.value
     ? artifactFrame.value
@@ -170,7 +303,30 @@ const auditSide = computed(() =>
     : "vue",
 );
 
-async function checkAccessibility(side: AuditSelection["side"]) {
+function previewSource(file: string, linked: boolean) {
+  return linked && __DESIGN_ARTIFACT_ORIGIN__
+    ? isolatedArtifactHref(__DESIGN_ARTIFACT_ORIGIN__, file)
+    : new URL(props.projectRoot + file, document.baseURI).href;
+}
+function stepLink(id: string) {
+  const match = states.find((s) => frameId(s.file) === id && s.artifact);
+  if (!match) {
+    return;
+  }
+  const url = new URL(location.href);
+  url.hash = new URLSearchParams({
+    frame: id,
+    side: "html",
+    device: device.value,
+  }).toString();
+  return url.href;
+}
+
+async function checkAccessibility(
+  side: AuditSelection["side"],
+  scenario?: string,
+  through?: number,
+) {
   const controller = new AbortController();
   const selection = auditSelection;
   auditController = controller;
@@ -184,12 +340,25 @@ async function checkAccessibility(side: AuditSelection["side"]) {
         id: frameId(implementation.value) ?? implementation.value,
         side,
         device: device.value,
+        scenario,
+        through,
+        variant: side === "html" ? target.value?.id : undefined,
         fixture: fixture.value,
       },
       controller.signal,
     );
     if (!controller.signal.aborted && selection === auditSelection) {
       audit.value = result;
+      checks.value[
+        JSON.stringify([
+          appFrame.value || implementation.value,
+          viewport.value,
+          fixture.value ?? item.value.artifactFixture,
+        ])
+      ] =
+        result.violations.length || result.scenarioResult?.passed === false
+          ? "Ошибка"
+          : "Пройдена · " + side;
     }
   } catch (error) {
     if (!controller.signal.aborted && selection === auditSelection) {
@@ -200,12 +369,16 @@ async function checkAccessibility(side: AuditSelection["side"]) {
   }
 }
 
+variant.value = initial.variant;
 if (development) {
-  watch([implementation, comparing, auditSide, fixture, device], () => {
-    auditSelection++;
-    audit.value = undefined;
-    auditError.value = "";
-  });
+  watch(
+    [implementation, comparing, auditSide, fixture, device, variant],
+    () => {
+      auditSelection++;
+      audit.value = undefined;
+      auditError.value = "";
+    },
+  );
   onScopeDispose(() => auditController?.abort());
 }
 
@@ -238,17 +411,24 @@ function stateFromLocation() {
   const reference = archivedRevision(params.get("reference"));
   const paired = Boolean(
     reference ||
-    (state.artifact && matchesArtifactFixture(state.item, fixture)),
+    (state.artifact &&
+      matchesArtifactFixture(
+        state.item,
+        fixture,
+        state.values.join("/"),
+        params.get("variant") ?? undefined,
+      )),
   );
   const requestedDevice = params.get("device");
   const device =
-    requestedDevice === "mobile" || requestedDevice === "desktop"
+    requestedDevice && resolveSize(props.viewports, requestedDevice)
       ? requestedDevice
-      : window.matchMedia("(max-width: 640px)").matches
-        ? "mobile"
-        : "desktop";
+      : (props.viewports.initial ??
+        (window.innerWidth <= props.viewports.compact ? "mobile" : "desktop"));
   return {
     state,
+    variant: params.get("variant") ?? undefined,
+    application: params.get("runtime") === "nuxt",
     missing: file !== null && !match ? file : null,
     showArtifact: Boolean(
       paired &&
@@ -329,9 +509,37 @@ function select(
   values.value = [...nextValues];
   showArtifact.value = nextArtifact;
 }
+
 function showVersion(asArtifact: boolean) {
   compare.value = false;
   showArtifact.value = asArtifact;
+}
+
+async function compareExperiment({
+  artifact,
+  preview,
+}: {
+  artifact: string;
+  preview: string;
+}) {
+  const url = new URL(preview, document.baseURI);
+  const local = new URL("frame.html", document.baseURI);
+  if (
+    !development ||
+    !artifact.startsWith("prototypes/") ||
+    !isArtifactHtmlPath(artifact) ||
+    url.origin !== local.origin ||
+    url.pathname !== local.pathname ||
+    url.searchParams.get("playground") !== "1"
+  ) {
+    return;
+  }
+  experiment.value = [
+    { id: "vue", label: "Vue · параметры Playground", src: url.href },
+    { id: "html", label: "HTML · черновик", src: props.projectRoot + artifact },
+  ];
+  await nextTick();
+  experimentHost.value?.scrollIntoView({ block: "start" });
 }
 
 async function openState(state: CatalogState, asArtifact = false) {
@@ -341,6 +549,9 @@ async function openState(state: CatalogState, asArtifact = false) {
   frameLink.value?.focus();
 }
 
+watch([implementation, fixture], () => {
+  experiment.value = undefined;
+});
 const hot = import.meta.hot;
 if (hot) {
   const refresh = () => artifactRevision.value++;
@@ -430,8 +641,12 @@ if (window.self === window.top) {
     );
     compare.value = location.compare;
     device.value = location.device;
+    appOpen.value = location.application;
     mode.value = location.mode;
     fixture.value = location.fixture;
+    if (location.variant) {
+      variant.value = location.variant;
+    }
     reference.value = location.reference;
   });
   watch(
@@ -445,6 +660,8 @@ if (window.self === window.top) {
       implementation,
       reference,
       showArtifact,
+      variant,
+      appOpen,
     ],
     ([selected, comparing, size, missing, layout, selectedFixture]) => {
       if (missing !== null) {
@@ -458,6 +675,16 @@ if (window.self === window.top) {
       }
       params.set("frame", id);
       params.set("device", size);
+      if (appOpen.value && hasFixture.value) {
+        params.set("runtime", "nuxt");
+      } else {
+        params.delete("runtime");
+      }
+      if (target.value) {
+        params.set("variant", target.value.id);
+      } else {
+        params.delete("variant");
+      }
       if (!comparing && (artifactFrame.value || reference.value)) {
         params.set("side", showArtifact.value ? "html" : "vue");
       } else {
@@ -516,6 +743,17 @@ if (window.self === window.top) {
         </option>
       </select> </label
     ><span v-else-if="revision">Ревизия {{ revision.slice(0, 10) }}</span>
+    <CatalogCoverage
+      :feedback-base="feedbackBase"
+      :states="states"
+      :viewport="viewport"
+      :checks="checks"
+      :published-root="publishedRoot"
+      :current="appFrame || implementation"
+      :fixture="selectedFixture"
+      :revision="revision"
+      @select="openState"
+    />
     <CatalogSearch
       :states="states"
       :initial-search="initialSearch"
@@ -730,17 +968,37 @@ if (window.self === window.top) {
           Комментарии к архивному HTML доступны в
           <a :href="referenceFeedbackUrl(reference)">его ревизии</a>.
         </p>
-        <div class="preview__devices" role="group" aria-label="Размер экрана">
-          <button
-            v-for="(size, name) in devices"
-            :key="name"
-            type="button"
-            :aria-pressed="device === name"
-            @click="device = name"
+        <div v-if="targets?.length && !reference" class="preview__devices">
+          <span v-if="variant && !target" role="status"
+            >Вариант «{{ variant }}» недоступен. Выберите другой.</span
           >
-            {{ size.label }} · {{ size.viewport.width }} px
+          <label
+            >Вариант HTML
+            <select
+              :value="target?.id"
+              @change="variant = ($event.target as HTMLSelectElement).value"
+            >
+              <option
+                v-for="option in targets"
+                :key="option.id"
+                :disabled="
+                  !matchesArtifactFixture(item, fixture, key, option.id)
+                "
+                :value="option.id"
+              >
+                {{ option.label }}
+              </option>
+            </select></label
+          >
+          <button type="button" @click="artifactRevision++">
+            Сбросить макет
           </button>
         </div>
+        <ViewportControls
+          v-model="device"
+          v-model:actual="actual"
+          :sizes="viewports"
+        />
         <div v-if="comparing" class="preview__devices">
           <label
             >Сравнение
@@ -782,10 +1040,96 @@ if (window.self === window.top) {
             </button>
           </template>
         </div>
+        <template
+          v-if="
+            development &&
+            frameId(implementation) &&
+            (comparing || !showArtifact)
+          "
+        >
+          <div
+            v-for="flow in item.scenarios?.[key]"
+            :key="flow.id"
+            class="preview__devices"
+          >
+            <button
+              type="button"
+              :disabled="auditing"
+              @click="checkAccessibility('vue', flow.id)"
+            >
+              Запустить · {{ flow.title }}
+            </button>
+            <button
+              v-for="(step, i) in flow.steps"
+              :key="i"
+              :disabled="auditing"
+              type="button"
+              :title="
+                step.action +
+                ' · ' +
+                ('name' in step ? step.name : step.element)
+              "
+              @click="checkAccessibility('vue', flow.id, i + 1)"
+            >
+              До шага {{ i + 1 }}
+            </button>
+          </div>
+          <ScenarioRecorder
+            :key="implementation"
+            :host="host"
+            :frame="frameId(implementation)!"
+            :fixture="fixture"
+          />
+        </template>
         <div v-if="development" aria-live="polite">
           <p v-if="auditing">Проверяем доступность…</p>
           <p v-else-if="auditError">{{ auditError }}</p>
           <template v-else-if="audit">
+            <details
+              v-if="audit.scenarioResult"
+              class="catalog-disclosure"
+              open
+            >
+              <summary>
+                {{
+                  audit.scenarioResult.passed
+                    ? "Сценарий пройден"
+                    : "Сценарий остановлен"
+                }}
+                · {{ audit.scenarioResult.id }}
+              </summary>
+              <ol>
+                <li
+                  v-for="step in audit.scenarioResult.results"
+                  :key="step.step"
+                >
+                  {{ step.expected.action }} ·
+                  {{
+                    "name" in step.expected
+                      ? step.expected.name
+                      : step.expected.element
+                  }}
+                  — {{ step.passed ? "выполнено" : step.reason }}
+                  <small v-if="step.actual">{{
+                    describeObservation(step.actual)
+                  }}</small>
+                  <a
+                    v-if="
+                      step.expected.htmlFrame &&
+                      stepLink(step.expected.htmlFrame)
+                    "
+                    :href="stepLink(step.expected.htmlFrame)"
+                    >Открыть HTML шага</a
+                  >
+                </li>
+              </ol>
+              <img
+                v-if="audit.screenshot"
+                :src="audit.screenshot"
+                alt="Результат последнего шага"
+                style="max-width: 100%"
+              />
+            </details>
             <p>
               {{ audit.side.toUpperCase() }} · <code>{{ audit.id }}</code> ·
               {{
@@ -795,10 +1139,13 @@ if (window.self === window.top) {
               }}
             </p>
             <ul v-if="audit.violations.length">
-              <li v-for="{ rule, targets } in audit.violations" :key="rule">
+              <li
+                v-for="{ rule, targets: violations } in audit.violations"
+                :key="rule"
+              >
                 <code>{{ rule }}</code>
                 <ul>
-                  <li v-for="{ element, detail } in targets" :key="element">
+                  <li v-for="{ element, detail } in violations" :key="element">
                     <code>{{ element }}</code> · {{ detail }}
                   </li>
                 </ul>
@@ -837,7 +1184,7 @@ if (window.self === window.top) {
                 :src="artifactFrame"
                 :data-feedback-side="reference ? undefined : 'html'"
                 :title="'HTML · ' + item.title"
-                v-bind="devices[device].viewport"
+                v-bind="viewport"
               />
             </section>
             <section class="preview__panel" aria-labelledby="comparison-vue">
@@ -849,7 +1196,7 @@ if (window.self === window.top) {
                 :src="vueFrame"
                 data-feedback-side="vue"
                 :title="'Vue · ' + item.title"
-                v-bind="devices[device].viewport"
+                v-bind="viewport"
               />
             </section>
           </div>
@@ -861,7 +1208,7 @@ if (window.self === window.top) {
               showArtifact ? (reference ? undefined : 'html') : 'vue'
             "
             :title="'Предпросмотр — ' + item.title"
-            v-bind="devices[device].viewport"
+            v-bind="viewport"
           />
         </template>
         <CatalogViewport
@@ -870,9 +1217,77 @@ if (window.self === window.top) {
           :src="frame"
           :data-feedback-side="frameId(implementation) ? 'vue' : 'html'"
           :title="'Предпросмотр — ' + item.title"
-          v-bind="devices[device].viewport"
+          v-bind="viewport"
         />
       </div>
+      <p
+        v-for="referenceNode in figmaRefs"
+        :key="
+          [referenceNode.file, referenceNode.node, referenceNode.revision].join(
+            '/',
+          )
+        "
+      >
+        <a
+          :href="figmaUrl(referenceNode)"
+          target="_blank"
+          rel="noopener noreferrer"
+          >Figma · {{ referenceNode.variant }} · {{ referenceNode.width }} px</a
+        >
+        ·
+        {{
+          referenceNode.approval
+            ? referenceNode.approval.source +
+              " · " +
+              referenceNode.approval.owner +
+              " · " +
+              referenceNode.approval.date
+            : "Ожидает подтверждения"
+        }}
+        <span v-if="referenceNode.checkedOn">
+          · Проверено {{ referenceNode.checkedOn }}</span
+        >
+        <span>{{
+          referenceNode.snapshot
+            ? " · Есть локальный снимок"
+            : " · Только ссылка"
+        }}</span>
+        <span v-if="referenceNode.exception">
+          · {{ referenceNode.exception }}</span
+        >
+      </p>
+      <details
+        v-if="hasFixture"
+        :open="appOpen"
+        class="catalog-disclosure"
+        @toggle="appOpen = ($event.target as HTMLDetailsElement).open"
+      >
+        <summary>Фрейм приложения · Nuxt</summary>
+        <AppFixturePreview
+          v-if="appOpen"
+          :key="appFrame"
+          :frame-id="appFrame"
+          :src="appFixtures[appFrame]"
+          :title="item.title"
+          v-bind="viewport"
+        />
+      </details>
+      <ComparisonLab
+        v-if="frameId(implementation)"
+        :key="implementation"
+        :sources="comparisonSources"
+        :memory-key="
+          JSON.stringify([
+            implementation,
+            selectedFixture,
+            revision,
+            reference,
+            variant,
+          ])
+        "
+        :viewport="viewport"
+        :viewports="viewports"
+      />
       <CatalogFeedback
         v-if="revision && feedbackBase"
         :host="host"
@@ -893,13 +1308,43 @@ if (window.self === window.top) {
         <summary>Vue-пример состояния</summary>
         <pre><code>{{ item.vueExamples[key] }}</code></pre>
       </details>
+      <CatalogCreateState
+        v-if="development && !item.primitive && appFrame"
+        :key="implementation"
+        :frame="appFrame"
+      />
       <CatalogPlayground
         v-if="item.primitive"
         :key="item.primitive"
         :primitive="item.primitive"
         :project-root="projectRoot"
         :frame-url="vueFrame"
+        :device="device"
+        :fixture="selectedFixture"
+        :state-key="key"
+        :baseline="item.playground?.[key]"
+        :artifact="artifact?.startsWith('prototypes/') ? artifact : undefined"
+        @device="resolveSize(viewports, $event) && (device = $event)"
+        @compare-artifact="compareExperiment"
       />
+      <div v-if="development && experiment" ref="experimentHost">
+        <ComparisonLab
+          :key="experiment[0]!.src + experiment[1]!.src"
+          :sources="experiment"
+          :memory-key="
+            JSON.stringify([
+              'experiment',
+              implementation,
+              selectedFixture,
+              revision,
+              experiment[0]!.src,
+            ])
+          "
+          :viewport="viewport"
+          :viewports="viewports"
+          experiment
+        />
+      </div>
     </section>
   </div>
 </template>

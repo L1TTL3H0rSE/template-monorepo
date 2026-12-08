@@ -1,50 +1,32 @@
 <script setup lang="ts">
-import AsyncClickExample from "./Button.examples/async-click.vue";
+import type { FramePlayground } from "@starter/design-catalog/model";
+import { computed } from "vue";
+
 import Button from "../../src/components/Button.vue";
 
-defineProps<{ state: string }>();
-const sizes = ["small", "medium", "large"] as const;
-const colors = [
-  "primary",
-  "secondary",
-  "success",
-  "warning",
-  "error",
-  "info",
-] as const;
-const variants = ["default", "outlined", "text", "icon"] as const;
+const props = defineProps<{ playground?: FramePlayground }>();
+
+const navigationExample = computed(() =>
+  props.playground?.instance === "navigation" ? props.playground : undefined,
+);
+
+const navigation = computed(
+  () =>
+    navigationExample.value?.bindings ?? {
+      to: "/characters",
+      label: "Персонажи",
+    },
+);
 </script>
 
 <template>
   <div class="samples">
-    <template v-if="state === 'sizes'"
-      ><Button v-for="size in sizes" :key="size" :size="size" :label="size"
-    /></template>
-    <template v-else-if="state === 'variants'"
-      ><Button
-        v-for="variant in variants"
-        :key="variant"
-        :variant="variant"
-        :label="variant"
-    /></template>
-    <template v-else-if="state === 'colors'"
-      ><Button
-        v-for="color in colors"
-        :key="color"
-        :color="color"
-        :label="color"
-    /></template>
-    <template v-else-if="state === 'links'">
-      <Button to="/characters" label="Персонажи" />
-      <Button href="https://example.com" label="Внешняя ссылка" />
-      <Button to="/characters" disabled label="Недоступная ссылка" />
-    </template>
-    <AsyncClickExample v-else-if="state === 'async-click'" />
-    <Button
-      v-else
-      label="Действие"
-      :disabled="state === 'disabled'"
-      :loading="state === 'loading'"
-    />
+    <Button v-bind="navigation">
+      <template v-if="navigationExample?.slots.side" #side>
+        <component :is="navigationExample.slots.side" />
+      </template>
+    </Button>
+    <Button href="https://example.com" label="Внешняя ссылка" />
+    <Button to="/characters" disabled label="Недоступная ссылка" />
   </div>
 </template>

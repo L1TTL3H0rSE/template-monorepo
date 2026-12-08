@@ -44,7 +44,7 @@ test("выбранный вариант попадает в меню, поиск
   };
   const { project } = designAppFixture(frontend, "web", custom.sections);
   const catalogData = (publication: DesignPublication, editable: boolean) =>
-    serialize(projectCatalog(frontend), publication, editable);
+    serialize(projectCatalog(frontend), publication, editable, undefined, true);
   const publicationCatalog = (publication: DesignPublication) =>
     withPublication(projectCatalog(frontend), publication);
   const dir = join(project, "prototypes/orders");
@@ -94,6 +94,9 @@ test("выбранный вариант попадает в меню, поиск
     readFileSync(manifest, "utf8"),
   );
   assert.equal(readFileSync(data, "utf8"), catalogData(publication, true));
+  assert.ok(
+    !readFileSync(data, "utf8").includes("prototypes/profile/v1/invalid.html"),
+  );
   assert.ok(catalogData(publication, false).includes('"editable":false'));
   const prototypes = publicationCatalog(publication).sections.find(
     (section) => section.id === "prototypes",

@@ -1,7 +1,9 @@
 import type { CatalogSection } from "./model.ts";
 import type { Navigation } from "./navigation.ts";
+import type { ViewportSettings } from "./viewports.ts";
 
-export interface DesignConfig {
+export interface DesignConfig<Name extends string = string> {
+  viewports?: ViewportSettings<Name>;
   id: string;
   title: string;
   sections?: CatalogSection[];

@@ -1,13 +1,45 @@
+import type { DesignScenario } from "@starter/design-catalog/model";
+import { createRegistry } from "@starter/design-catalog/registry";
+import type { runScenario } from "@starter/design-catalog/scenario";
 import { enableAutoUnmount, mount } from "@vue/test-utils";
-import { afterEach, describe, expect, it } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { commands, page, userEvent } from "vitest/browser";
 import { h, nextTick, ref } from "vue";
 
 import "../src/assets/scss/global.scss";
-import ModalFrame from "../design/frames/Modal.frame.vue";
+import modal from "../design/frames/Modal.frames";
+import table from "../design/frames/ModalTable.frames";
 import Modal from "../src/components/Modal.vue";
 
+declare module "vitest/browser" {
+  interface BrowserCommands {
+    replayScenario(scenario: DesignScenario): ReturnType<typeof runScenario>;
+  }
+}
 enableAutoUnmount(afterEach);
+
+const registry = createRegistry(
+  { modal, table },
+  {
+    modal: async () =>
+      (await import("../design/frames/Modal.frame.vue")).default,
+    table: async () =>
+      (await import("../design/frames/ModalTable.frame.vue")).default,
+  },
+  { modal: { default: "modal" }, table: { table: "table" } },
+);
+
+function mountFrame(state: string) {
+  const entry = registry.frames.get("components/modal/" + state)!;
+  const scenario = entry.descriptor.scenarios![state]![0]!;
+  mount(
+    { render: () => h(entry.component, { state, fixture: scenario.fixture }) },
+    {
+      attachTo: document.body,
+    },
+  );
+  return scenario;
+}
 
 function mountDialogs() {
   const formOpen = ref(false);
@@ -68,14 +100,47 @@ function expectScrollLocked(locked: boolean) {
 }
 
 describe("Modal", () => {
-  it("закрывает и повторно открывает диалог во фрейме default", async () => {
-    mount(ModalFrame, { props: { state: "default" }, attachTo: document.body });
-    const dialog = page.getByRole("dialog", { name: "Удалить персонажа?" });
-    await expect.element(dialog).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-    await expect.element(dialog).not.toBeInTheDocument();
-    await page.getByRole("button", { name: "Открыть" }).click();
-    await expect.element(dialog).toBeVisible();
+  it.each(["default", "table"])(
+    "запускает сценарий из витрины для %s",
+    async (state) => {
+      const scenario = mountFrame(state);
+      const result = await commands.replayScenario(scenario);
+      expect(result.results.at(-1)).toMatchObject({
+        passed: true,
+        step: scenario.steps.length,
+      });
+    },
+  );
+
+  it("указывает проверку возврата фокуса после намеренной поломки", async () => {
+    const scenario = mountFrame("default");
+    const opener = page.getByRole("button", { name: "Открыть" }).element();
+    const focus = vi
+      .spyOn(opener as HTMLElement, "focus")
+      .mockImplementation(() => undefined);
+    try {
+      const result = await commands.replayScenario(scenario);
+      expect(result.passed).toBe(false);
+      expect(result.results.slice(0, -1).every((step) => step.passed)).toBe(
+        true,
+      );
+      expect(result.results.at(-1)).toMatchObject({
+        step: scenario.steps.length,
+        expected: { action: "focused", name: "Открыть" },
+        passed: false,
+        actual: {
+          target: "visible",
+          matchesExpected: false,
+          focus: { after: { tag: "body" } },
+        },
+      });
+      expect(result.results[3]?.actual?.events).toContainEqual({
+        type: "keydown",
+        count: 1,
+      });
+    } finally {
+      focus.mockRestore();
+    }
   });
 
   it("переносит фокус, зацикливает Tab и Shift+Tab и возвращает фокус по Escape", async () => {

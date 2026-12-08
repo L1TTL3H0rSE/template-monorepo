@@ -1,13 +1,13 @@
 import { globSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { dirname, join, resolve, relative } from "node:path";
 
 import { babelParse, parse } from "vue/compiler-sfc";
 
 import type { CatalogState } from "../catalog/states.ts";
+import { discoverFrameEntries, type SourceRoot } from "../discover.mts";
 import { frameId, type CatalogItem, type FrameGroup } from "../model.ts";
 
-function importsOf(file: string, source: string) {
+export function importsOf(file: string, source: string) {
   const { descriptor, errors } = parse(source, { filename: file });
   if (errors.length) {
     throw new Error(errors.join("\n"));
@@ -38,31 +38,47 @@ function importsOf(file: string, source: string) {
 }
 
 export function frameSources(root: string, app?: string) {
-  const require = createRequire(import.meta.url);
-  return globSync(
-    [
-      "packages/components/design/frames/**/*.frames.ts",
-      "applications/" + (app ?? "*") + "/design/frames/**/*.frames.ts",
-    ],
-    { cwd: root },
-  )
-    .sort()
-    .map((file) => {
-      const metadata = join(root, file);
-      const descriptor: FrameGroup = require(metadata).default;
-      const from = (path: string) =>
-        relative(root, resolve(dirname(metadata), path)).replaceAll("\\", "/");
-      return {
-        descriptor,
-        paths: {
-          implementation: descriptor.source && from(descriptor.source),
-          fixture: descriptor.fixtureSource && from(descriptor.fixtureSource),
-          frame: file
-            .replaceAll("\\", "/")
-            .replace(/\.frames\.ts$/u, ".frame.vue"),
-        },
-      };
-    });
+  const applications = globSync("applications/" + (app ?? "*"), { cwd: root });
+  const roots = [
+    "packages/components/design/frames",
+    ...applications.map((directory) => join(directory, "design/frames")),
+  ];
+  const sources: SourceRoot[] = [
+    {
+      directory: resolve(root, "packages/components/src/components"),
+      section: "components",
+      primitive: true,
+    },
+  ];
+  for (const directory of applications) {
+    sources.push(
+      { directory: resolve(root, directory, "screens"), section: "screens" },
+      {
+        directory: resolve(root, directory, "app/components"),
+        section: "components",
+      },
+    );
+  }
+  return discoverFrameEntries(
+    roots.map((directory) => resolve(root, directory)),
+    sources,
+    false,
+  ).map(({ descriptor, path, implementation, renderer, stateRenderers }) => {
+    const from = (file: string) => relative(root, file).replaceAll("\\", "/");
+    return {
+      descriptor,
+      stateRenderers: Object.fromEntries(
+        Object.entries(stateRenderers).map(([id, file]) => [id, from(file)]),
+      ),
+      paths: {
+        implementation: implementation && from(implementation),
+        fixture:
+          descriptor.fixtureSource &&
+          from(resolve(dirname(path), descriptor.fixtureSource)),
+        frame: renderer && from(renderer),
+      },
+    };
+  });
 }
 
 export function usageIndex(
@@ -96,7 +112,7 @@ export function usageIndex(
   const matches = [];
   const unreadable: string[] = [];
   const pairs = new Map<string, Set<string>>();
-  function addPairs(group: string | undefined, names?: Record<string, string>) {
+  function addPairs(group: string | undefined, names?: FrameGroup["states"]) {
     for (const state of states) {
       const id = frameId(state.file);
       if (!id || !state.artifact || state.item.group !== group) {

@@ -277,12 +277,12 @@ export async function smokeDesignFeedback(
     assert.ok(id);
     assert.equal(thread.pathname, "/catalog/rev/" + revision + "/index.html");
     assert.equal(params.get("frame"), listFrame);
-    assert.equal(params.get("device"), "desktop");
+    assert.equal(params.get("device"), "1440x900");
 
     await page.goto(thread.href);
     await page.getByRole("button", { name: /Комментарий · Vue · Пин на другом размере окна/u }).waitFor();
     await page.getByAltText("Снимок к комментарию").waitFor();
-    assert.equal(await page.frameLocator('iframe[data-feedback-side="vue"]').locator("body").evaluate((body) => body.ownerDocument.defaultView?.innerWidth), 1280);
+    assert.deepEqual(await page.frameLocator('iframe[data-feedback-side="vue"]').locator("body").evaluate((body) => {const view = body.ownerDocument.defaultView!; return [view.innerWidth, view.innerHeight];}), [1440, 900]);
 
     const saved = await (await fetch(origin + apiPath + "/" + id, { headers, signal })).json();
     assert.equal(saved.context.frame, createFrame);
@@ -290,6 +290,25 @@ export async function smokeDesignFeedback(
     assert.equal(saved.context.viewport.width, 1440);
     assert.ok(saved.comments[0].attachmentId);
     await checkFeedbackIsolation(origin, headers, secondOrigin, secondToken, saved, signal);
+    const coverage = page.getByRole("dialog", { name: /Покрытие/u });
+    const showCoverage = page.getByRole("button", { name: "Покрытие", exact: true });
+    await showCoverage.click();
+    await coverage.getByLabel("Пробелы в покрытии").selectOption("threads");
+    const discussion = coverage.getByRole("link", { name: "Обсуждение · Открыт" });
+    await discussion.waitFor();
+    assert.equal(popupParams(new URL((await discussion.getAttribute("href"))!)).get("thread"), id);
+    await discussion.click();
+    const update = page.waitForResponse((response) =>
+      response.request().method() === "PATCH" && response.url() === origin + apiPath + "/" + id,
+    );
+    await page.locator(".catalog-feedback").getByRole("combobox", { name: "Статус" }).selectOption("resolved");
+    assert.equal((await update).status(), 200);
+    await showCoverage.click();
+    await coverage.getByLabel("Пробелы в покрытии").selectOption("");
+    await coverage.getByRole("link", { name: "Обсуждение · Решён" }).waitFor();
+    await coverage.getByLabel("Пробелы в покрытии").selectOption("threads");
+    assert.equal(await coverage.locator("tbody tr").count(), 0);
+    await coverage.getByRole("button", { name: "Закрыть" }).click();
     const legacy = await fetch(origin + apiPath, {
       method: "POST",
       headers: { ...headers, Origin: origin, "Content-Type": "application/json", "Idempotency-Key": randomUUID() },
@@ -341,7 +360,7 @@ export async function smokeDesignFeedback(
     await page.goto(profile.href);
     await page.getByText(/Метка относится к другому набору данных/u).waitFor();
     assert.equal(await page.getByRole("button", { name: /Комментарий · Vue · Замечание к Каспиану/u }).count(), 0);
-    return { revision, productViewport: 1440, showcaseViewport: 1280, legacyLinks: true, exactFixture: true, separateFeedback: true };
+    return { revision, productViewport: 1440, showcaseViewport: 1440, legacyLinks: true, exactFixture: true, separateFeedback: true };
   } finally {
     signal.removeEventListener("abort", abort);
     await browser?.close();

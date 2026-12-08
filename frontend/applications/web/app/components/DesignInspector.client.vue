@@ -4,7 +4,11 @@ import {
   type FeedbackContext,
 } from "@starter/design-catalog/feedback";
 import { designScreenshot } from "@starter/design-catalog/screenshot";
-import { useEventListener, useMutationObserver } from "@vueuse/core";
+import {
+  useEventListener,
+  useMutationObserver,
+  useWindowSize,
+} from "@vueuse/core";
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from "vue";
 
 import {
@@ -24,6 +28,8 @@ interface Draft {
 }
 
 const props = defineProps<{ options: DesignToolsOptions }>();
+
+const windowSize = useWindowSize();
 
 const feedback = props.options.feedback;
 const client = feedback && createFeedbackClient(feedback.apiBase);
@@ -47,13 +53,19 @@ const threadLink = ref("");
 const panelOpen = ref(false);
 const pickHint = ref("");
 
+const device = computed(
+  () => windowSize.width.value + "x" + windowSize.height.value,
+);
 const screenLink = computed(() =>
-  designFrameUrl(props.options, screen.value, { fixture: fixture.value }),
+  designFrameUrl(props.options, screen.value, {
+    fixture: fixture.value,
+    device: device.value,
+  }),
 );
 const elementLink = computed(() => {
   const entry = draft.value?.context;
   return entry && entry.frame !== entry.screen
-    ? designFrameUrl(props.options, entry.frame)
+    ? designFrameUrl(props.options, entry.frame, { device: device.value })
     : undefined;
 });
 const screenTarget = computed(() =>
@@ -174,6 +186,7 @@ function pick(event: MouseEvent | KeyboardEvent) {
   }
   const frame = target.dataset.designFrame ?? "";
   const url = designFrameUrl(props.options, frame, {
+    device: device.value,
     fixture: frame === screen.value ? fixture.value : undefined,
   });
   if (url) {
@@ -344,7 +357,8 @@ async function send() {
           revision,
           thread: thread.id,
           fixture: entry.context.fixture,
-          device: entry.context.viewport.width <= 640 ? "mobile" : "desktop",
+          device:
+            entry.context.viewport.width + "x" + entry.context.viewport.height,
         },
       ) ?? "";
     draft.value = undefined;

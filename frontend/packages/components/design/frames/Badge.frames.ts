@@ -1,11 +1,17 @@
-import type { FrameGroup } from "@starter/design-catalog/model";
+import { defineFrames } from "@starter/design-catalog/model";
+
+import type Badge from "../../src/components/Badge.vue";
 
 const states = {
-  tones: "Тоны",
-  subtle: "Приглушённые",
-};
+  tones: { title: "Тоны", gallery: { prop: "tone", labelProp: "label" } },
+  subtle: {
+    title: "Приглушённые",
+    gallery: { prop: "tone", labelProp: "label" },
+    props: { subtle: true },
+  },
+} as const;
 
-export default {
+export default defineFrames<InstanceType<typeof Badge>["$props"]>()({
   source: "../../src/components/Badge.vue",
   group: "components/badge",
   section: "components",
@@ -21,4 +27,4 @@ export default {
     states: Object.keys(states),
   },
   primitive: "Badge",
-} satisfies FrameGroup;
+});

@@ -22,6 +22,8 @@ async function checkControls(page: Page) {
   assert.ok(await panel.evaluate(el => parseFloat(getComputedStyle(el).paddingInlineStart) > 0));
   assert.equal(await panel.evaluate(el => getComputedStyle(el).borderTopStyle), "solid");
 
+  const originalLabel = await page.getByLabel("label", { exact: true }).inputValue();
+  assert.equal(originalLabel, "Действие");
   await page.getByLabel("label", { exact: true }).fill('Сохранить "имя"');
   await page
     .getByLabel("size", { exact: true })
@@ -55,41 +57,48 @@ async function checkControls(page: Page) {
   assert.equal(copied.replaceAll("\r\n", "\n"), code);
 
   await page.getByText("Матрица вариантов", { exact: true }).click();
-  const matrixFrame = page.locator(
-    'iframe[title="Матрица вариантов: Button"]',
-  );
+  const grid = page.locator(".playground-matrix");
+  await grid.getByText("Вариантов 54 из 72", { exact: true }).waitFor();
+  assert.equal(await grid.locator("li").count(), 18);
+  const matrixFrame = grid.locator('iframe[title="Матрица вариантов"]');
   const matrix = matrixFrame.contentFrame();
-  await matrix.locator("figure").first().waitFor();
-  assert.equal(await matrixFrame.count(), 1);
-  assert.equal(await matrix.locator("figure").count(), 72);
-  assert.equal(await matrix.locator("figure button").count(), 54);
-  assert.equal(await matrix.locator("figure p").count(), 18);
-  const smallButton = matrix
-    .locator("figure")
-    .filter({ hasText: "default · small · primary" })
-    .getByRole("button", { name: "Сохранить" });
-  assert.equal(await smallButton.getAttribute("size"), "small");
-  assert.equal(await smallButton.getAttribute("color"), "primary");
+  const captions = new Set<string>();
+  const next = grid.getByRole("button", { name: "Следующие варианты" });
+  for (let index = 0; index < 5; index++) {
+    const expected = await grid.getByRole("button", { name: /^Открыть /u }).first().innerText();
+    await matrix.getByText(expected.slice("Открыть ".length), { exact: true }).waitFor();
+    assert.equal(await matrixFrame.count(), 1);
+    const labels = await matrix.locator("figcaption").allTextContents();
+    assert.equal(labels.length, index === 4 ? 6 : 12);
+    for (const label of labels) captions.add(label);
+    assert.equal(await matrix.locator("figure button:disabled").count(), labels.length);
+    assert.equal(await next.isDisabled(), index === 4);
+    if (index < 4) await next.click();
+  }
+  assert.equal(captions.size, 54);
 
   await page.getByRole("button", { name: "Сбросить параметры" }).click();
   assert.equal(
     await page.getByLabel("label", { exact: true }).inputValue(),
-    "Сохранить",
+    originalLabel,
   );
 
   await page.getByRole("button", { name: "Диалог", exact: true }).click();
   await page.getByText("Матрица вариантов", { exact: true }).click();
-  const dialogs = page.locator(".playground__matrix iframe");
-  await dialogs.last().waitFor();
-  assert.equal(await dialogs.count(), 3);
-  const smallDialog = dialogs.nth(0).contentFrame().getByRole("dialog");
-  const largeDialog = dialogs.nth(2).contentFrame().getByRole("dialog");
-  await smallDialog.waitFor();
-  await largeDialog.waitFor();
-  await dialogs.nth(0).scrollIntoViewIfNeeded();
-  await smallDialog.getByRole("button", { name: "Закрыть" }).click();
-  await smallDialog.waitFor({ state: "hidden" });
-  assert.ok(await largeDialog.isVisible());
+  const modalGrid = page.locator(".playground-matrix__grid");
+  await modalGrid.scrollIntoViewIfNeeded();
+  const figures = modalGrid.locator("figure");
+  assert.equal(await figures.count(), 3);
+  const dialog = (index: number) => figures.nth(index).frameLocator("iframe").getByRole("dialog");
+  const first = dialog(0);
+  const second = dialog(1);
+  const third = dialog(2);
+  // Каждый iframe при открытии диалога переводит фокус внутрь себя.
+  await Promise.all([first.waitFor(), second.waitFor(), third.waitFor()]);
+  await first.press("Escape");
+  await first.waitFor({ state: "hidden" });
+  assert.ok(await second.isVisible());
+  assert.ok(await third.isVisible());
 }
 
 export async function smokeIndependentApplications(
@@ -108,7 +117,7 @@ export async function smokeIndependentApplications(
     const expected = { web: "Заказы веб-приложения", billing: "Заказы биллинга" };
     for (const app of ["web", "billing"] as const) {
       await checkOrders(fixtures, workspace, app, expected[app], front);
-      await front(["design:implement", "--app", app, "orders"], app + "-orders-implement");
+      await front(["design:implement", "--app", app, "orders", "--active-route", "none"], app + "-orders-implement");
     }
     assert.match(await readFile(join(workspace, "dist/design-artifacts/web/orders/prototypes/orders/v2/index.html"), "utf8"), /Заказы веб-приложения/u);
     const project = join(workspace, "applications/billing/opendesign");
@@ -210,8 +219,6 @@ export async function smokeIndependentApplications(
       "opendesign/prototypes/orders",
       "screens/orders",
       "design/frames/OrdersScreen.frames.ts",
-      "design/frames/OrdersScreen.frame.vue",
-      "design/fixtures/orders.ts",
     ]) {
       removeOwned(billing, join(billing, file));
     }
@@ -284,7 +291,7 @@ export async function smokeRenamedApplication(
     const page = await browser.newPage();
     const title = "Заказы магазина";
     await checkOrders(page, workspace, app, title, front);
-    await front(["design:implement", "--app", app, "orders"], "storefront-orders-implement");
+    await front(["design:implement", "--app", app, "orders", "--active-route", "none"], "storefront-orders-implement");
     const screen = join(appDir, "screens/orders/OrdersScreen.vue");
     const source = await readFile(screen, "utf8");
     await writeFile(screen, source.replace("{{ title }}</h1>", '{{ title }}</h1>\n  <a href="/">В магазин</a>'));
@@ -295,7 +302,7 @@ export async function smokeRenamedApplication(
     await writeFile(
       join(appDir, "app/pages/orders.vue"),
       `<script setup lang="ts">import OrdersScreen from "#screens/orders/OrdersScreen.vue";</script>
-<template><main><OrdersScreen title="${title}" /></main></template>\n`,
+<template><OrdersScreen title="${title}" /></template>\n`,
     );
     const port = await freePort();
     const origin = `http://127.0.0.1:${port}`;

@@ -1,7 +1,9 @@
 declare const __DESIGN_DEV__: boolean;
+declare const __DESIGN_PROJECT__: string;
 declare const __DESIGN_COMMON__: boolean;
 declare const __DESIGN_SHARED_EDITOR_URL__: string | null;
 declare const __DESIGN_EDITOR_URL__: string | null;
+declare const __DESIGN_ARTIFACT_ORIGIN__: string | null;
 /// <reference types="vite/client" />
 declare module "virtual:design-project" {
   import type { App, Component } from "vue";
@@ -14,7 +16,11 @@ declare module "virtual:design-project" {
   export function install(app: App): void;
 }
 declare module "virtual:design-metadata" {
-  import type { CatalogSection } from "@starter/design-catalog/model";
+  import type {
+    CatalogSection,
+    Viewports,
+  } from "@starter/design-catalog/model";
   export const title: string;
-  export const catalog: { sections: CatalogSection[] };
+  export const appFixtures: Record<string, string | null>;
+  export const catalog: { sections: CatalogSection[]; viewports: Viewports };
 }

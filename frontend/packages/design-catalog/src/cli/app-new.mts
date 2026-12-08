@@ -25,16 +25,19 @@ const title = values.title?.trim() || id;
 const shared = join(root, "opendesign");
 const read = (file: string) => readFileSync(join(shared, file), "utf8");
 const pkg = (name: string) => manifest(join(root, "packages", name)).name;
-const name = pkg("components").replace(/components$/u, id);
+const ui = pkg("components");
+const scope = /^(@[^/]+)\/[^/]+$/u.exec(ui)?.[1];
+const name = scope ? scope + "/" + id : id;
 for (const file of globSync(
   ["applications/*/package.json", "packages/*/package.json"],
   { cwd: root },
 )) {
-  if (JSON.parse(readFileSync(join(root, file), "utf8")).name === name) {
+  if (
+    manifest(join(root, file, "..")).name.toLowerCase() === name.toLowerCase()
+  ) {
     throw new Error("Имя пакета уже занято: " + name);
   }
 }
-const ui = pkg("components");
 const design = pkg("design-catalog");
 const lint = pkg("eslint-config");
 const url = "prototypes/home/index.html";
@@ -86,7 +89,14 @@ const files = {
     '/nuxt"],\n  css: ["' +
     ui +
     '/styles"],\n  alias: { "#screens": fileURLToPath(new URL("./screens", import.meta.url)) },\n});\n',
-  "design.config.ts": "export default " + json({ id, title }).trim() + ";\n",
+  "design.config.ts":
+    'import type { BreakpointName } from "' +
+    ui +
+    '";\nimport type { DesignConfig } from "' +
+    design +
+    '/model";\n\nexport default ' +
+    json({ id, title }).trim() +
+    " satisfies DesignConfig<BreakpointName>;\n",
   "app/pages/index.vue":
     '<script setup lang="ts">\nimport HomeScreen from "#screens/home/HomeScreen.vue";\n\nconst title = ' +
     JSON.stringify(title).replaceAll("<", "\\u003c") +
@@ -94,6 +104,7 @@ const files = {
   "opendesign/index.html": read("index.html"),
   "opendesign/publish.json": json({
     catalog: JSON.parse(read("publish.json")).catalog,
+    frames: JSON.parse(read("publish.json")).frames,
     artifacts: { home: { entry: "index.html", files: [] } },
   }),
   ["opendesign/" + url]:

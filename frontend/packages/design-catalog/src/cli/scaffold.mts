@@ -58,6 +58,7 @@ export function screenFiles(
   labels: Record<string, string>,
   existing?: string,
   ready = false,
+  activeRoute?: string,
 ) {
   const name =
     (/^[0-9]/u.test(slug) ? "Ui" : "") +
@@ -80,44 +81,41 @@ export function screenFiles(
     "\\",
     "/",
   );
-  const fixture = "../fixtures/" + slug + ".ts";
   const descriptor = {
     source: toSource,
-    fixtureSource: fixture,
     group: section + "/" + slug,
     section,
     title,
     description: ready ? "" : "Заготовка. Заполните фикстуры и сверьте с HTML.",
     order: 100,
-    states: labels,
+    defaults: existing ? undefined : { title },
+    states: Object.fromEntries(
+      Object.entries(labels).map(([id, title]) => [id, { title }]),
+    ),
     artifacts: html,
+    activeRoute,
   };
   const files: Record<string, string> = {};
   if (!existing) {
-    const tag = component ? "span" : "h1";
+    const heading = "<h1>{{ title }}</h1>";
+    const content = component
+      ? "<span>{{ title }}</span>"
+      : activeRoute
+        ? heading
+        : "<main>" + heading + "</main>";
     files[source] =
-      '<script setup lang="ts">\ndefineProps<{ title: string }>();\n</script>\n\n<template>\n  <' +
-      tag +
-      ">{{ title }}</" +
-      tag +
-      ">\n</template>\n";
+      '<script setup lang="ts">\ndefineProps<{ title: string }>();\n</script>\n\n<template>\n  ' +
+      content +
+      "\n</template>\n";
   }
-  files["design/fixtures/" + slug + ".ts"] =
-    "export default " +
-    json(
-      Object.fromEntries(
-        Object.keys(labels).map((id) => [id, existing ? {} : { title }]),
-      ),
-    ).trim() +
-    ";\n";
   files["design/frames/" + name + ".frames.ts"] =
-    "export default " + json(descriptor).trim() + ";\n";
-  files["design/frames/" + name + ".frame.vue"] =
-    '<script setup lang="ts">\nimport View from ' +
+    'import { defineFrames } from "@starter/design-catalog/model";\n' +
+    "import type View from " +
     JSON.stringify(toSource) +
-    ";\nimport fixtures from " +
-    JSON.stringify(fixture.slice(0, -3)) +
-    ';\n\ndefineProps<{ state: keyof typeof fixtures }>();\n</script>\n\n<template>\n  <View v-bind="fixtures[state]" />\n</template>\n';
+    ";\n\n" +
+    "export default defineFrames<InstanceType<typeof View>['$props']>()(" +
+    json(descriptor).trim() +
+    ");\n";
   return files;
 }
 

@@ -23,10 +23,15 @@ import {
   type DesignPublication,
 } from "../model.ts";
 import { projectCatalog } from "../project-catalog.mts";
+import { targetFiles } from "../references.ts";
 import { sourceFile, validateResources } from "../resources.mts";
 import { publishRevision } from "../revisions.mts";
 
-export function exportDesign(frontend: string, slug?: string) {
+export function exportDesign(
+  frontend: string,
+  slug?: string,
+  listOnly = false,
+) {
   const root = realpathSync(frontend);
   const { project, id } = workspace(root);
   const manifest: DesignPublication = JSON.parse(
@@ -76,13 +81,36 @@ export function exportDesign(frontend: string, slug?: string) {
         files.add(file.replaceAll("\\", "/"));
       }
     }
-    for (const section of withPublication(projectCatalog(root, id), manifest)
-      .sections) {
+    const catalog = projectCatalog(root, id);
+    // Потерянная связь с опубликованным макетом не должна превращать пару в скрытый черновик.
+    for (const section of catalog.sections) {
+      for (const item of section.items) {
+        for (const [key, file] of Object.entries(item.artifacts ?? {})) {
+          const slug = /^prototypes\/([^/]+)\//u.exec(file)?.[1];
+          if (
+            slug &&
+            Object.hasOwn(manifest.artifacts, slug) &&
+            !files.has(file)
+          ) {
+            try {
+              sourceFile(project, file);
+            } catch (cause) {
+              throw new Error(
+                "Потерян макет " + item.group + "/" + key + " · " + file,
+                { cause },
+              );
+            }
+          }
+        }
+      }
+    }
+    for (const section of withPublication(catalog, manifest, true).sections) {
       const targets = [
         ...(section.links ?? []).map((link) => link.href),
         ...section.items.flatMap((item) => [
           ...Object.values(item.frames),
           ...Object.values(item.artifacts ?? {}),
+          ...targetFiles(item.artifactTargets),
         ]),
       ];
       for (const target of targets) {
@@ -100,6 +128,21 @@ export function exportDesign(frontend: string, slug?: string) {
   }
 
   validateResources(project, files);
+  if (listOnly) {
+    const entries = [...files].sort().map((path) => ({
+      path,
+      bytes: statSync(sourceFile(project, path)).size,
+    }));
+    return JSON.stringify(
+      {
+        app: id,
+        files: entries,
+        bytes: entries.reduce((sum, file) => sum + file.bytes, 0),
+      },
+      null,
+      2,
+    );
+  }
   const output =
     slug === undefined
       ? join(root, "dist", "design", id)
@@ -142,6 +185,7 @@ export function exportDesign(frontend: string, slug?: string) {
             process.env.DESIGN_FEEDBACK_ENABLED === "true"
               ? "/design-feedback/v1"
               : undefined,
+            true,
           ),
         );
       } else {
@@ -207,10 +251,12 @@ if (
   resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   try {
-    if (process.argv.length > 3) {
+    const listOnly = process.argv.includes("--list");
+    const args = process.argv.slice(2).filter((arg) => arg !== "--list");
+    if (args.length > 1) {
       throw new Error("Запуск: pnpm design:export [имя-артефакта]");
     }
-    if (!process.argv[2]) {
+    if (!args.length) {
       const pnpm = process.env.npm_execpath;
       if (!pnpm) {
         throw new Error("Запустите pnpm design:export из frontend/.");
@@ -220,9 +266,8 @@ if (
         stdio: "inherit",
       });
     }
-    console.log(
-      `Каталог для публикации: ${exportDesign(process.cwd(), process.argv[2])}`,
-    );
+    const result = exportDesign(process.cwd(), args[0], listOnly);
+    console.log(listOnly ? result : `Каталог для публикации: ${result}`);
   } catch (error) {
     console.error(error instanceof Error ? error.message : error);
     process.exitCode = 1;

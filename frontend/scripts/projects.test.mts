@@ -144,12 +144,27 @@ test("две витрины используют одну генерацию и 
     file,
     `import {appendFileSync, writeFileSync} from "node:fs";
     appendFileSync("calls", "1");
+    writeFileSync("../../.cache/design-system.catalog.json","{}");
     for (const name of ["tokens.css","components.html","samples.js","catalog.json"])
       writeFileSync("../../opendesign/design-system/" + name,"ready");`,
   );
   await generate();
   await generate();
   assert.equal(readFileSync(join(scripts, "../calls"), "utf8"), "1");
+  for (const name of ["DESIGN.md", "links.html", "manifest.json"]) {
+    writeFileSync(join(root, "opendesign/design-system", name), "updated");
+    await generate();
+    for (const id of apps) {
+      assert.equal(
+        readFileSync(
+          join(root, "applications", id, "opendesign/design-system", name),
+          "utf8",
+        ),
+        "updated",
+      );
+    }
+  }
+  assert.equal(readFileSync(join(scripts, "../calls"), "utf8"), "1111");
   for (const id of apps) {
     assert.equal(
       readFileSync(
@@ -172,6 +187,7 @@ test("генератор сохраняет ручные правки и не о
     { empty: "prototypes/invoice/empty.html" },
     { empty: "Пусто" },
   );
+  assert.match(files["screens/invoice/InvoiceScreen.vue"]!, /<main>.*<h1>/u);
   await createFiles(dir, files);
   const path = join(dir, "screens/invoice/InvoiceScreen.vue");
   writeFileSync(path, "ручная правка");

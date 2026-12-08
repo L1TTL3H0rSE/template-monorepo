@@ -1,4 +1,9 @@
 {
+  "frames": [
+    "foundations/tokens/colors",
+    "foundations/tokens/spacings",
+    "foundations/tokens/typography"
+  ],
   "catalog": [
     "design-system/components.html",
     "design-system/catalog.json",

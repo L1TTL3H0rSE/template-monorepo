@@ -1,4 +1,15 @@
-import { feedbackFrame, type FeedbackThread } from "../feedback.ts";
+import {
+  feedbackFrame,
+  type FeedbackStatus,
+  type FeedbackThread,
+} from "../feedback.ts";
+import { exactSize } from "../viewports.ts";
+
+export const statusNames: Record<FeedbackStatus, string> = {
+  open: "Открыт",
+  "in-progress": "В работе",
+  resolved: "Решён",
+};
 
 export function feedbackLink(current: string, thread: FeedbackThread) {
   const { context } = thread;
@@ -11,7 +22,7 @@ export function feedbackLink(current: string, thread: FeedbackThread) {
   params.delete("reference");
   params.set("frame", feedbackFrame(context));
   params.set("thread", thread.id);
-  params.set("device", context.viewport.width <= 640 ? "mobile" : "desktop");
+  params.set("device", exactSize(context.viewport));
   if (
     context.mode === "compare" ||
     context.mode === "side" ||

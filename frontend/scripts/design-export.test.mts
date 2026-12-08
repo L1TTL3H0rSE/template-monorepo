@@ -31,7 +31,7 @@ function fixture() {
   write("design-system/tokens.css", ":root {}");
   const resources = {
     "nested.html":
-      '<link rel="stylesheet" href="style.CSS"><img srcset="  image.svg 1x, photo.svg 2x">',
+      '<link rel="stylesheet" href="style.CSS"><i style="padding-left: {{ tl.left }}; background: url(inline.svg)"></i><img srcset="  image.svg 1x, photo.svg 2x">',
     "view.html": '<iframe src="nested.html"></iframe>',
     "style.CSS": '@IMPORT "theme.css";',
     "theme.css":
@@ -39,6 +39,7 @@ function fixture() {
     "image.svg": "<svg/>",
     "photo.svg": "<svg/>",
     "background.svg": "<svg/>",
+    "inline.svg": "<svg/>",
     "font.woff2": "font A",
   };
   for (const [file, value] of Object.entries(resources)) {
@@ -124,6 +125,40 @@ test("оба режима экспорта требуют версию и выб
   decision("view.html", "v1");
   assert.ok(existsSync(exportDesign(root)));
   assert.ok(existsSync(exportDesign(root, "profile")));
+});
+
+test("ошибка в пути пары не скрывает опубликованный макет как черновик", (t) => {
+  const { root, write } = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  write("index.html", "Каталог");
+  designAppFixture(root, "web", [
+    {
+      id: "screens",
+      title: "Экраны",
+      items: [
+        {
+          group: "screens/profile",
+          id: "profile",
+          title: "Профиль",
+          description: "",
+          width: 390,
+          height: 844,
+          controls: [],
+          frames: {
+            default: "opendesign-build/v1/screens/profile/default.html",
+          },
+          artifacts: { default: "prototypes/profile/lost.html" },
+        },
+      ],
+    },
+    { id: "tokens", title: "Токены", items: [] },
+  ]);
+  assert.throws(
+    () => exportDesign(root),
+    /screens\/profile\/default.+lost\.html/u,
+  );
+  write("prototypes/profile/lost.html", "Не выбран для публикации");
+  assert.doesNotMatch(exportDesign(root, undefined, true), /lost\.html/u);
 });
 
 test("публикует только выбранные файлы и сохраняет прошлую сборку при ошибке", (t) => {
@@ -231,6 +266,7 @@ if (errors.length) throw new Error("Ошибка компиляции Vue: " + e
 
 for (const [file, owner] of [
   ["image.svg", "nested.html"],
+  ["inline.svg", "nested.html"],
   ["photo.svg", "nested.html"],
   ["theme.css", "style.CSS"],
   ["background.svg", "theme.css"],

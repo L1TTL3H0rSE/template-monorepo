@@ -1,4 +1,9 @@
-import { artifactPreviewHref, frameId, type CatalogItem } from "../model.ts";
+import {
+  matchesArtifactFixture,
+  artifactPreviewHref,
+  frameId,
+  type CatalogItem,
+} from "../model.ts";
 import { isArtifactHtmlPath } from "../urls.ts";
 
 type Artifact = Pick<
@@ -6,7 +11,7 @@ type Artifact = Pick<
   "artifactFixture" | "artifactFixtures" | "artifactFixturePrefix"
 > & {
   version?: string;
-  href: (fixture?: string) => string | undefined;
+  href: (fixture?: string, variant?: string) => string | undefined;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -70,8 +75,11 @@ export function archivedArtifacts(source: string, root: URL) {
           artifactFixture: item.artifactFixture ?? undefined,
           artifactFixtures: item.artifactFixtures ?? undefined,
           artifactFixturePrefix: item.artifactFixturePrefix ?? undefined,
-          href(fixture) {
-            const href = artifactPreviewHref(item, key, fixture);
+          href(fixture, variant) {
+            if (!matchesArtifactFixture(item, fixture, key, variant)) {
+              return;
+            }
+            const href = artifactPreviewHref(item, key, fixture, variant);
             return href && new URL(href, root).href;
           },
         });

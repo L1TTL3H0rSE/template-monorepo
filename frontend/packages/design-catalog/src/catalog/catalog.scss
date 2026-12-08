@@ -40,6 +40,7 @@ button, select { font: inherit; }
 
 .catalog-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: clamp(0.65rem, 2vw, 0.9rem);
   padding-block: clamp(0.4rem, 1vw, 0.65rem) clamp(1.15rem, 3vw, 1.75rem);
@@ -353,6 +354,11 @@ h1 { font-size: clamp(1.65rem, 4.2vw, 2.45rem); font-weight: 680; line-height: 1
   box-shadow: 0 5px 18px rgb(44 30 73 / 12%);
 }
 
+.preview__surface[data-actual] {
+  overflow: auto;
+  justify-items: safe center;
+  grid-template-columns: minmax(0, 1fr);
+}
 .preview__viewport { overflow: clip; }
 .preview__viewport iframe {
   max-height: none;

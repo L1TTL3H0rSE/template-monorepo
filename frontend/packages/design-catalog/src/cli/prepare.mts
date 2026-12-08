@@ -11,7 +11,7 @@ import {
   unlinkSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
@@ -19,21 +19,42 @@ import { workspace } from "./workspace.mts";
 
 const execute = promisify(execFile);
 
+const patterns = [
+  "packages/components/{src,scripts,design}/**/*.*",
+  "packages/components/package.json",
+  "packages/components/tsconfig.json",
+  "opendesign/design-system/frames/**/*.html",
+  "opendesign/design-system/{DESIGN.md,links.html,manifest.json}",
+  "opendesign/publish.json",
+  "pnpm-lock.yaml",
+];
+
+export function prepareInputs(root: string) {
+  return [
+    "packages/components/src",
+    "packages/components/scripts",
+    "packages/components/design",
+    "packages/components/package.json",
+    "packages/components/tsconfig.json",
+    "opendesign/design-system/frames",
+    "opendesign/design-system/DESIGN.md",
+    "opendesign/design-system/links.html",
+    "opendesign/design-system/manifest.json",
+    "opendesign/publish.json",
+    "pnpm-lock.yaml",
+  ].map((file) => join(root, file));
+}
+
 function inputs(root: string) {
   const hash = createHash("sha256");
-  for (const file of globSync(
-    [
-      "packages/components/{src,scripts,design}/**/*.*",
-      "packages/components/tsconfig.json",
-      "opendesign/design-system/frames/**/*.html",
-      "pnpm-lock.yaml",
-    ],
-    { cwd: root },
-  ).sort()) {
+  for (const file of globSync(patterns, { cwd: root }).sort()) {
     if (file.endsWith(".tmp") || !statSync(join(root, file)).isFile()) {
       continue;
     }
-    hash.update(file).update(readFileSync(join(root, file)));
+    const path = join(root, file);
+    hash
+      .update(relative(root, path).replaceAll("\\", "/"))
+      .update(readFileSync(path));
   }
   return hash.digest("hex");
 }
@@ -103,6 +124,7 @@ export async function prepareDesign(
       (force ||
         !existsSync(stamp) ||
         readFileSync(stamp, "utf8") !== key ||
+        !existsSync(join(dir, "design-system.catalog.json")) ||
         ["catalog.json", "tokens.css", "samples.js", "components.html"].some(
           (file) => !existsSync(join(source, file)),
         ))

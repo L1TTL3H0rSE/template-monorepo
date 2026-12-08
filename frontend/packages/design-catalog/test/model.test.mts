@@ -138,7 +138,6 @@ test("у сценариев общий исходник, а у каждого п
     preview + "?state=busy&fixture=orders%3Apage%3D2%26row%3D3",
   );
   for (const [states, expected] of [
-    [["empty"], /Нет HTML-макета.*busy/u],
     [["empty", "unknown"], /Неизвестный или повторный.*unknown/u],
     [["empty", "busy", "empty"], /Неизвестный или повторный.*empty/u],
   ] as const) {
@@ -151,6 +150,12 @@ test("у сценариев общий исходник, а у каждого п
       expected,
     );
   }
+  const draft = assembleCatalog(
+    [{ ...group, artifactScenarios: { file, states: ["empty"] } }],
+    sections,
+  ).sections[0]!.items[0]!;
+  assert.ok(draft.frames.busy);
+  assert.equal(draft.artifacts?.busy, undefined);
 });
 test("параметры примера сохраняют скаляры и текст, доступные контролам", () => {
   const values = playgroundValues(

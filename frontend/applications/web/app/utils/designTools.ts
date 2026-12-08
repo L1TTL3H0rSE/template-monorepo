@@ -113,7 +113,15 @@ export function designFrameUrl(
     return;
   }
   if (!options.feedback || (!thread && options.localShowcase)) {
-    return localFrameUrl(options, frame, fixture);
+    const href = localFrameUrl(options, frame, fixture);
+    if (!href || !device) {
+      return href;
+    }
+    const url = new URL(href);
+    const params = new URLSearchParams(url.hash.slice(1));
+    params.set("device", device);
+    url.hash = params.toString();
+    return url.href;
   }
   const directory =
     revision && /^[a-f0-9]{64}$/u.test(revision) ? `rev/${revision}` : "latest";

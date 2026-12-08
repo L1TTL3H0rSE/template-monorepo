@@ -8,9 +8,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import type { Lookup } from "./mcp-data.mts";
+import { designStatuses, type Lookup } from "./mcp-data.mts";
 import { workspace } from "./workspace.mts";
 import { isLocalShowcase } from "../accessibility-dev.mts";
+import { fetchAppContract } from "../appContractRequest.ts";
 import { requestDesignAudit } from "../auditRequest.ts";
 import {
   appMeta,
@@ -66,11 +67,24 @@ async function showcaseUrl() {
       redirect: "error",
       signal: AbortSignal.timeout(8000),
     });
-    if (
-      response.ok &&
-      ((await response.json()) as { id?: string }).id === selected.id
-    ) {
-      return url.href;
+    if (response.ok) {
+      const project = (await response.json()) as {
+        id?: string;
+        development?: boolean;
+        a11yErrors?: string[];
+      };
+      if (project.id === selected.id) {
+        return {
+          base: url.href,
+          publishedOnly: project.development !== true,
+          a11yErrors:
+            project.development &&
+            isLocalShowcase(url) &&
+            Array.isArray(project.a11yErrors)
+              ? project.a11yErrors
+              : [],
+        };
+      }
     }
   } catch {
     // После перезапуска тот же порт может принадлежать другой SPA.
@@ -79,9 +93,15 @@ async function showcaseUrl() {
 }
 
 async function lookup(request: Lookup) {
-  const base = await showcaseUrl();
+  const { base, publishedOnly, a11yErrors } = (await showcaseUrl()) ?? {};
   const worker = new Worker(new URL("./mcp-data.mts", import.meta.url), {
-    workerData: { root, base, request },
+    workerData: {
+      root,
+      base,
+      request,
+      a11yErrors,
+      publishedOnly: publishedOnly ?? false,
+    },
     stdout: true,
   });
   // Сообщения из пользовательских *.frames.ts не должны попадать в JSON-RPC stdout.
@@ -93,6 +113,67 @@ async function lookup(request: Lookup) {
       reject(new Error("Чтение каталога завершилось без ответа: " + code)),
     );
   });
+  if (
+    "id" in request &&
+    !request.usages &&
+    base &&
+    !publishedOnly &&
+    isLocalShowcase(new URL(base)) &&
+    !("component" in data && data.component) &&
+    !("contract" in data && data.contract)
+  ) {
+    const frame =
+      "kind" in data && data.kind === "state"
+        ? request.id
+        : "states" in data && Array.isArray(data.states)
+          ? data.states[0]?.id
+          : undefined;
+    if (frame) {
+      try {
+        const contract = await fetchAppContract(
+          base,
+          frame,
+          AbortSignal.timeout(10000),
+        );
+        if (contract) {
+          Object.assign(data, { contract });
+        }
+      } catch {
+        Object.assign(data, {
+          contractError:
+            "Контракт приложения недоступен. Проверьте dev-витрину.",
+        });
+      }
+    }
+  }
+  if ("id" in request && request.render) {
+    try {
+      if (!base || publishedOnly || !isLocalShowcase(new URL(base))) {
+        throw new Error("Откройте локальную dev-витрину этого проекта.");
+      }
+      const { rendered } = await requestDesignAudit(
+        base,
+        {
+          id: request.id,
+          side: "html",
+          device: request.device ?? "desktop",
+          variant: request.variant,
+          fixture: request.fixture,
+        },
+        AbortSignal.timeout(45000),
+      );
+      Object.assign(data, {
+        preview: { kind: "rendered-text", text: rendered },
+      });
+    } catch (error) {
+      Object.assign(data, {
+        preview: {
+          kind: "unavailable",
+          reason: error instanceof Error ? error.message : String(error),
+        },
+      });
+    }
+  }
   const result = base
     ? data
     : {
@@ -114,6 +195,23 @@ async function lookup(request: Lookup) {
 
 const server = new McpServer({ name: "opendesign", version: "1.0.0" });
 server.registerTool(
+  "design_impact",
+  {
+    description:
+      "Показать затронутые состояния, связи и пробелы по путям от корня frontend. Без списка возвращает покрытие проекта.",
+    inputSchema: {
+      report: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/u)
+        .optional(),
+      changed: z.array(z.string().trim().min(1).max(400)).max(100).default([]),
+      allApps: z.boolean().default(false),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  lookup,
+);
+server.registerTool(
   "used_by",
   {
     description:
@@ -132,7 +230,8 @@ server.registerTool(
     description:
       "Найти компоненты, экраны, их состояния, HTML-прототипы и дизайн-токены в каталоге проекта. Возвращает ID и ссылки для просмотра.",
     inputSchema: {
-      query: z.string().trim().min(1).max(300),
+      query: z.string().trim().max(300).default(""),
+      status: z.enum(designStatuses).optional(),
       kind: z
         .enum(["component", "screen", "state", "token", "prototype"])
         .optional(),
@@ -147,7 +246,18 @@ server.registerTool(
   {
     description:
       "Получить карточку по ID из search_design. Для компонента включает контракт, для состояния — HTML и рабочий Vue-пример, если они есть, для прототипа — HTML, для токена — значение.",
-    inputSchema: { id: z.string().trim().min(1).max(512) },
+    inputSchema: {
+      id: z.string().trim().min(1).max(512),
+      device: z.string().min(1).max(128).optional(),
+      fixture: z.string().min(1).max(512).optional(),
+      variant: z.string().min(1).max(128).optional(),
+      render: z
+        .boolean()
+        .describe(
+          "Получить видимый текст HTML в изолированном Chromium локальной витрины",
+        )
+        .optional(),
+    },
     annotations: { readOnlyHint: true },
   },
   lookup,
@@ -177,14 +287,24 @@ server.registerTool(
     inputSchema: {
       id: z.string().trim().min(1).max(512),
       side: z.enum(["html", "vue"]),
-      device: z.enum(["mobile", "desktop"]).default("desktop"),
+      scenario: z.string().min(1).max(128).optional(),
+      through: z.number().int().positive().max(100).optional(),
+      variant: z.string().min(1).max(128).optional(),
+      device: z
+        .string()
+        .min(1)
+        .max(128)
+        .describe(
+          "ID размера проекта, mobile, desktop или ширинаxвысота, например 1365x900",
+        )
+        .default("desktop"),
       fixture: z.string().min(1).max(512).optional(),
     },
     annotations: { readOnlyHint: true },
   },
   async (selection) => {
-    const base = await showcaseUrl();
-    if (!base || !isLocalShowcase(new URL(base))) {
+    const { base, publishedOnly } = (await showcaseUrl()) ?? {};
+    if (publishedOnly || !base || !isLocalShowcase(new URL(base))) {
       throw new Error(
         "Для проверки откройте локальную dev-витрину этого проекта.",
       );
@@ -194,7 +314,21 @@ server.registerTool(
       selection,
       AbortSignal.timeout(45_000),
     );
-    return { content: [{ type: "text", text: JSON.stringify(result) }] };
+    const { screenshot, ...details } = result;
+    return {
+      content: [
+        { type: "text" as const, text: JSON.stringify(details) },
+        ...(screenshot
+          ? [
+              {
+                type: "image" as const,
+                data: screenshot.split(",")[1]!,
+                mimeType: "image/jpeg",
+              },
+            ]
+          : []),
+      ],
+    };
   },
 );
 await server.connect(new StdioServerTransport());

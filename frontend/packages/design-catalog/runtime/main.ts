@@ -3,10 +3,12 @@ import { createApp } from "vue";
 
 import Catalog from "../src/catalog/Catalog.vue";
 import type { CatalogSection } from "../src/model";
+import type { Viewports } from "../src/viewports";
 declare global {
   interface Window {
     openDesignCatalog?: {
       sections: CatalogSection[];
+      viewports: Viewports;
       editable?: boolean;
       feedbackBase?: string;
     };
@@ -30,6 +32,7 @@ async function mount() {
   }
   createApp(Catalog, {
     sections: data.sections,
+    viewports: data.viewports,
     projectRoot: local ? import.meta.env.BASE_URL + "__design__/" : "../",
     initialSearch: "",
     feedbackBase: window.openDesignCatalog?.feedbackBase,

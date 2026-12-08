@@ -22,7 +22,7 @@ v1
 `;
 }
 
-export function readDecision(directory: string, entry: string) {
+export function readDecisionMetadata(directory: string, entry: string) {
   const file = join(directory, "DECISION.md");
   const source = readFileSync(file, "utf8");
   const sections = new Map<string, string>();
@@ -46,5 +46,12 @@ export function readDecision(directory: string, entry: string) {
   if (sections.get("Выбранный вариант") !== entry) {
     throw new Error(`${file}: выбранный вариант должен совпадать с ${entry}.`);
   }
-  return sections.get("Версия")!;
+  return {
+    version: sections.get("Версия")!,
+    activeRoute: sections.get("Раздел навигации") || undefined,
+  };
+}
+
+export function readDecision(directory: string, entry: string) {
+  return readDecisionMetadata(directory, entry).version;
 }

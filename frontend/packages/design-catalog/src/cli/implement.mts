@@ -1,17 +1,23 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
 import { createFiles, screenFiles } from "./scaffold.mts";
 import { workspace } from "./workspace.mts";
-import { readDecision } from "../decision.mts";
+import { readDecisionMetadata } from "../decision.mts";
 import type { DesignPublication } from "../model.ts";
-import { projectCatalog } from "../project-catalog.mts";
+import { designProject, projectCatalog } from "../project-catalog.mts";
 import { sourceFile } from "../resources.mts";
+import { renderPage } from "../shell.mts";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
-  options: { component: { type: "boolean" }, source: { type: "string" } },
+  options: {
+    component: { type: "boolean" },
+    source: { type: "string" },
+    "active-route": { type: "string" },
+  },
 });
 const [slug] = positionals;
 if (
@@ -25,22 +31,24 @@ const { root, directory, project, id } = workspace(process.cwd());
 if (id === "components") {
   throw new Error("Для реализации выберите приложение");
 }
-const publication: DesignPublication = JSON.parse(
-  readFileSync(join(project, "publish.json"), "utf8"),
-);
+const publication: DesignPublication & {
+  artifacts: Record<string, { activeRoute?: string }>;
+} = JSON.parse(readFileSync(join(project, "publish.json"), "utf8"));
 const item = publication.artifacts[slug];
 if (!item) {
   throw new Error("Сначала выполните design:publish для " + slug);
 }
-if (
-  readDecision(join(project, "prototypes", slug), item.entry) !== item.version
-) {
+const decision = readDecisionMetadata(
+  join(project, "prototypes", slug),
+  item.entry,
+);
+if (decision.version !== item.version) {
   throw new Error("Обновите решение и повторите design:publish");
 }
 const group = (values.component ? "components/" : "screens/") + slug;
 if (
-  projectCatalog(root).sections.some((s) =>
-    s.items.some((i) => i.group === group),
+  projectCatalog(root, id).sections.some((s) =>
+    s.items.some((i) => i.group === group && !i.automatic),
   )
 ) {
   throw new Error("Группа уже существует: " + group);
@@ -63,6 +71,75 @@ for (const [state, file] of Object.entries(files)) {
 if (!Object.keys(labels).length) {
   throw new Error("Отсутствуют сценарии");
 }
+const shell = designProject(root, id).config.shell;
+const explicit = values["active-route"];
+const metadata = decision.activeRoute ?? item.activeRoute;
+let activeRoute: string | undefined;
+if (values.component && (explicit !== undefined || metadata !== undefined)) {
+  throw new Error("Раздел навигации несовместим с --component");
+}
+if (!values.component) {
+  if (
+    explicit === undefined &&
+    decision.activeRoute !== undefined &&
+    item.activeRoute !== undefined &&
+    decision.activeRoute !== item.activeRoute
+  ) {
+    throw new Error(
+      "Разделы в DECISION.md и publish.json расходятся. Укажите --active-route.",
+    );
+  }
+  const links = [...new Set(shell?.navigation.links.map(({ to }) => to))];
+  const match = links.filter(
+    (to) => to.split("/").filter(Boolean).at(-1) === slug,
+  );
+  const chosen =
+    explicit ?? metadata ?? (match.length === 1 ? match[0] : undefined);
+  if (chosen === "none") {
+    activeRoute = undefined;
+  } else if (chosen !== undefined) {
+    if (!links.includes(chosen)) {
+      throw new Error(
+        "Раздел " +
+          chosen +
+          " отсутствует в навигации. Варианты: " +
+          [...links, "none"].join(", "),
+      );
+    }
+    activeRoute = chosen;
+  } else if (shell) {
+    const choices = [...links, "none"];
+    const menu = choices
+      .map(
+        (to, index) =>
+          `${index + 1}. ${to === "none" ? "Без общей оболочки" : to} — pnpm design:implement ${slug} --active-route ${to}`,
+      )
+      .join("\n");
+    if (!process.stdin.isTTY || !process.stdout.isTTY || process.env.CI) {
+      throw new Error("Выберите раздел навигации:\n" + menu);
+    }
+    const input = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    });
+    try {
+      const answer = Number(await input.question(menu + "\nНомер варианта: "));
+      const selected = choices[answer - 1];
+      if (!selected) {
+        throw new Error("Не выбрали раздел навигации");
+      }
+      activeRoute = selected === "none" ? undefined : selected;
+    } finally {
+      input.close();
+    }
+  }
+}
+if (activeRoute && shell) {
+  for (const artifact of Object.values(artifacts)) {
+    renderPage(project, artifact, artifact, activeRoute, [], shell.navigation);
+  }
+}
+console.log("Раздел навигации — " + (activeRoute ?? "без общей оболочки"));
 const result = screenFiles(
   directory,
   slug,
@@ -71,6 +148,8 @@ const result = screenFiles(
   artifacts,
   labels,
   values.source,
+  false,
+  activeRoute,
 );
 await createFiles(directory, result);
 console.log(

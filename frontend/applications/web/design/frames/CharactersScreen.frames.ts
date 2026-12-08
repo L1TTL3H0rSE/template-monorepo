@@ -31,6 +31,30 @@ export default {
       list + "/" + dialog,
     ]),
   ),
+  scenarios: {
+    list: [
+      {
+        id: "create-cancel",
+        title: "Открыть создание персонажа и отменить",
+        steps: [
+          { action: "click", element: "create-character" },
+          {
+            action: "visible",
+            role: "dialog",
+            name: "Новый персонаж",
+            htmlFrame: "screens/characters/list-create",
+          },
+          { action: "click", role: "button", name: "Отмена" },
+          {
+            action: "hidden",
+            role: "dialog",
+            name: "Новый персонаж",
+            htmlFrame: "screens/characters/list",
+          },
+        ],
+      },
+    ],
+  },
   artifactScenarios: {
     file: "prototypes/characters/v2/index.html",
     states: Object.keys(characterListStates),

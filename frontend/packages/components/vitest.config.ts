@@ -1,5 +1,7 @@
 import { join } from "node:path";
 
+import type { DesignScenario } from "@starter/design-catalog/model";
+import { runScenario } from "@starter/design-catalog/scenario";
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, mergeConfig } from "vitest/config";
 
@@ -35,6 +37,11 @@ export default mergeConfig(
               enabled: true,
               headless: true,
               provider: playwright(),
+              commands: {
+                async replayScenario({ frame }, scenario: DesignScenario) {
+                  return runScenario(await frame(), scenario);
+                },
+              },
               instances: [{ browser: "chromium" }],
               expect: {
                 toMatchScreenshot: {

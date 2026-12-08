@@ -52,6 +52,37 @@ test("MCP возвращает контракт, значение токена �
     );
     return JSON.parse(block.text);
   }
+  const impact = await call("design_impact", {
+    changed: ["packages/components/src/components/Modal.vue"],
+  });
+  assert.ok(
+    impact.results.some(
+      (item: { id: string }) => item.id === "components/modal/default",
+    ),
+  );
+  assert.ok(
+    !impact.results.some(
+      (item: { id: string }) => item.id === "components/modal/table",
+    ),
+  );
+  const rendered = await call("get_design", {
+    id: "components/modal/default",
+    render: true,
+  });
+  assert.equal(rendered.preview.kind, "unavailable");
+  assert.equal(
+    (
+      await client.callTool({
+        name: "verify_design",
+        arguments: {
+          id: "components/modal/default",
+          side: "vue",
+          scenario: "escape",
+        },
+      })
+    ).isError,
+    true,
+  );
   const { matches, total } = await call("search_design", {
     query: "spacing",
     limit: 1,

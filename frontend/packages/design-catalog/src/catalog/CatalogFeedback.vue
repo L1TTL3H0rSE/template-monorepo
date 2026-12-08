@@ -29,7 +29,7 @@ import {
   usesDocumentScroll,
   type FeedbackSurface,
 } from "./feedbackFrames";
-import { feedbackLink } from "./feedbackLink";
+import { feedbackLink, statusNames } from "./feedbackLink";
 
 type Draft = {
   context: FeedbackContext;
@@ -44,17 +44,12 @@ const props = defineProps<{
   revision: string;
   fixture?: string;
   defaultFixture?: string;
-  device: "mobile" | "desktop";
+  device: string;
   base: string;
   host?: HTMLElement | null;
   mode: string;
 }>();
 
-const statusNames: Record<FeedbackStatus, string> = {
-  open: "Открыт",
-  "in-progress": "В работе",
-  resolved: "Решён",
-};
 const sideNames = { html: "HTML", vue: "Vue" };
 const panelId = useId();
 const draftText = useTemplateRef<HTMLTextAreaElement>("draft-text");

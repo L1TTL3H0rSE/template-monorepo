@@ -47,6 +47,7 @@
 | [`frontend/composables.md`](frontend/composables.md) | Композаблы: правила, жизненный цикл, границы |
 | [`frontend/opendesign.md`](frontend/opendesign.md) | Прототипы, фреймы приложения и ссылки на состояние |
 | [`proposals/opendesign-screens.md`](proposals/opendesign-screens.md) | Разделение фронтендов, независимые витрины и результаты проверки |
+| [`proposals/opendesign-fixes.md`](proposals/opendesign-fixes.md) | OpenDesign после аудита. Реализация, четыре пилота, сравнение версий и результаты проверок |
 | [`frontend/state-and-stores.md`](frontend/state-and-stores.md) | Pinia, стор против композабла |
 | [`frontend/api-and-adapters.md`](frontend/api-and-adapters.md) | Контракты, адаптеры, переключение провайдера |
 | [`frontend/eventual-consistency.md`](frontend/eventual-consistency.md) | Запись видна не сразу: оверлей и опрос |

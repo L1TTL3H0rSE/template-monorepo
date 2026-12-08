@@ -1,6 +1,35 @@
+import type { VNode } from "vue";
+
+import { checkFigma, type FigmaReference } from "./figma.ts";
+import { checkTarget, targetHref, type ArtifactTarget } from "./references.ts";
+import { checkScenarios, type DesignScenario } from "./scenarios.ts";
 import { isArtifactHtmlPath } from "./urls.ts";
+import type { Viewports } from "./viewports.ts";
+export type { Viewports, DesignScenario };
+export type { ScenarioStep } from "./scenarios.ts";
+
+export interface FramePlayground {
+  instance: string;
+  bindings: Record<string, unknown>;
+  slots: Record<string, () => VNode | string>;
+}
+
+export interface FrameState<Props = Record<string, unknown>> {
+  title: string;
+  props?: Partial<Props>;
+  slots?: Record<string, string>;
+  renderer?: "standard" | "author";
+  playgroundInstance?: string;
+  gallery?: {
+    prop: Extract<keyof Props, string>;
+    labelProp?: Extract<keyof Props, string>;
+    exclude?: readonly (string | number)[];
+    order?: readonly (string | number)[];
+  };
+}
 
 export interface FrameGroup {
+  figma?: Record<string, FigmaReference[]>;
   source?: string;
   fixtureSource?: string;
   group: string;
@@ -8,11 +37,16 @@ export interface FrameGroup {
   title: string;
   description: string;
   order: number;
-  states: Record<string, string>;
+  states: Record<string, string | FrameState>;
+  defaults?: Record<string, unknown>;
+  automatic?: boolean;
+  descriptorFile?: string;
   vueExamples?: Record<string, string>;
   controls?: CatalogControl[];
   keys?: Record<string, string>;
   artifacts?: Record<string, string>;
+  artifactTargets?: Record<string, ArtifactTarget[]>;
+  scenarios?: Record<string, DesignScenario[]>;
   artifactScenarios?: { file: string; states: string[] };
   legacyArtifacts?: Record<string, string>;
   activeRoute?: string;
@@ -24,6 +58,26 @@ export interface FrameGroup {
   width?: number;
   height?: number;
   extend?: boolean;
+}
+
+export function defineFrames<Props>() {
+  return (
+    descriptor: Omit<FrameGroup, "defaults" | "states"> & {
+      defaults?: Partial<Props>;
+      states: Record<string, string | FrameState<Props>>;
+    },
+  ) => descriptor;
+}
+
+export function stateUsesStandardRenderer(state: string | FrameState) {
+  return typeof state !== "string" && state.renderer !== "author";
+}
+
+export function componentId(name: string) {
+  return name
+    .replace(/([A-Z])([A-Z][a-z])/gu, "$1-$2")
+    .replace(/([a-z0-9])([A-Z])/gu, "$1-$2")
+    .toLowerCase();
 }
 export interface CatalogControl {
   label: string;
@@ -37,7 +91,20 @@ export interface CatalogItem {
   height: number;
   group?: string;
   primitive?: string;
+  automatic?: boolean;
+  playground?: Record<
+    string,
+    {
+      values?: Record<string, unknown>;
+      slots?: Record<string, string>;
+      standard: boolean;
+      playgroundInstance?: string;
+      gallery?: FrameState["gallery"];
+    }
+  >;
+  published?: Record<string, boolean>;
   referenceVersions?: Record<string, string>;
+  figma?: Record<string, FigmaReference[]>;
   activeRoute?: string;
   artifactFixture?: string;
   artifactFixtures?: string[];
@@ -46,6 +113,8 @@ export interface CatalogItem {
   frames: Record<string, string>;
   vueExamples?: Record<string, string>;
   artifacts?: Record<string, string>;
+  artifactTargets?: Record<string, ArtifactTarget[]>;
+  scenarios?: Record<string, DesignScenario[]>;
   scenarioIds?: Record<string, string>;
   legacyArtifacts?: Record<string, string>;
 }
@@ -57,6 +126,7 @@ export interface CatalogSection {
 }
 export interface DesignPublication {
   catalog: string[];
+  frames?: string[];
   artifacts: Record<
     string,
     {
@@ -70,6 +140,7 @@ export interface DesignPublication {
     }
   >;
 }
+export type { DesignConfig } from "./sections.ts";
 export function legacyFrameFile(id: string) {
   return "opendesign-build/v1/" + id + ".html";
 }
@@ -94,10 +165,25 @@ export function artifactPreviewFile(item: CatalogItem, key: string) {
 export function matchesArtifactFixture(
   item: Pick<
     CatalogItem,
-    "artifactFixture" | "artifactFixtures" | "artifactFixturePrefix"
+    | "artifactFixture"
+    | "artifactFixtures"
+    | "artifactFixturePrefix"
+    | "artifactTargets"
   >,
   fixture?: string,
+  key?: string,
+  variant?: string,
 ) {
+  const targets = key === undefined ? undefined : item.artifactTargets?.[key];
+  if (targets) {
+    const target = variant ? targets.find((t) => t.id === variant) : targets[0];
+    if (!target) {
+      return false;
+    }
+    if (fixture && target.fixtures) {
+      return Object.hasOwn(target.fixtures, fixture);
+    }
+  }
   return (
     !fixture ||
     item.artifactFixture === fixture ||
@@ -110,7 +196,16 @@ export function artifactPreviewHref(
   item: CatalogItem,
   key: string,
   fixture?: string,
+  variant?: string,
 ) {
+  const targets = item.artifactTargets?.[key];
+  if (targets) {
+    if (!matchesArtifactFixture(item, fixture, key, variant)) {
+      return;
+    }
+    const target = variant ? targets.find((t) => t.id === variant) : targets[0];
+    return target && targetHref(target, fixture);
+  }
   const file = artifactPreviewFile(item, key);
   const state = item.scenarioIds?.[key];
   if (!file || !state) {
@@ -164,7 +259,9 @@ export function assembleCatalog(
       throw new Error("Некорректная группа: " + base.group);
     }
     if (groups.has(base.group)) {
-      throw new Error("Повторная группа фреймов: " + base.group);
+      throw new Error(
+        `Повторная группа фреймов ${base.group}: ${groups.get(base.group)?.descriptorFile ?? "?"}, ${base.descriptorFile ?? "?"}`,
+      );
     }
     const group = {
       ...base,
@@ -177,7 +274,9 @@ export function assembleCatalog(
     for (const ext of extensions) {
       for (const state of Object.keys(ext.states)) {
         if (Object.hasOwn(group.states, state)) {
-          throw new Error("Повторный фрейм: " + base.group + "/" + state);
+          throw new Error(
+            `Повторный фрейм ${base.group}/${state}: ${base.descriptorFile ?? "?"}, ${ext.descriptorFile ?? "?"}`,
+          );
         }
       }
       Object.assign(group.states, ext.states);
@@ -190,7 +289,7 @@ export function assembleCatalog(
     }
     const options = Object.entries(group.states).map(([id, label]) => ({
       id,
-      label,
+      label: typeof label === "string" ? label : label.title,
     }));
     if (!options.length) {
       throw new Error("Пустая группа: " + base.group);
@@ -203,11 +302,36 @@ export function assembleCatalog(
     const artifacts: Record<string, string> = {};
     const scenarioIds: Record<string, string> = {};
     const vueExamples: Record<string, string> = {};
+    const playground: NonNullable<CatalogItem["playground"]> = {};
     for (const descriptor of [base, ...extensions]) {
       for (const [state, source] of Object.entries(
         descriptor.vueExamples ?? {},
       )) {
         vueExamples[key(state)] = source;
+      }
+      for (const [id, state] of Object.entries(descriptor.states)) {
+        if (typeof state === "string") {
+          continue;
+        }
+        if (
+          state.playgroundInstance !== undefined &&
+          (state.renderer !== "author" ||
+            !/^[a-z][\w-]*$/iu.test(state.playgroundInstance))
+        ) {
+          throw new Error(
+            "Укажите ID экземпляра Playground только у авторского фрейма: " +
+              descriptor.group +
+              "/" +
+              id,
+          );
+        }
+        playground[key(id)] = {
+          values: { ...base.defaults, ...descriptor.defaults, ...state.props },
+          slots: state.slots,
+          standard: stateUsesStandardRenderer(state),
+          playgroundInstance: state.playgroundInstance,
+          gallery: state.gallery,
+        };
       }
     }
     for (const { id } of options) {
@@ -255,16 +379,60 @@ export function assembleCatalog(
         scenarioIds[key(id)] = id;
       }
     }
-    if (scenarios.length) {
-      for (const id of Object.keys(group.states)) {
-        if (!Object.hasOwn(artifacts, key(id))) {
+    const artifactTargets: Record<string, ArtifactTarget[]> = {};
+    for (const entry of [base, ...extensions]) {
+      for (const [id, targets] of Object.entries(entry.artifactTargets ?? {})) {
+        if (
+          !Object.hasOwn(group.states, id) ||
+          !targets.length ||
+          Object.hasOwn(artifacts, key(id)) ||
+          new Set(targets.map((t) => t.id)).size !== targets.length
+        ) {
           throw new Error(
-            "Нет HTML-макета для состояния " + group.group + "/" + id,
+            "Неизвестный или повторный вариант: " + group.group + "/" + id,
           );
         }
+        targets.forEach(checkTarget);
+        artifactTargets[key(id)] = targets;
+        artifacts[key(id)] = targets[0]!.entry;
+      }
+    }
+    const flows: Record<string, DesignScenario[]> = {};
+    for (const descriptor of [base, ...extensions]) {
+      for (const [id, flowsForState] of Object.entries(
+        descriptor.scenarios ?? {},
+      )) {
+        if (!Object.hasOwn(group.states, id) || flows[key(id)]) {
+          throw new Error("Проверьте состояние сценария " + id);
+        }
+        flows[key(id)] = checkScenarios(flowsForState);
+      }
+    }
+    const figma: Record<string, FigmaReference[]> = {};
+    for (const entry of [base, ...extensions]) {
+      for (const [id, refs] of Object.entries(entry.figma ?? {})) {
+        if (
+          !Object.hasOwn(group.states, id) ||
+          figma[key(id)] ||
+          !refs.length ||
+          refs.filter((ref) => ref.approval).length > 1 ||
+          new Set(
+            refs.map((ref) =>
+              JSON.stringify([ref.file, ref.node, ref.variant, ref.revision]),
+            ),
+          ).size !== refs.length
+        ) {
+          throw new Error("Проверьте состояние Figma " + id);
+        }
+        figma[key(id)] = refs.map(checkFigma);
       }
     }
     section.items.push({
+      figma: Object.keys(figma).length ? figma : undefined,
+      scenarios: Object.keys(flows).length ? flows : undefined,
+      artifactTargets: Object.keys(artifactTargets).length
+        ? artifactTargets
+        : undefined,
       id: group.group.split("/").at(-1)!,
       group: group.group,
       title: group.title,
@@ -274,6 +442,8 @@ export function assembleCatalog(
       controls,
       frames,
       vueExamples: Object.keys(vueExamples).length ? vueExamples : undefined,
+      playground: Object.keys(playground).length ? playground : undefined,
+      automatic: group.automatic,
       artifacts,
       scenarioIds,
       legacyArtifacts: Object.fromEntries(
@@ -313,9 +483,22 @@ export function catalogUses(
   );
 }
 export function withPublication(
-  catalog: { sections: CatalogSection[] },
+  catalog: { sections: CatalogSection[]; viewports?: Viewports },
   publication: DesignPublication,
+  publishedOnly = false,
+  localFiles: string[] = [],
 ) {
+  const files = new Set(publication.catalog);
+  const frames = new Set(publication.frames);
+  for (const [slug, artifact] of Object.entries(publication.artifacts)) {
+    for (const file of [
+      artifact.entry,
+      ...artifact.files,
+      ...(artifact.variantFiles ?? []),
+    ]) {
+      files.add(`prototypes/${slug}/${file}`);
+    }
+  }
   const prototypes: CatalogItem[] = [];
   for (const [slug, artifact] of Object.entries(publication.artifacts)) {
     const file = "prototypes/" + slug + "/" + artifact.entry;
@@ -362,13 +545,82 @@ export function withPublication(
       });
     }
   }
+  if (!publishedOnly) {
+    for (const file of localFiles) {
+      if (
+        !file.startsWith("prototypes/") ||
+        !isArtifactHtmlPath(file) ||
+        files.has(file) ||
+        catalogUses(catalog, file)
+      ) {
+        continue;
+      }
+      prototypes.push({
+        id: "draft/" + file,
+        title: file.slice("prototypes/".length),
+        description: "Черновик · доступен только в локальной витрине",
+        width: 1000,
+        height: 630,
+        controls: [],
+        frames: { "": file },
+      });
+    }
+  }
   return {
+    ...catalog,
     sections: catalog.sections.map((section) => ({
       ...section,
       items: [
         ...section.items,
         ...(section.id === "prototypes" ? prototypes : []),
-      ].map((item) => {
+      ].flatMap((item) => {
+        const published = Object.fromEntries(
+          Object.entries(item.frames).map(([key, file]) => [
+            key,
+            frames.has(frameId(file) ?? "") ||
+              files.has(item.artifacts?.[key] ?? file),
+          ]),
+        );
+        if (publishedOnly && !Object.values(published).includes(true)) {
+          return [];
+        }
+        const keep = ([key]: [string, unknown]) => published[key];
+        const filterStates = <T>(states?: Record<string, T>) =>
+          states && Object.fromEntries(Object.entries(states).filter(keep));
+        if (publishedOnly) {
+          const visible = filterStates(item.frames)!;
+          item = {
+            ...item,
+            frames: visible,
+            figma:
+              item.figma &&
+              Object.fromEntries(
+                Object.entries(item.figma)
+                  .filter(keep)
+                  .map(([key, refs]) => [
+                    key,
+                    refs.filter(
+                      (ref) => ref.snapshot && files.has(ref.snapshot),
+                    ),
+                  ]),
+              ),
+            artifacts: filterStates(item.artifacts),
+            artifactTargets: filterStates(item.artifactTargets),
+            scenarios: undefined,
+            scenarioIds: filterStates(item.scenarioIds),
+            legacyArtifacts: filterStates(item.legacyArtifacts),
+            vueExamples: filterStates(item.vueExamples),
+            playground: filterStates(item.playground),
+            controls: item.controls.map((control, index) => ({
+              ...control,
+              options: control.options.filter(({ id }) =>
+                Object.keys(visible).some(
+                  (key) => key.split("/")[index] === id,
+                ),
+              ),
+            })),
+          };
+        }
         const referenceVersions: Record<string, string> = {};
         for (const file of [
           ...Object.values(item.artifacts ?? {}),
@@ -383,7 +635,13 @@ export function withPublication(
             referenceVersions[file] = version;
           }
         }
-        return { ...item, referenceVersions };
+        return [
+          {
+            ...item,
+            referenceVersions,
+            published: publishedOnly ? filterStates(published) : published,
+          },
+        ];
       }),
     })),
   };
@@ -394,11 +652,12 @@ export function catalogData(
   manifest: DesignPublication,
   editable: boolean,
   feedbackBase?: string,
+  publishedOnly = false,
 ) {
   return (
     "window.openDesignCatalog = " +
     JSON.stringify({
-      ...withPublication(catalog, manifest),
+      ...withPublication(catalog, manifest, publishedOnly),
       editable,
       feedbackBase,
     }) +

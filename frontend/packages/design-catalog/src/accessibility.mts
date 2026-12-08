@@ -8,11 +8,15 @@ import {
   matchesArtifactFixture,
 } from "./model.ts";
 import type { CatalogSection } from "./model.ts";
+import type { runScenario } from "./runScenario.mts";
 
 export type AuditSelection = {
   id: string;
   side: "vue" | "html";
-  device: "mobile" | "desktop";
+  device: string;
+  scenario?: string;
+  variant?: string;
+  through?: number;
   fixture?: string;
 };
 
@@ -35,9 +39,22 @@ export function auditFrame(
     }
     return "frame.html?" + query;
   }
-  if (side === "html" && matchesArtifactFixture(state.item, fixture)) {
+  if (
+    side === "html" &&
+    matchesArtifactFixture(
+      state.item,
+      fixture,
+      state.values.join("/"),
+      selection.variant,
+    )
+  ) {
     const path = vue
-      ? artifactPreviewHref(state.item, state.values.join("/"), fixture)
+      ? artifactPreviewHref(
+          state.item,
+          state.values.join("/"),
+          fixture,
+          selection.variant,
+        )
       : state.file;
     if (path) {
       return "__design__/" + path;
@@ -70,4 +87,8 @@ export async function analyzeDesignState(
   };
 }
 
-export type AuditResult = Awaited<ReturnType<typeof analyzeDesignState>>;
+export type AuditResult = Awaited<ReturnType<typeof analyzeDesignState>> & {
+  scenarioResult?: Awaited<ReturnType<typeof runScenario>>;
+  screenshot?: string;
+  rendered?: string;
+};

@@ -1,0 +1,103 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  padding: 2rem;
+  background: #f7f7fb;
+  color: #26253b;
+  font:
+    1rem/1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 90rem;
+  margin: auto;
+}
+h1 {
+  margin: 0;
+  letter-spacing: -0.04em;
+}
+article {
+  background: white;
+  padding: 1.25rem;
+  margin-block: 1.5rem;
+  border: 1px solid #e6e3f0;
+  border-radius: 1rem;
+  scroll-margin-block: 1rem;
+}
+article:target {
+  outline: 2px solid #6253b3;
+}
+header,
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+header a {
+  font-size: 1.1rem;
+  font-weight: 650;
+  margin-right: auto;
+}
+a {
+  color: #453c9d;
+  text-underline-offset: 0.2em;
+}
+span,
+p {
+  color: #605d76;
+}
+p,
+code {
+  overflow-wrap: anywhere;
+}
+strong,
+nav a {
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  background: #f3f1fe;
+}
+section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block: 1rem;
+}
+figure {
+  margin: 0;
+}
+img {
+  max-width: 100%;
+  display: block;
+}
+summary,
+label {
+  cursor: pointer;
+}
+pre {
+  overflow: auto;
+  max-height: 28rem;
+  padding: 1rem;
+  background: #f5f4fb;
+}
+article:has(input:checked) figure:nth-child(odd) {
+  grid-area: 1/1;
+}
+article:has(input:checked) figure:nth-child(even) {
+  grid-area: 1/1;
+  opacity: 0.5;
+}
+article:has(input:checked) figure:nth-child(3),
+article:has(input:checked) figure:nth-child(4) {
+  grid-area: 1/2;
+}
+@media (max-width: 48rem) {
+  body {
+    padding: 0.75rem;
+  }
+  section {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,4 +1,5 @@
 {
+  "componentPackage": "@starter/components",
   "components": [
     {
       "id": "avatar",
@@ -368,6 +369,27 @@
         }
       ],
       "events": [],
+      "bindings": {
+        "props": {
+          "icon": [
+            "search"
+          ],
+          "sideIcon": [
+            "search"
+          ],
+          "onClick": [
+            "complete",
+            "reject"
+          ],
+          "onSideClick": [
+            "complete",
+            "reject"
+          ]
+        },
+        "slots": {
+          "side": "search"
+        }
+      },
       "matrix": {
         "mode": "shared",
         "excluded": [
@@ -634,6 +656,12 @@
           "description": ""
         }
       ],
+      "models": [
+        {
+          "prop": "open",
+          "event": "update:open"
+        }
+      ],
       "modifiers": {
         "size": [
           "small",
@@ -804,6 +832,12 @@
           "type": "[value: string]",
           "signature": "(event: \"update:modelValue\", value: string): void",
           "description": ""
+        }
+      ],
+      "models": [
+        {
+          "prop": "modelValue",
+          "event": "update:modelValue"
         }
       ],
       "modifiers": {

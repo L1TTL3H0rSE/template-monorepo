@@ -13,6 +13,8 @@
   ],
   "exclude": [
     "src/**/*.test.ts",
+    "src/components/*.contract.ts",
+    "src/components/component-contract.ts",
     "design/**/*"
   ]
 }

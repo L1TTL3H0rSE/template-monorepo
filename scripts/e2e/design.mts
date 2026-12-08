@@ -282,7 +282,7 @@ async function compareAtViewport(page: Page, root: string, id: string, device: s
       assert.equal(headerHeights[0], headerHeights[1], "HTML и Vue должны использовать одну шапку.");
     }
     assert.equal(await page.getByRole("button", { name: "Сравнить" }).getAttribute("aria-pressed"), "true");
-    assert.equal(await page.locator(".preview__devices select").inputValue(), mode);
+    assert.equal(await page.locator("select:has(option[value='overlay'])").inputValue(), mode);
     await page.reload();
   }
 }

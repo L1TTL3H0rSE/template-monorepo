@@ -6,15 +6,23 @@ import vue from "@vitejs/plugin-vue";
 import { defaultClientConditions, type UserConfig } from "vite";
 
 import { designAuditHandler } from "./accessibility-dev.mts";
+import type { appContracts } from "./app-contracts.mts";
+import { appContractResource } from "./appContractRequest.ts";
 import { auditResource } from "./auditRequest.ts";
 import type { CatalogSection } from "./model.ts";
+import {
+  playgroundDraftHandler,
+  playgroundDraftResource,
+} from "./playgroundDraft.mts";
 import { sourceFile } from "./resources.mts";
+import type { Viewports } from "./viewports.ts";
 
 type Asset = { fileName: string; source: string };
 interface CatalogBuild {
   project: string;
   metadata: string;
   projectId: string;
+  appContracts?: ReturnType<typeof appContracts>;
   workspace: string;
   discoveryRoots: string[];
   editorProject?: (shared: boolean) => string | undefined;
@@ -43,6 +51,10 @@ export function catalogVite(config: CatalogBuild): UserConfig {
   const root = fileURLToPath(new URL("../runtime", import.meta.url));
   return {
     ...config.vite,
+    define: {
+      __DESIGN_ARTIFACT_ORIGIN__: "null",
+      ...config.vite.define,
+    },
     root,
     base: "./",
     publicDir: false,
@@ -87,6 +99,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
                   ? (config.editorProject?.(true) ?? null)
                   : null,
               ),
+              __DESIGN_PROJECT__: JSON.stringify(config.projectId),
               __DESIGN_COMMON__: JSON.stringify(
                 config.projectId === "components",
               ),
@@ -104,11 +117,33 @@ export function catalogVite(config: CatalogBuild): UserConfig {
           }
         },
         configureServer(server) {
+          const violations = new Map<string, string>();
+          if (config.appContracts) {
+            server.middlewares.use(
+              server.config.base + appContractResource,
+              config.appContracts.handle,
+            );
+          }
+          server.middlewares.use(
+            server.config.base + playgroundDraftResource,
+            playgroundDraftHandler(
+              config.workspace,
+              config.projectId,
+              config.editorProject?.(false),
+              config.appContracts?.read,
+            ),
+          );
           server.middlewares.use(
             server.config.base + "__design_project.json",
             (_req, res) => {
               res.setHeader("Content-Type", "application/json; charset=utf-8");
-              res.end(JSON.stringify({ id: config.projectId }));
+              res.end(
+                JSON.stringify({
+                  id: config.projectId,
+                  development: true,
+                  a11yErrors: [...new Set(violations.values())],
+                }),
+              );
             },
           );
           server.middlewares.use(
@@ -118,7 +153,35 @@ export function catalogVite(config: CatalogBuild): UserConfig {
               async () =>
                 (await server.ssrLoadModule(config.metadata)).catalog as {
                   sections: CatalogSection[];
+                  viewports: Viewports;
                 },
+              (selection, result) => {
+                const {
+                  id,
+                  side,
+                  device,
+                  variant,
+                  scenario,
+                  fixture,
+                  through,
+                } = selection;
+                const key = JSON.stringify([
+                  id,
+                  side,
+                  device,
+                  variant,
+                  scenario,
+                  fixture,
+                  through,
+                ]);
+                violations.delete(key);
+                if (result.violations.length) {
+                  violations.set(key, id);
+                }
+                if (violations.size > 500) {
+                  violations.delete(violations.keys().next().value!);
+                }
+              },
             ),
           );
           const prepare = config.prepare;
@@ -129,6 +192,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
           ].map((file) => join(config.project, file));
           server.watcher.add([
             ...config.discoveryRoots,
+            ...(config.appContracts?.inputs ?? []),
             ...assetRoots,
             ...(prepare?.inputs ?? []),
           ]);
@@ -167,9 +231,19 @@ export function catalogVite(config: CatalogBuild): UserConfig {
               return;
             }
             pending = undefined;
+            config.appContracts
+              ?.update(file, event)
+              .catch((error: unknown) =>
+                server.config.logger.error(String(error)),
+              );
             if (
-              event !== "change" &&
-              config.discoveryRoots.some((root) => isWithin(root, file))
+              (event !== "change" &&
+                file.endsWith(".html") &&
+                isWithin(join(config.project, "prototypes"), file)) ||
+              ((event !== "change" ||
+                !file.endsWith(".vue") ||
+                file.includes(".examples")) &&
+                config.discoveryRoots.some((root) => isWithin(root, file)))
             ) {
               for (const id of ["virtual:design-project", config.metadata]) {
                 const module = server.moduleGraph.getModuleById("\0" + id);
@@ -228,6 +302,10 @@ export function catalogVite(config: CatalogBuild): UserConfig {
                     return;
                   }
                   source = asset.source;
+                } else if (path === "design-system/catalog.json") {
+                  source = readFileSync(
+                    join(config.workspace, ".cache/design-system.catalog.json"),
+                  );
                 } else {
                   source = readFileSync(sourceFile(config.project, path));
                 }
