@@ -46,6 +46,7 @@
 | [`frontend/components-package.md`](frontend/components-package.md) | Устройство компонента, props, слоты, dist |
 | [`frontend/composables.md`](frontend/composables.md) | Композаблы: правила, жизненный цикл, границы |
 | [`frontend/opendesign.md`](frontend/opendesign.md) | Прототипы, фреймы приложения и ссылки на состояние |
+| [`proposals/opendesign-roadmap.md`](proposals/opendesign-roadmap.md) | Единый план OpenDesign по волнам, задачи, пилоты и критерии приёмки |
 | [`proposals/opendesign-screens.md`](proposals/opendesign-screens.md) | Разделение фронтендов, независимые витрины и результаты проверки |
 | [`proposals/opendesign-fixes.md`](proposals/opendesign-fixes.md) | OpenDesign после аудита. Реализация, четыре пилота, сравнение версий и результаты проверок |
 | [`frontend/state-and-stores.md`](frontend/state-and-stores.md) | Pinia, стор против композабла |
