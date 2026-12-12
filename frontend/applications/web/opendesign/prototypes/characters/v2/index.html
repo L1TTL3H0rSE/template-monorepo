@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-design-entry="list">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Персонажи</title>
   <link rel="stylesheet" href="../../../design-system/tokens.css">
   <link rel="stylesheet" href="characters.css">
+  <script defer src="../../../design-system/fixtures/characters.js"></script>
   <script defer src="characters.js"></script>
 </head>
 <body>
@@ -15,7 +16,7 @@
       <h1 id="characters-title">Персонажи</h1>
       <button class="button" type="button" id="open" size="medium" variant="default" color="primary" data-design-element="create-character"><span class="button__label">Создать</span></button>
     </header>
-    <div class="text-field characters__search" size="medium" data-design-element="character-search">
+    <div class="text-field characters__search" size="medium" data-design-element="character-search" data-composition="search" data-composition-label="Поиск с инструкцией">
       <input class="text-field__input" type="search" id="search" aria-label="Поиск по имени" placeholder="Поиск по имени" aria-describedby="hint">
       <p class="text-field__description" id="hint">Поиск начинается с двух символов</p>
     </div>
@@ -32,7 +33,7 @@
           <div class="character-card__item">
             <span class="avatar" size="large"><span class="avatar__fallback" aria-hidden="true"></span></span>
             <div class="character-card__meta">
-              <h5 class="character-card__name"><a></a></h5>
+              <h2 class="character-card__name type-h-5"><a></a></h2>
               <span class="badge" subtle></span>
             </div>
           </div>
@@ -46,7 +47,7 @@
     <dialog class="modal__window" id="dialog" size="medium" aria-labelledby="dialog-title" data-design-element="create-character-dialog">
       <form novalidate>
         <header class="modal__header">
-          <h4 class="modal__title" id="dialog-title">Новый персонаж</h4>
+          <h2 class="modal__title" id="dialog-title">Новый персонаж</h2>
           <button class="modal__close" type="button" id="close" aria-label="Закрыть">×</button>
         </header>
         <div class="modal__body">

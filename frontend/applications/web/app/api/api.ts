@@ -1,8 +1,11 @@
 import { ApiClient } from "@starter/api/core";
+import { hasInjectionContext, inject, type InjectionKey } from "vue";
 
 import { HttpCharacterAdapter } from "~/adapters/http/character-adapter";
 import { MockCharacterAdapter } from "~/adapters/mock/character-adapter";
 import type { WebApi } from "~/contracts/character";
+
+export const apiPort: InjectionKey<WebApi> = Symbol("api-port");
 
 /**
  * Фабрика API приложения — единственное место, где выбирается реализация
@@ -15,6 +18,11 @@ import type { WebApi } from "~/contracts/character";
 let instance: WebApi | undefined;
 
 export function useApi(): WebApi {
+  const provided =
+    import.meta.dev && hasInjectionContext() && inject(apiPort, undefined);
+  if (provided) {
+    return provided;
+  }
   if (import.meta.server) {
     return createApi();
   }

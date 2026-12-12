@@ -3,6 +3,7 @@ import { computed, onScopeDispose, ref, watch } from "vue";
 
 import {
   checkScenarios,
+  scenarioKind,
   type ScenarioStep,
   type StepTarget,
 } from "../scenarios";
@@ -26,6 +27,7 @@ const snapshot = computed(() =>
       frame: props.frame,
       fixture: props.fixture,
       id: "draft",
+      kind: "recording",
       title: "Черновик",
       steps: steps.value,
     },
@@ -229,8 +231,18 @@ async function copy() {
       throw new Error("Состояние изменилось");
     }
     checkScenarios([scenario]);
+    if (
+      scenario.kind === "recording" &&
+      scenarioKind({ ...scenario, kind: undefined }) === "assertion"
+    ) {
+      delete scenario.kind;
+      draft.value = JSON.stringify(scenario, null, 2);
+    }
     await navigator.clipboard.writeText(draft.value);
-    message.value = "Черновик скопирован.";
+    message.value =
+      scenarioKind(scenario) === "assertion"
+        ? "Сценарий с проверкой скопирован."
+        : "Черновик скопирован.";
   } catch {
     message.value = "Проверьте JSON и доступ к буферу обмена.";
   }

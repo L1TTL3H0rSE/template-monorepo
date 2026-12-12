@@ -23,6 +23,7 @@ const open = ref(true);
       <p>Действие необратимо.</p>
       <template #footer>
         <Button
+          data-modal-initial-focus
           variant="text"
           color="secondary"
           label="Отмена"

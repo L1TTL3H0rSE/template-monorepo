@@ -9,7 +9,7 @@ import { designAppFixture } from "./fixtures/design-app.mts";
 import {
   fileTokenViolations,
   styleTokenViolations,
-} from "../packages/components/scripts/check-style-tokens.mts";
+} from "../packages/design-catalog/src/check-style-tokens.mts";
 
 test("проверка цветов и радиусов различает литералы и токены в исходном SCSS и CSS", () => {
   for (const [file, wrap] of [

@@ -1,5 +1,5 @@
 import { frameId } from "../model.ts";
-import type { CatalogState } from "./states.ts";
+import { stableStateId, type CatalogState } from "./states.ts";
 
 export function coverage(state: CatalogState) {
   const { item, file, artifact } = state;
@@ -9,8 +9,18 @@ export function coverage(state: CatalogState) {
   const refs = item.figma?.[key] ?? [];
   const source = refs.find((ref) => ref.approval)?.approval?.source;
   const version = html && item.referenceVersions?.[html];
+  const purpose =
+    item.purpose === "documentation"
+      ? "documentation"
+      : id
+        ? "implementation"
+        : "prototype";
   return {
     id: id ?? file,
+    stableId: stableStateId(state),
+    purpose,
+    referencePublished: !!html && !!item.published?.[key],
+    paired: !!id && !!html,
     vue: !!id,
     html,
     version,

@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { prepareDesign } from "./prepare.mts";
 import { createFiles, json, manifest, screenFiles } from "./scaffold.mts";
 import { assertAppId } from "./workspace.mts";
+import { componentsPath } from "../workspace-config.mts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -25,7 +26,7 @@ const title = values.title?.trim() || id;
 const shared = join(root, "opendesign");
 const read = (file: string) => readFileSync(join(shared, file), "utf8");
 const pkg = (name: string) => manifest(join(root, "packages", name)).name;
-const ui = pkg("components");
+const ui = manifest(join(root, componentsPath(root))).name;
 const scope = /^(@[^/]+)\/[^/]+$/u.exec(ui)?.[1];
 const name = scope ? scope + "/" + id : id;
 for (const file of globSync(

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { test } from "node:test";
 
 import {
@@ -8,9 +9,12 @@ import {
   resolveSize,
   viewportRun,
 } from "../src/viewports.ts";
+import { componentsPath } from "../src/workspace-config.mts";
+
+const root = resolve(import.meta.dirname, "../../..");
 const { breakpoints } = JSON.parse(
   readFileSync(
-    new URL("../../components/src/design-tokens.json", import.meta.url),
+    join(root, componentsPath(root), "src/design-tokens.json"),
     "utf8",
   ),
 );

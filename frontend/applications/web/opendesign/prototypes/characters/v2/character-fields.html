@@ -21,7 +21,7 @@
   <template data-state="profile-name">
     <div class="text-field" size="medium" data-design-element="profile-name">
       <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
-      <input class="text-field__input" type="text" id="name" required value="Эйра Полуночная" aria-describedby="instruction">
+      <input class="text-field__input" type="text" id="name" required aria-describedby="instruction">
       <p class="text-field__instruction" id="instruction">От 2 до 60 символов</p>
     </div>
   </template>
@@ -41,6 +41,11 @@
       <p class="text-field__description" id="error" role="alert">Максимум 60 символов</p>
     </div>
   </template>
+  <script src="../../../design-system/fixtures/characters.js"></script>
+  <script>
+    document.querySelector('[data-state="profile-name"]').content
+      .querySelector("input").defaultValue = globalThis.designFixtures.characters.records[0].name;
+  </script>
   <script src="../../../design-system/samples.js"></script>
 </body>
 </html>

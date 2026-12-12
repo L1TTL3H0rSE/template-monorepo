@@ -3,7 +3,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { styleTokenViolations } from "../packages/components/scripts/check-style-tokens.mts";
+import { styleTokenViolations } from "../packages/design-catalog/src/check-style-tokens.mts";
 import { prepareDesign } from "../packages/design-catalog/src/cli/prepare.mts";
 import { appIds } from "../packages/design-catalog/src/cli/workspace.mts";
 import { withPublication } from "../packages/design-catalog/src/model.ts";

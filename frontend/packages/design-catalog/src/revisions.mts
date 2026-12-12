@@ -1,20 +1,72 @@
-import { createHash } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   existsSync,
-  globSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   renameSync,
-  statSync,
+  rmdirSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
 
-function redirect(url: string) {
-  return `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Витрина интерфейсов</title>
-<script>location.replace(${JSON.stringify(url)} + location.search + location.hash)</script>
-<a href="${url}">Открыть витрину</a></html>\n`;
+import { fileHashes, revisionId } from "./snapshot.mts";
+
+const home = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Витрина интерфейсов</title>
+<script>location.replace("./latest/index.html" + location.search + location.hash)</script>
+<a href="./latest/index.html">Открыть витрину</a></html>\n`;
+
+const latest = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Витрина интерфейсов</title>
+<p role="status">Открываем витрину…</p>
+<script type="module">
+try {
+  const response = await fetch("../revisions.json", { cache: "no-store" });
+  if (!response.ok) throw new Error();
+  const { latest } = await response.json();
+  if (typeof latest !== "string" || !/^[a-f0-9]{64}$/.test(latest)) throw new Error();
+  location.replace("../rev/" + latest + "/index.html" + location.search + location.hash);
+} catch {
+  document.querySelector("p").textContent = "Не удалось загрузить список версий. Обновите страницу.";
+}
+</script></html>\n`;
+
+// Непустую папку нельзя подменить вторым rename. При восстановлении
+// удаляется только файл умершего владельца с его уникальным именем.
+export function lockPublication(staging: string, lock: string) {
+  const ready = join(staging, "owner");
+  const owner = process.pid + "-" + randomUUID();
+  mkdirSync(ready);
+  writeFileSync(join(ready, owner), "");
+  if (existsSync(lock)) {
+    if (realpathSync(lock) !== lock) {
+      throw new Error("Путь блокировки ведёт через ссылку");
+    }
+    const names = readdirSync(lock);
+    if (names.length) {
+      const name = names[0]!;
+      const pid = /^([1-9]\d*)-[a-f0-9-]{36}$/u.exec(name)?.[1];
+      if (!pid || names.length !== 1) {
+        throw new Error("Не удалось определить владельца публикации: " + lock);
+      }
+      try {
+        process.kill(Number(pid), 0);
+        throw new Error("Уже выполняется публикация, процесс " + pid);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ESRCH") {
+          throw error;
+        }
+      }
+      unlinkSync(join(lock, name));
+    }
+    rmdirSync(lock);
+  }
+  renameSync(ready, lock);
+  return () => {
+    unlinkSync(join(lock, owner));
+    rmdirSync(lock);
+  };
 }
 
 export function publishRevision(
@@ -22,45 +74,49 @@ export function publishRevision(
   bundle: string,
   output: string,
 ) {
-  const files = globSync("**/*", { cwd: bundle })
-    .filter((file) => statSync(join(bundle, file)).isFile())
-    .map((file) => file.replaceAll("\\", "/"))
-    .sort();
-  const hash = createHash("sha256");
-  for (const path of files) {
-    hash.update(
-      JSON.stringify([
-        path,
-        createHash("sha256")
-          .update(readFileSync(join(bundle, path)))
-          .digest("hex"),
-      ]) + "\n",
-    );
-  }
-  const revision = hash.digest("hex");
+  const revision = revisionId(fileHashes(bundle));
   const initial = !existsSync(join(output, "rev"));
   const root = initial ? join(staging, "site") : output;
   const archive = join(root, "rev");
+  const dir = join(archive, revision);
   mkdirSync(archive, { recursive: true });
-  if (!existsSync(join(archive, revision))) {
-    renameSync(bundle, join(archive, revision));
+  if (!existsSync(dir)) {
+    renameSync(bundle, dir);
+  } else if (
+    realpathSync(dir) !== dir ||
+    revisionId(fileHashes(dir)) !== revision
+  ) {
+    throw new Error("Повреждён существующий архив " + revision);
   }
   mkdirSync(join(root, "latest"), { recursive: true });
   const revisions = readdirSync(archive, { withFileTypes: true })
-    .filter((d) => d.isDirectory() && /^[a-f0-9]{64}$/.test(d.name))
+    .filter((d) => d.isDirectory() && /^[a-f0-9]{64}$/u.test(d.name))
     .map((d) => d.name)
     .sort();
+  const identity = readFileSync(join(dir, "__design_project.json"), "utf8");
+  // Все точки входа читают один указатель. Меняем его последним.
   for (const [file, content] of [
+    ["index.html", home],
+    ["latest/index.html", latest],
+    ["__design_project.json", identity],
+    ["latest/__design_project.json", identity],
     [
       "revisions.json",
       JSON.stringify({ latest: revision, revisions }, null, 2) + "\n",
     ],
-    ["latest/index.html", redirect("../rev/" + revision + "/index.html")],
-    ["index.html", redirect("./latest/index.html")],
   ] as const) {
+    const target = join(root, file);
+    if (existsSync(target)) {
+      if (realpathSync(target) !== target) {
+        throw new Error("Путь публикации ведёт через ссылку: " + target);
+      }
+      if (readFileSync(target, "utf8") === content) {
+        continue;
+      }
+    }
     const temporary = join(staging, "pointer");
     writeFileSync(temporary, content);
-    renameSync(temporary, join(root, file));
+    renameSync(temporary, target);
   }
   if (initial) {
     const previous = join(staging, "previous-site");

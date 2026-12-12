@@ -36,6 +36,7 @@ export default {
       {
         id: "create-cancel",
         title: "Открыть создание персонажа и отменить",
+        htmlReplay: true,
         steps: [
           { action: "click", element: "create-character" },
           {
@@ -51,6 +52,7 @@ export default {
             name: "Новый персонаж",
             htmlFrame: "screens/characters/list",
           },
+          { action: "focused", element: "create-character" },
         ],
       },
     ],

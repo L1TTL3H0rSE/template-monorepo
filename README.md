@@ -40,15 +40,15 @@ pnpm dev                                    # соберёт нужные пак
 Готовность Go-сервиса проверяется по `http://localhost:8080/health`.
 Чтобы работать из Nuxt с PostgreSQL, запустите из корня `docker compose --parallel 4 up -d --build` вместо отдельных процессов и откройте `http://localhost:3000/characters`. Локальный шлюз назначает запросам демонстрационного пользователя.
 
-Дизайн экранов и компонентов из каталога `frontend/`. Для подключения откройте локальный редактор OpenDesign:
+В запущенном Nuxt откройте [локальную витрину](http://localhost:3000/__opendesign/) или вкладку **OpenDesign** в DevTools. Кнопка **Новый макет** создаёт HTML без подключения внешнего редактора. На **Доске** можно выбрать вариант и сравнить его с Vue. Тот же путь из `frontend/` доступен в терминале.
 
 ```bash
-pnpm design:setup                           # ссылки на редактор и витрину
-pnpm design:new orders --title "Заказы"     # редактируемый HTML-черновик
-pnpm design:publish orders --title "Заказы" # показать выбранный прототип в витрине
+pnpm design:new orders --title "Заказы" --concepts
+pnpm design:publish orders drawer.html --title "Заказы" --reason "Список остаётся виден" --resources
+pnpm design:implement orders --active-route none
 ```
 
-[Как сравнить HTML и Vue на телефоне и компьютере](docs/frontend/opendesign.md).
+Чтобы связать исходники с открытым редактором OpenDesign, выполните `pnpm design:setup`. [Как передать задачу агенту, сравнить HTML и Vue и проверить результат](docs/frontend/opendesign.md).
 
 Для публикации витрины выполните `pnpm design:export` из `frontend/`.
 Отдельный прототип можно собрать командой `pnpm design:export profile`.

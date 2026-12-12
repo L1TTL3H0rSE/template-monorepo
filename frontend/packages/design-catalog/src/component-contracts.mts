@@ -1,18 +1,35 @@
 import { existsSync, globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 
 import ts from "typescript";
 import { parse } from "vue/compiler-sfc";
 import { createChecker } from "vue-component-meta";
 
-import type { ComponentContract } from "../src/components/component-contract.ts";
+import type { Property } from "./playground.ts";
+import type { PlaygroundBindings } from "./playgroundMappings.ts";
 
 const require = createRequire(import.meta.url);
-const root = fileURLToPath(new URL("../", import.meta.url));
-const directory = resolve(root, "src/components");
-const config = resolve(root, "tsconfig.json");
+
+type ControlValue = string | number | boolean;
+
+export interface ComponentContract {
+  example?: {
+    props?: Record<string, ControlValue>;
+    slots?: Record<string, string>;
+  };
+  matrix?: {
+    mode?: "shared" | "isolated";
+    axes?: string[];
+    excluded?: { match: Record<string, ControlValue>; reason: string }[];
+  };
+  modifiers?: Record<string, ControlValue[]>;
+  editors?: Record<string, NonNullable<Property["editor"]>>;
+  bindings?: PlaygroundBindings;
+  slots?: Record<string, string>;
+  tokens?: string[];
+  behavior?: string;
+}
 
 export function appComponentContractReader(tsconfig: string) {
   const checker = createChecker(tsconfig);
@@ -33,13 +50,22 @@ export function appComponentContractReader(tsconfig: string) {
         checker.deleteFile(file);
       } else if (updated.get(file) !== text) {
         updated.set(file, text);
+        if (file.endsWith(".vue")) {
+          // vue-component-meta дописывает код к setup. У однострочного SFC
+          // без завершающего перевода строки defineProps может исчезнуть.
+          const setup = parse(text, { filename: file }).descriptor.scriptSetup;
+          if (setup && !setup.content.endsWith("\n")) {
+            const end = setup.loc.end.offset;
+            text = text.slice(0, end) + "\n" + text.slice(end);
+          }
+        }
         checker.updateFile(file, text);
       }
     },
   };
 }
 
-export function componentContracts() {
+export function componentContracts(directory: string, config: string) {
   const files = globSync("[A-Z]*.vue", { cwd: directory }).sort();
   for (const file of globSync("[A-Z]*.contract.ts", { cwd: directory })) {
     const source = file.replace(/\.contract\.ts$/u, ".vue");

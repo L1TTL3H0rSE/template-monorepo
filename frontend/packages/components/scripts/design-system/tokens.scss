@@ -1,6 +1,7 @@
 @use "global";
 @use "typography-classes";
 @use "html-responsive";
+@use "breakpoints" as *;
 
 dialog.modal__window:not([open]) {
   display: none;
@@ -34,4 +35,13 @@ dialog.modal__window {
 
 html:has(dialog.modal__window[open]) {
   overflow: hidden;
+}
+
+@media (max-width: $breakpoint-tablet) {
+  dialog.modal__window {
+    width: calc(100% - 2 * var(--spacing-04));
+    max-height: calc(100% - 2 * var(--spacing-04));
+    max-width: 100%;
+    padding: var(--spacing-06);
+  }
 }

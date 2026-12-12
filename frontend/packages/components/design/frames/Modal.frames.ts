@@ -20,6 +20,7 @@ export default {
     default: [
       {
         id: "escape",
+        htmlReplay: true,
         title: "Закрыть по Escape и вернуть фокус",
         steps: [
           { action: "click", role: "button", name: "Отмена" },

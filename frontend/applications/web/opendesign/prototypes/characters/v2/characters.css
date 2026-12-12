@@ -1,11 +1,17 @@
 .characters { display: flex; flex-direction: column; gap: var(--spacing-06); }
 .characters [hidden] { display: none; }
+.characters dialog.modal__window {
+  width: calc(100% - var(--spacing-09));
+  max-width: var(--modal-width-medium);
+  padding: var(--spacing-08);
+}
 .characters__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--spacing-04); }
 .characters__header h1, .characters #list-message, .character-card__name, .character-card__error { margin: 0; }
+.characters__header h1 { overflow-wrap: anywhere; font-size: clamp(var(--type-h-3-font-size), 14vw, var(--type-h-1-font-size)); }
 .characters__search { max-width: 360px; }
 .characters #list-message { color: var(--text-secondary-color); }
 .characters__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: var(--spacing-05); }
-.characters__pagination { display: flex; align-items: center; justify-content: center; gap: var(--spacing-05); }
+.characters__pagination { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--spacing-05); }
 .character-card__item { display: flex; align-items: center; gap: var(--spacing-05); }
 .character-card__meta { display: flex; flex-direction: column; gap: var(--spacing-02); min-width: 0; }
 .character-card__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -69,11 +69,11 @@ export default async function openDesignModule(_options: unknown, nuxt: Nuxt) {
         );
       }
       pages.push(
-        ...fixtures.map(({ id, route, component }) => ({
+        ...fixtures.map(({ id, route, component, native }) => ({
           name: "opendesign-fixture-" + id,
           path: route,
           file: component,
-          meta: { layout: false },
+          meta: { layout: false, ...(native ? { designFixture: id } : {}) },
         })),
       );
     });

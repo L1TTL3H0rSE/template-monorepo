@@ -1,3 +1,5 @@
+import { checkedProfiles, type CaptureProfile } from "./profiles.ts";
+
 export type Viewport = { width: number; height: number };
 export type ViewportOption = Viewport & {
   id: string;
@@ -5,6 +7,7 @@ export type ViewportOption = Viewport & {
   boundary?: number;
 };
 export interface ViewportSettings<Name extends string = string> {
+  profiles?: readonly CaptureProfile[];
   breakpoints?: readonly (
     Name | { name: Name; label?: string; height?: number }
   )[];
@@ -12,6 +15,7 @@ export interface ViewportSettings<Name extends string = string> {
   initial?: string;
 }
 export interface Viewports {
+  profiles?: CaptureProfile[];
   options: ViewportOption[];
   initial?: string;
   compact: number;
@@ -129,7 +133,16 @@ export function projectViewports(
   ) {
     invalid("initial=" + settings.initial);
   }
-  return { options, initial: settings.initial, compact };
+  const result: Viewports = { options, initial: settings.initial, compact };
+  if (settings.profiles) {
+    result.profiles = checkedProfiles(settings.profiles);
+    for (const profile of result.profiles) {
+      if (profile.device && !resolveSize(result, profile.device)) {
+        invalid("profiles." + profile.id + ".device");
+      }
+    }
+  }
+  return result;
 }
 export function viewportRun(
   viewports: Viewports,

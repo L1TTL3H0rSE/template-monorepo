@@ -2,7 +2,18 @@ import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, relative } from "node:path";
 
+import { componentsPath } from "../workspace-config.mts";
+
 const require = createRequire(import.meta.url);
+// У приложения может оставаться Zod 3. Проверяем зависимость самого инструмента
+// до ленивой загрузки схем инспектора при первом открытии вкладки Nuxt.
+const zodVersion: string = require("zod/package.json").version;
+if (!zodVersion.startsWith("4.")) {
+  throw new Error(
+    `Для OpenDesign нужен Zod 4.x. В design-catalog найден ${zodVersion}. Закрепите Zod 4 для этого пакета отдельно от приложения.`,
+  );
+}
+
 export interface Workspace {
   root: string;
   id: string;
@@ -62,7 +73,9 @@ export function workspace(
   if (!common) {
     assertAppId(id);
   }
-  const directory = join(root, common ? "packages" : "applications", id);
+  const directory = common
+    ? join(root, componentsPath(root))
+    : join(root, "applications", id);
   const configFile = join(directory, "design.config.ts");
   const project = join(common ? root : directory, "opendesign");
   for (const path of [

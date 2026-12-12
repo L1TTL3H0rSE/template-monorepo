@@ -1,0 +1,91 @@
+.directory {
+  margin-inline: auto;
+  max-width: 62rem;
+  display: grid;
+  gap: var(--spacing-06);
+  padding: clamp(var(--spacing-05), 4vw, var(--spacing-09));
+  color: var(--text-primary-color);
+
+  [hidden] {
+    display: none;
+  }
+  h1,
+  h2,
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  h1 {
+    font-size: clamp(var(--type-h-3-font-size), 4vw, var(--type-h-2-font-size));
+    font-weight: var(--type-h-2-font-weight);
+    line-height: 1.15;
+  }
+  h2 {
+    font-size: var(--type-h-3-font-size);
+    line-height: var(--type-h-3-line-height);
+  }
+  .text-field {
+    display: grid;
+    gap: var(--spacing-03);
+  }
+  [role="status"] {
+    color: var(--text-secondary-color);
+  }
+  > header,
+  form {
+    display: grid;
+    gap: var(--spacing-05);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th,
+  td {
+    border-bottom: 1px solid var(--secondary-border-color);
+    padding-block: var(--spacing-05);
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  th {
+    color: var(--text-secondary-color);
+    font-weight: 500;
+  }
+  th:last-child:not(:first-child),
+  td:last-child:not(:first-child) {
+    width: 1%;
+    white-space: nowrap;
+    overflow-wrap: normal;
+    text-align: center;
+  }
+  td > form {
+    padding: var(--spacing-05);
+    background: var(--background-light-color);
+    border-radius: var(--radius-medium);
+  }
+  footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-04);
+    justify-content: flex-end;
+  }
+  dialog.modal__window {
+    color: inherit;
+    width: min(28rem, calc(100% - var(--spacing-08)));
+    border: 0;
+    padding: clamp(var(--spacing-05), 4vw, var(--spacing-07));
+    border-radius: var(--radius-medium);
+    background-color: var(--background-light-color);
+    &::backdrop {
+      background: var(--background-blackout-color);
+      // Размытие подложки в масштабированном iframe дублирует текст страницы в Chromium.
+      backdrop-filter: none;
+    }
+  }
+  dialog.modal__window[data-drawer] {
+    margin: 0 0 0 auto;
+    max-height: 100%;
+    height: 100%;
+    border-radius: 0;
+  }
+}

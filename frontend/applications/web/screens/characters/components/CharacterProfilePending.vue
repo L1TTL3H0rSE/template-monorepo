@@ -14,6 +14,7 @@ const { vDesignFrame } = useDesignMarkers();
     v-design-frame:screen="{
       frame: props.screen,
     }"
+    class="character-profile-pending"
   >
     <h1>Профиль персонажа</h1>
     <template v-if="props.error">
@@ -23,3 +24,10 @@ const { vDesignFrame } = useDesignMarkers();
     <p v-else role="status">Загружаем…</p>
   </section>
 </template>
+
+<style scoped lang="scss">
+.character-profile-pending {
+  max-width: 65rem;
+  margin-inline: auto;
+}
+</style>

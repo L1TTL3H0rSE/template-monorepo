@@ -19,6 +19,7 @@ import {
   isSnapshotRevision,
   type FigmaReference,
 } from "../figma.ts";
+import { componentsPath } from "../workspace-config.mts";
 
 const { values } = parseArgs({
   options: {
@@ -176,7 +177,7 @@ if (values.png) {
             meta.variables,
             JSON.parse(
               readFileSync(
-                join(root, "packages/components/src/design-tokens.json"),
+                join(root, componentsPath(root), "src/design-tokens.json"),
                 "utf8",
               ),
             ),

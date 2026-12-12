@@ -9,7 +9,10 @@ import {
   type FixtureSelection,
 } from "./appFixtureProtocol";
 
-const props = defineProps<{ frameId: string }>();
+const props = defineProps<{
+  frameId: string;
+  openRoute?: (request: FixtureRequest) => Promise<void>;
+}>();
 
 const active = shallowRef<{ revision: number; request: FixtureRequest }>();
 const failure = shallowRef(false);
@@ -39,7 +42,7 @@ async function ready(revision: number) {
   }
 }
 
-useEventListener("message", (event) => {
+useEventListener("message", async (event) => {
   if (!preview.value) {
     return;
   }
@@ -58,6 +61,19 @@ useEventListener("message", (event) => {
   }
   failure.value = false;
   active.value = message;
+  if (props.openRoute) {
+    // Маршрут размонтирует стартовую страницу. Подтверждение всё ещё
+    // адресовано тому же iframe и той же ревизии запроса витрины.
+    try {
+      await props.openRoute(message.request);
+      await ready(message.revision);
+    } catch {
+      if (message.revision === active.value?.revision) {
+        failure.value = true;
+        send({ type: "error", revision: message.revision });
+      }
+    }
+  }
 });
 
 onErrorCaptured(() => {

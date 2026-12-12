@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useTemplateRef } from "vue";
+import {
+  computed,
+  defineAsyncComponent,
+  onMounted,
+  ref,
+  useTemplateRef,
+} from "vue";
 
 import {
   createFeedbackClient,
@@ -18,7 +24,7 @@ import type { Viewport } from "../viewports";
 
 const props = defineProps<{
   states: CatalogState[];
-  viewport: Viewport;
+  viewport: Viewport & { profile?: { id: string } };
   revision?: string;
   publishedRoot?: URL;
   feedbackBase?: string;
@@ -29,6 +35,9 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [state: CatalogState] }>();
 
 const dialog = useTemplateRef("dialog");
+const Decisions = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./CatalogDecisions.vue"))
+  : undefined;
 
 const active = ref(false);
 const filter = ref("");
@@ -68,7 +77,7 @@ const rows = computed(() =>
         context.viewport.height === props.viewport.height &&
         (context.fixture ?? row.fixture) === fixture,
     );
-    const verified = results.filter(
+    const recorded = results.filter(
       (r) => !r.stale && r.status !== "Инвентаризация",
     );
     if (!state.terms.includes(text.value.toLowerCase().trim())) {
@@ -79,19 +88,23 @@ const rows = computed(() =>
         !discussions.some((thread) => thread.status !== "resolved")) ||
       (filter.value === "outdated" && !results.some((r) => r.stale)) ||
       (filter.value === "exceptions" &&
-        !verified.some((r) => r.status === "Исключение")) ||
+        !recorded.some((r) => r.status === "Исключение")) ||
       (filter.value === "unnamed" && !state.item.automatic) ||
       (filter.value === "stale" && !diagnostics?.length) ||
       (filter.value === "axe" &&
         !errors.value.includes(row.id) &&
-        !verified.some((r) => r.accessibility)) ||
+        !recorded.some((r) => r.accessibility)) ||
       (filter.value === "design" && row.html) ||
       (filter.value === "vue" && row.vue) ||
       (filter.value === "publication" && row.published) ||
-      (filter.value === "checks" && (check || verified.length)) ||
+      (filter.value === "checks" && (check || recorded.length)) ||
       (filter.value === "errors" &&
         check !== "Ошибка" &&
-        !verified.some((r) => ["Ошибка", "Исправить"].includes(r.status)))
+        !recorded.some(
+          (r) =>
+            r.verdict?.strictFailure ||
+            ["Ошибка", "Исправить"].includes(r.status),
+        ))
     ) {
       return [];
     }
@@ -210,6 +223,7 @@ onMounted(async () => {
       </div>
       <p v-if="feedbackWarning" role="status">{{ feedbackWarning }}</p>
       <p v-if="warning" role="status">{{ warning }}</p>
+      <Decisions v-if="Decisions" :current="current" :initial="report" />
       <div class="coverage__list">
         <table>
           <thead>

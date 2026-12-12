@@ -18,8 +18,10 @@ export function feedbackLink(current: string, thread: FeedbackThread) {
   url.pathname = url.pathname
     .replace(/\/latest(?=\/|$)/u, revision)
     .replace(/\/rev\/[^/]+(?=\/|$)/u, revision);
-  const params = new URLSearchParams(url.hash.slice(1));
-  params.delete("reference");
+  url.search = "";
+  url.username = "";
+  url.password = "";
+  const params = new URLSearchParams();
   params.set("frame", feedbackFrame(context));
   params.set("thread", thread.id);
   params.set("device", exactSize(context.viewport));

@@ -16,38 +16,39 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 
 import { workspace } from "./workspace.mts";
+import type { DesignPublication } from "../model.ts";
+import { fixtureScript } from "../public-fixtures.mts";
+import { componentsPath } from "../workspace-config.mts";
 
 const execute = promisify(execFile);
 
-const patterns = [
-  "packages/components/{src,scripts,design}/**/*.*",
-  "packages/components/package.json",
-  "packages/components/tsconfig.json",
-  "opendesign/design-system/frames/**/*.html",
-  "opendesign/design-system/{DESIGN.md,links.html,manifest.json}",
-  "opendesign/publish.json",
-  "pnpm-lock.yaml",
-];
-
-export function prepareInputs(root: string) {
+function sources(root: string) {
+  const library = componentsPath(root);
   return [
-    "packages/components/src",
-    "packages/components/scripts",
-    "packages/components/design",
-    "packages/components/package.json",
-    "packages/components/tsconfig.json",
-    "opendesign/design-system/frames",
+    library + "/src/**/*.*",
+    library + "/scripts/**/*.*",
+    library + "/design/**/*.*",
+    library + "/package.json",
+    library + "/tsconfig.json",
+    "packages/design-catalog/src/component-contracts.mts",
+    "packages/design-catalog/src/token-values.mts",
+    "design.workspace.json",
+    "opendesign/design-system/frames/**/*.html",
     "opendesign/design-system/DESIGN.md",
     "opendesign/design-system/links.html",
     "opendesign/design-system/manifest.json",
     "opendesign/publish.json",
     "pnpm-lock.yaml",
-  ].map((file) => join(root, file));
+  ];
+}
+
+export function prepareInputs(root: string) {
+  return sources(root).map((file) => join(root, file.split("/**/")[0]!));
 }
 
 function inputs(root: string) {
   const hash = createHash("sha256");
-  for (const file of globSync(patterns, { cwd: root }).sort()) {
+  for (const file of globSync(sources(root), { cwd: root }).sort()) {
     if (file.endsWith(".tmp") || !statSync(join(root, file)).isFile()) {
       continue;
     }
@@ -110,7 +111,7 @@ export async function prepareDesign(
   force = false,
   copyOnly = false,
 ) {
-  const { project } = workspace(root, id);
+  const { project, directory } = workspace(root, id);
   const dir = join(root, ".cache");
   mkdirSync(dir, { recursive: true });
   const lock = join(dir, "design-system.lock");
@@ -130,12 +131,35 @@ export async function prepareDesign(
         ))
     ) {
       await execute(process.execPath, ["scripts/prepare-design-system.mts"], {
-        cwd: join(root, "packages/components"),
+        cwd: join(root, componentsPath(root)),
       });
       write(stamp, Buffer.from(key));
     }
     if (project !== join(root, "opendesign")) {
       const dest = join(project, "design-system");
+      const manifestFile = join(project, "publish.json");
+      const publication: DesignPublication | undefined = existsSync(
+        manifestFile,
+      )
+        ? JSON.parse(readFileSync(manifestFile, "utf8"))
+        : undefined;
+      const fixtures = new Set(
+        Object.values(publication?.artifacts ?? {}).flatMap(
+          (art) => art.fixtures ?? [],
+        ),
+      );
+      for (const fixture of fixtures) {
+        const { file, content } = fixtureScript(directory, fixture);
+        const path = join(project, file);
+        mkdirSync(dirname(path), { recursive: true });
+        if (
+          realpathSync(dirname(path)) !== dirname(path) ||
+          (existsSync(path) && realpathSync(path) !== path)
+        ) {
+          throw new Error("Недопустимый путь фикстуры: " + path);
+        }
+        write(path, content);
+      }
       for (const file of globSync("**/*.*", { cwd: source }).sort()) {
         if (file === "metadata.json" || file.endsWith(".tmp")) {
           continue;

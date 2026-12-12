@@ -1,4 +1,4 @@
-import type { CatalogSection } from "../model.ts";
+import { frameId, type CatalogSection } from "../model.ts";
 
 export function catalogStates(sections: CatalogSection[]) {
   return sections.flatMap((section) =>
@@ -31,3 +31,18 @@ export function catalogStates(sections: CatalogSection[]) {
 }
 
 export type CatalogState = ReturnType<typeof catalogStates>[number];
+
+export function stableStateId(
+  state: Pick<CatalogState, "item" | "file" | "values">,
+) {
+  const { item, file, values } = state;
+  const frame = frameId(file);
+  if (frame) {
+    return frame;
+  }
+  // У опубликованного HTML есть имя артефакта и ключ состояния. У локального
+  // черновика до публикации доступен только его путь.
+  return item.id.startsWith("published/")
+    ? item.id + "/" + (values.join("/") || "default")
+    : file;
+}

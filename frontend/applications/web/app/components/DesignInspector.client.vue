@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   createFeedbackClient,
+  feedbackSource,
   type FeedbackContext,
 } from "@starter/design-catalog/feedback";
 import { designScreenshot } from "@starter/design-catalog/screenshot";
@@ -96,6 +97,7 @@ function restoreDraft() {
     const saved = sessionStorage.getItem(storageKey);
     if (saved) {
       const restored = JSON.parse(saved) as Draft;
+      restored.context.url = feedbackSource(restored.context.url);
       draft.value = restored;
       if (restored.screenshotData) {
         const raw = atob(restored.screenshotData.split(",")[1] ?? "");
@@ -238,7 +240,7 @@ async function beginFeedback(
         ? focused
         : target;
   const context: Draft["context"] = {
-    url: window.location.href,
+    url: feedbackSource(window.location.href),
     appBuildId: feedback.appBuildId,
     screen: screen.value,
     state: screen.value.split("/").at(-1),

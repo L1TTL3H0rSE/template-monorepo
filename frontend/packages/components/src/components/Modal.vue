@@ -136,7 +136,7 @@ watch(
         <header v-if="props.title || $slots.header" class="modal__header">
           <div :id="titleId">
             <slot name="header">
-              <h4 class="modal__title">{{ props.title }}</h4>
+              <h2 class="modal__title">{{ props.title }}</h2>
             </slot>
           </div>
           <button
@@ -189,6 +189,9 @@ watch(
 
   &__window {
     position: relative;
+    // У HTML-диалога и окна во Vue должна совпадать граница отрисовки
+    // содержимого, в том числе при центрировании на половине пикселя.
+    contain: paint;
     display: flex;
     flex-direction: column;
     gap: var(--spacing-06);

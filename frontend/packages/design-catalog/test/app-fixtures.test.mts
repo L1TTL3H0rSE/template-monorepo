@@ -57,6 +57,17 @@ test("Nuxt добавляет только явные dev-маршруты; ар
     [frame]: "/local/__opendesign-fixtures/" + frame,
   });
   assert.deepEqual(appFixtureUrls([frame]), { [frame]: null });
+
+  writeFileSync(
+    join(fixtures, "nuxt.json"),
+    JSON.stringify({
+      [frame]: { runtime: "route", page: "Demo.vue" },
+    }),
+  );
+  routes.length = 0;
+  await openDesignModule(undefined, nuxt as unknown as Nuxt);
+  assert.deepEqual(routes[0]?.meta, { layout: false, designFixture: frame });
+  assert.equal(readAppFixtures(app)[0]?.native, true);
 });
 
 test("список Nuxt-фикстур ограничен Vue-файлами приложения", (t) => {
@@ -74,6 +85,24 @@ test("список Nuxt-фикстур ограничен Vue-файлами п�
   writeFileSync(join(root, "Outside.vue"), "<template><main /></template>");
   writeFileSync(manifest, JSON.stringify({ [frame]: "../../Outside.vue" }));
   assert.throws(() => readAppFixtures(root), /внутри design\/fixtures/u);
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      [frame]: { runtime: "route", page: "../../Outside.vue" },
+    }),
+  );
+  assert.throws(() => readAppFixtures(root), /внутри design\/fixtures/u);
+  writeFileSync(
+    manifest,
+    JSON.stringify({
+      [frame]: {
+        runtime: "route",
+        page: "Demo.vue",
+        url: "https://example.test",
+      },
+    }),
+  );
+  assert.throws(() => readAppFixtures(root), /Недопустимый ID/u);
   writeFileSync(manifest, JSON.stringify({ "../showcase": "Demo.vue" }));
   assert.throws(() => readAppFixtures(root), /Недопустимый ID/u);
 });

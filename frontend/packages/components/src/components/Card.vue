@@ -22,7 +22,7 @@ const props = withDefaults(defineProps<CardProps>(), {
   <section class="card" :variant="props.variant" :padding="props.padding">
     <header v-if="props.title || $slots.header" class="card__header">
       <slot name="header">
-        <h5 class="card__title">{{ props.title }}</h5>
+        <h2 class="card__title">{{ props.title }}</h2>
       </slot>
     </header>
 

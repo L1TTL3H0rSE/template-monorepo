@@ -18,10 +18,10 @@
     <section class="card" variant="outlined" padding="compact">
       <div class="card__body">
         <div class="character-card__item">
-          <span class="avatar" size="large" aria-hidden="true"><span class="avatar__fallback">ЭП</span></span>
+          <span class="avatar" size="large" aria-hidden="true"><span class="avatar__fallback"></span></span>
           <div class="character-card__meta">
-            <h5 class="character-card__name"><a href="../../../opendesign-build/frame.html?frame=screens%2Fcharacter-profile%2Fview&amp;fixture=11111111-1111-1111-1111-111111111111">Эйра Полуночная</a></h5>
-            <span class="badge" tone="success" subtle>Опубликован</span>
+            <h2 class="character-card__name type-h-5"><a href="../../../opendesign-build/frame.html?frame=screens%2Fcharacter-profile%2Fview"></a></h2>
+            <span class="badge" subtle></span>
           </div>
         </div>
       </div>
@@ -31,7 +31,18 @@
     </section>
     <p role="status" hidden></p>
   </main>
+  <script src="../../../design-system/fixtures/characters.js"></script>
   <script>
+    const { records, badges } = globalThis.designFixtures.characters;
+    const { id, name, status } = records[0];
+    const link = document.querySelector(".character-card__name a");
+    link.textContent = name;
+    link.href += "&fixture=" + encodeURIComponent(id);
+    document.querySelector(".avatar__fallback").textContent = name.trim().split(/\s+/u)
+      .slice(0, 2).map((part) => part[0].toUpperCase()).join("");
+    const badge = document.querySelector(".badge");
+    badge.textContent = badges[status].label;
+    badge.setAttribute("tone", badges[status].tone);
     document.querySelector(".card__footer button").addEventListener("click", () => {
       document.querySelector(".card").remove();
       const status = document.querySelector("[role=status]");

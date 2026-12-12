@@ -1,11 +1,11 @@
 // Макет работает и с диска. Все данные принадлежат этой вкладке.
-const records = [
-  { id: "11111111-1111-1111-1111-111111111111", name: "Эйра Полуночная", status: "Опубликован", tone: "success" },
-  { id: "22222222-2222-2222-2222-222222222222", name: "Каспиан Верт", status: "Черновик", tone: "warning" },
-  { id: "33333333-3333-3333-3333-333333333333", name: "Морвен из Пепельной Гряды", status: "В архиве", tone: "neutral" },
-];
+const { records: examples, badges, search: searchTerm } = globalThis.designFixtures.characters;
+const records = examples.map(({ id, name, status }) => ({
+  id, name, status: badges[status].label, tone: badges[status].tone,
+}));
 const params = new URLSearchParams(location.search);
 const scenario = params.get("state") ?? "list";
+document.documentElement.dataset.designEntry = scenario;
 const dialogModes = ["create-failed", "invalid-long", "invalid", "saving", "create"];
 const dialogMode = dialogModes.find((mode) => scenario.endsWith("-" + mode));
 const list = dialogMode ? scenario.slice(0, -dialogMode.length - 1) : scenario;
@@ -34,7 +34,7 @@ if (hasSnapshot) page = snapshotPage;
 let nextId = 1;
 let submitting = false;
 if (["empty", "error", "loading"].includes(list)) records.length = 0;
-search.value = list === "search-results" ? "Кас" : list === "no-results" ? "Нет совпадений" : "";
+search.value = list === "search-results" ? searchTerm : list === "no-results" ? "Нет совпадений" : "";
 
 function busy(button, value) {
   button.disabled = value;

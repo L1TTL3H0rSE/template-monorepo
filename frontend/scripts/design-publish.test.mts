@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -71,9 +72,33 @@ test("выбранный вариант попадает в меню, поиск
       `## Задача\nПилот\n## Варианты\n${entry}\n## Выбранный вариант\n${entry}\n## Причина выбора\nСохраняет контекст\n## Версия\nv1\n## Открытые вопросы\nНет.\n`,
     );
   }
-  assert.throws(() => publishDesign(frontend, args), /DECISION.md/);
+  assert.throws(
+    () => publishDesign(frontend, args),
+    /Для публикации нужен .*orders[/\\]DECISION\.md.*причину выбора/u,
+  );
   decide(dir, "index.html");
-  publishDesign(frontend, args);
+  const initial = readFileSync(manifest, "utf8");
+  const plan = JSON.parse(publishDesign(frontend, [...args, "--dry-run"]));
+  assert.match(plan.expected, /^[a-f0-9]{64}$/u);
+  assert.match(plan.diff, /\+.*"orders"/u);
+  assert.equal(readFileSync(manifest, "utf8"), initial);
+  assert.equal(existsSync(data), false);
+  const apply = () =>
+    publishDesign(frontend, [...args, "--expected", plan.expected]);
+  writeFileSync(join(dir, "index.html"), "новый макет");
+  assert.throws(apply, /Подготовьте новый diff/u);
+  assert.equal(readFileSync(join(dir, "index.html"), "utf8"), "новый макет");
+  writeFileSync(join(dir, "index.html"), "index.html");
+  writeFileSync(manifest, initial + "\n");
+  assert.throws(apply, /Подготовьте новый diff/u);
+  assert.equal(readFileSync(manifest, "utf8"), initial + "\n");
+  writeFileSync(manifest, initial);
+  // Сбой второй записи возвращает исходный манифест и не блокирует повтор.
+  mkdirSync(data);
+  assert.throws(apply);
+  assert.equal(readFileSync(manifest, "utf8"), initial);
+  rmSync(data, { recursive: true });
+  apply();
   const before = readFileSync(manifest, "utf8");
   publishDesign(frontend, args);
   assert.equal(readFileSync(manifest, "utf8"), before);

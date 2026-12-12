@@ -6,6 +6,7 @@ import { babelParse, parse } from "vue/compiler-sfc";
 import type { CatalogState } from "../catalog/states.ts";
 import { discoverFrameEntries, type SourceRoot } from "../discover.mts";
 import { frameId, type CatalogItem, type FrameGroup } from "../model.ts";
+import { componentsPath } from "../workspace-config.mts";
 
 export function importsOf(file: string, source: string) {
   const { descriptor, errors } = parse(source, { filename: file });
@@ -38,14 +39,15 @@ export function importsOf(file: string, source: string) {
 }
 
 export function frameSources(root: string, app?: string) {
+  const components = componentsPath(root);
   const applications = globSync("applications/" + (app ?? "*"), { cwd: root });
   const roots = [
-    "packages/components/design/frames",
+    join(components, "design/frames"),
     ...applications.map((directory) => join(directory, "design/frames")),
   ];
   const sources: SourceRoot[] = [
     {
-      directory: resolve(root, "packages/components/src/components"),
+      directory: resolve(root, components, "src/components"),
       section: "components",
       primitive: true,
     },
@@ -94,7 +96,7 @@ export function usageIndex(
     ],
     { cwd: root },
   ).sort();
-  const components = join(root, "packages/components");
+  const components = join(root, componentsPath(root));
   const packageName: string = JSON.parse(
     readFileSync(join(components, "package.json"), "utf8"),
   ).name;

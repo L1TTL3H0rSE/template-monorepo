@@ -286,9 +286,6 @@ importers:
       vue:
         specifier: 'catalog:'
         version: 3.5.41(typescript@5.9.3)
-      vue-component-meta:
-        specifier: 'catalog:'
-        version: 3.3.14(typescript@5.9.3)
       vue-tsc:
         specifier: 'catalog:'
         version: 3.3.10(typescript@5.9.3)
@@ -350,6 +347,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
+      vue-component-meta:
+        specifier: 'catalog:'
+        version: 3.3.14(typescript@5.9.3)
       vue-tsc:
         specifier: 'catalog:'
         version: 3.3.10(typescript@5.9.3)

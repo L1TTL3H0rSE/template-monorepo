@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useEventListener } from "@vueuse/core";
-import { appFixtures } from "virtual:design-metadata";
+import { appFixtures, appRoutes } from "virtual:design-metadata";
 import {
   computed,
   defineAsyncComponent,
@@ -16,12 +16,15 @@ import {
 import { isolatedArtifactHref } from "../artifact-preview";
 import AppFixturePreview from "./AppFixturePreview.vue";
 import { archivedArtifacts } from "./archivedArtifacts";
+import type { BoardItem } from "./board";
 import { describeObservation } from "../scenarioObservation";
+import { scenarioCheckpoint } from "../scenarios";
 import CatalogCoverage from "./CatalogCoverage.vue";
 import CatalogFeedback from "./CatalogFeedback.vue";
 import CatalogPlayground from "./CatalogPlayground.vue";
 import CatalogSearch from "./CatalogSearch.vue";
 import CatalogViewport from "./CatalogViewport.vue";
+import CatalogWorkbench from "./CatalogWorkbench.vue";
 import ComparisonLab, { type ComparisonSource } from "./ComparisonLab.vue";
 import { figmaUrl } from "../figma";
 import ViewportControls from "./ViewportControls.vue";
@@ -33,10 +36,11 @@ import {
   type CatalogItem,
   type CatalogSection,
 } from "../model";
-import { resolveSize, type Viewports } from "../viewports";
-import { catalogStates, type CatalogState } from "./states";
+import { exactSize, resolveSize, type Viewports } from "../viewports";
+import { catalogStates, stableStateId, type CatalogState } from "./states";
 import type { AuditResult, AuditSelection } from "../accessibility.mts";
-import { requestDesignAudit } from "../auditRequest";
+import { requestDesignAudit, requestDesignTimeline } from "../auditRequest";
+import type { TimelineResult } from "../timeline.mts";
 import { designEditorFileUrl, isArtifactHtmlPath } from "../urls";
 
 const props = defineProps<{
@@ -48,15 +52,31 @@ const props = defineProps<{
   feedbackBase?: string;
 }>();
 
+const StateHistory = defineAsyncComponent(() => import("./StateHistory.vue"));
 const CatalogCreateState = __DESIGN_DEV__
   ? defineAsyncComponent(() => import("./CatalogCreateState.vue"))
   : undefined;
+const CatalogTask = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./CatalogTask.vue"))
+  : undefined;
+const CatalogTokens = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./CatalogTokens.vue"))
+  : undefined;
+const taskOpen = ref(false);
+const taskCard = shallowRef<BoardItem>();
 const ScenarioRecorder = __DESIGN_DEV__
   ? defineAsyncComponent(() => import("./ScenarioRecorder.vue"))
+  : undefined;
+const ElementInspector = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./ElementInspector.vue"))
+  : undefined;
+const ScenarioTimeline = __DESIGN_DEV__
+  ? defineAsyncComponent(() => import("./ScenarioTimeline.vue"))
   : undefined;
 const states = catalogStates(props.sections);
 const paired = states.filter((state) => state.artifact);
 const actual = ref(false);
+const settingsOpen = ref(false);
 
 const revision = location.pathname.match(
   /\/rev\/([0-9a-f]{64})\/opendesign-build\/index\.html$/u,
@@ -66,6 +86,8 @@ const publishedRoot = revision
   : undefined;
 const initial = stateFromLocation();
 const host = useTemplateRef("previewHost");
+const libraryItems = useTemplateRef("libraryItems");
+const checksHost = useTemplateRef("checksHost");
 const experimentHost = useTemplateRef("experimentHost");
 const frameLink = useTemplateRef("frameLink");
 
@@ -84,29 +106,50 @@ const values = ref([...initial.state.values]);
 const showArtifact = ref(initial.showArtifact);
 const compare = ref(initial.compare);
 const device = ref(initial.device);
+const profileId = ref(initial.profile);
 const appOpen = ref(initial.application);
+const element = ref(initial.element);
 
 const experiment = shallowRef<ComparisonSource[]>();
 
 const artifactRevision = ref(0);
 const audit = shallowRef<AuditResult>();
+const timeline = shallowRef<TimelineResult>();
+const timing = ref(false);
 const auditError = ref("");
 const checks = ref<Record<string, string>>({});
 const auditing = ref(false);
+const comparisonScenarioSide = ref<AuditSelection["side"]>("vue");
 let auditController: AbortController | undefined;
-let auditSelection = 0;
+const replayTitles = {
+  assertion: "Сценарий пройден",
+  smoke: "Действия выполнены без проверки результата",
+  recording: "Черновик воспроизведён",
+};
 
 const variants = ref(new Map<string, string>());
 
+const profile = computed(() =>
+  props.viewports.profiles?.find((p) => p.id === profileId.value),
+);
 const viewport = computed(() => {
   const { width, height } = resolveSize(props.viewports, device.value)!;
-  return { width, height, actual: actual.value };
+  return { width, height, actual: actual.value, profile: profile.value };
 });
 
 const key = computed(() => values.value.join("/"));
 const implementation = computed(() => item.value.frames[key.value]!);
 const appFrame = computed(() => frameId(implementation.value) ?? "");
 const hasFixture = computed(() => Object.hasOwn(appFixtures, appFrame.value));
+const hasRoute = computed(() => appRoutes.includes(appFrame.value));
+const routeAvailable = computed(
+  () => hasRoute.value && !!appFixtures[appFrame.value],
+);
+const nativeOpen = computed(() => appOpen.value && routeAvailable.value);
+const routeSelection = computed(() => ({
+  fixture: fixture.value,
+  element: element.value,
+}));
 
 const targets = computed(() => item.value.artifactTargets?.[key.value]);
 const variant = computed({
@@ -208,7 +251,9 @@ const artifactFrame = computed(() => {
   }
   return url.href;
 });
-const comparing = computed(() => compare.value && !!artifactFrame.value);
+const comparing = computed(
+  () => !nativeOpen.value && compare.value && !!artifactFrame.value,
+);
 const archivedMissing = computed(() =>
   archivedArtifact.value
     ? "В архивном HTML нет выбранной фикстуры. Показан Vue текущей ревизии."
@@ -297,58 +342,143 @@ const frame = computed(() =>
     ? artifactFrame.value
     : vueFrame.value,
 );
-const auditSide = computed(() =>
-  (showArtifact.value && artifactFrame.value) || !frameId(implementation.value)
+const auditSide = computed<AuditSelection["side"]>(() => {
+  if (nativeOpen.value) {
+    return "nuxt";
+  }
+  return (showArtifact.value && artifactFrame.value) ||
+    !frameId(implementation.value)
     ? "html"
-    : "vue",
+    : "vue";
+});
+const scenarioSide = computed(() =>
+  comparing.value ? comparisonScenarioSide.value : auditSide.value,
 );
+const scenarioFlows = computed(() =>
+  (item.value.scenarios?.[key.value] ?? []).map((flow) => ({
+    ...flow,
+    checkpointOnly: scenarioSide.value === "html" && !flow.htmlReplay,
+  })),
+);
+
+function openElementTask(marker: string) {
+  taskCard.value = undefined;
+  element.value = marker;
+  taskOpen.value = true;
+  void nextTick(() =>
+    document
+      .getElementById("design-task")
+      ?.scrollIntoView({ block: "nearest" }),
+  );
+}
+function openBoardTask(card: BoardItem) {
+  const state = states.find(
+    (s) => stableStateId(s) === card.id || s.file === card.id,
+  );
+  if (!development || !state || card.revision) {
+    return;
+  }
+  select(state.section, state.item, state.values, card.side === "html");
+  reference.value = undefined;
+  compare.value = false;
+  profileId.value = card.profile ?? "";
+  device.value = exactSize(card);
+  fixture.value = card.fixture;
+  variant.value = card.variant;
+  taskCard.value = card;
+  taskOpen.value = true;
+  void nextTick(() => frameLink.value?.scrollIntoView({ block: "start" }));
+}
 
 function previewSource(file: string, linked: boolean) {
   return linked && __DESIGN_ARTIFACT_ORIGIN__
     ? isolatedArtifactHref(__DESIGN_ARTIFACT_ORIGIN__, file)
     : new URL(props.projectRoot + file, document.baseURI).href;
 }
-function stepLink(id: string) {
+function stepLink(id: string, fixture?: string, variant?: string) {
   const match = states.find((s) => frameId(s.file) === id && s.artifact);
   if (!match) {
     return;
   }
   const url = new URL(location.href);
-  url.hash = new URLSearchParams({
+  const params = new URLSearchParams({
     frame: id,
     side: "html",
     device: device.value,
-  }).toString();
+  });
+  if (profileId.value) {
+    params.set("profile", profileId.value);
+  }
+  if (fixture) {
+    params.set("fixture", fixture);
+  }
+  if (variant) {
+    params.set("variant", variant);
+  }
+  url.hash = params.toString();
   return url.href;
+}
+
+function jumpTo(section: HTMLElement | null) {
+  section?.focus({ preventScroll: true });
+  section?.scrollIntoView({ block: "start" });
+}
+
+function cancelAudit() {
+  auditController?.abort();
+  auditController = undefined;
+  auditing.value = false;
 }
 
 async function checkAccessibility(
   side: AuditSelection["side"],
   scenario?: string,
   through?: number,
+  transition = false,
 ) {
+  if (auditController) {
+    return;
+  }
+  if (profileId.value && !profile.value) {
+    auditError.value = "Для проверки выберите доступный профиль.";
+    return;
+  }
   const controller = new AbortController();
-  const selection = auditSelection;
   auditController = controller;
   auditing.value = true;
+  timing.value = transition;
+  timeline.value = undefined;
   audit.value = undefined;
   auditError.value = "";
   try {
+    const selection = {
+      id: frameId(implementation.value) ?? implementation.value,
+      device: device.value,
+      profile: profile.value?.id,
+      variant: target.value?.id,
+      fixture: fixture.value,
+    };
+    if (transition && scenario) {
+      const result = await requestDesignTimeline(
+        document.baseURI,
+        { ...selection, scenario },
+        controller.signal,
+      );
+      if (auditController === controller) {
+        timeline.value = result;
+      }
+      return;
+    }
     const result = await requestDesignAudit(
       document.baseURI,
-      {
-        id: frameId(implementation.value) ?? implementation.value,
-        side,
-        device: device.value,
-        scenario,
-        through,
-        variant: side === "html" ? target.value?.id : undefined,
-        fixture: fixture.value,
-      },
+      { ...selection, side, scenario, through },
       controller.signal,
     );
-    if (!controller.signal.aborted && selection === auditSelection) {
+    if (auditController === controller) {
       audit.value = result;
+      if (result.checkpoint) {
+        return;
+      }
       checks.value[
         JSON.stringify([
           appFrame.value || implementation.value,
@@ -358,28 +488,45 @@ async function checkAccessibility(
       ] =
         result.violations.length || result.scenarioResult?.passed === false
           ? "Ошибка"
-          : "Пройдена · " + side;
+          : (result.scenarioResult
+              ? replayTitles[result.scenarioResult.kind]
+              : "Доступность проверена") +
+            " · " +
+            side;
     }
   } catch (error) {
-    if (!controller.signal.aborted && selection === auditSelection) {
+    if (auditController === controller) {
       auditError.value = error instanceof Error ? error.message : String(error);
     }
   } finally {
-    auditing.value = false;
+    if (auditController === controller) {
+      auditController = undefined;
+      auditing.value = false;
+    }
   }
 }
 
 variant.value = initial.variant;
 if (development) {
   watch(
-    [implementation, comparing, auditSide, fixture, device, variant],
+    [
+      implementation,
+      comparing,
+      auditSide,
+      scenarioSide,
+      fixture,
+      device,
+      profileId,
+      variant,
+    ],
     () => {
-      auditSelection++;
+      cancelAudit();
       audit.value = undefined;
+      timeline.value = undefined;
       auditError.value = "";
     },
   );
-  onScopeDispose(() => auditController?.abort());
+  onScopeDispose(cancelAudit);
 }
 
 function defaults(item: CatalogItem) {
@@ -401,13 +548,15 @@ function stateFromLocation() {
   const file = params.get("frame");
   const match =
     states.find(
-      (entry) => entry.file === file || frameId(entry.file) === file,
+      (entry) => entry.file === file || stableStateId(entry) === file,
     ) ??
     states.find(
       (entry) => entry.artifact === file || entry.legacyArtifact === file,
     );
   const state = match ?? states[0]!;
-  const fixture = params.get("fixture") ?? undefined;
+  const profile = params.get("profile") ?? "";
+  const configured = props.viewports.profiles?.find((p) => p.id === profile);
+  const fixture = params.get("fixture") ?? configured?.fixture;
   const reference = archivedRevision(params.get("reference"));
   const paired = Boolean(
     reference ||
@@ -419,7 +568,7 @@ function stateFromLocation() {
         params.get("variant") ?? undefined,
       )),
   );
-  const requestedDevice = params.get("device");
+  const requestedDevice = params.get("device") ?? configured?.device;
   const device =
     requestedDevice && resolveSize(props.viewports, requestedDevice)
       ? requestedDevice
@@ -427,8 +576,10 @@ function stateFromLocation() {
         (window.innerWidth <= props.viewports.compact ? "mobile" : "desktop"));
   return {
     state,
+    profile,
     variant: params.get("variant") ?? undefined,
     application: params.get("runtime") === "nuxt",
+    element: params.get("element") ?? undefined,
     missing: file !== null && !match ? file : null,
     showArtifact: Boolean(
       paired &&
@@ -447,6 +598,16 @@ function stateFromLocation() {
     reference,
     device,
   } as const;
+}
+function chooseProfile(id: string) {
+  const previous = profile.value;
+  profileId.value = id;
+  if (profile.value?.device) {
+    device.value = profile.value.device;
+  }
+  if (profile.value?.fixture || previous?.fixture === fixture.value) {
+    fixture.value = profile.value?.fixture;
+  }
 }
 
 function chooseReference(value: string) {
@@ -503,6 +664,9 @@ function select(
   nextArtifact = false,
 ) {
   missingFrame.value = null;
+  taskCard.value = undefined;
+  appOpen.value = false;
+  element.value = undefined;
   fixture.value = undefined;
   section.value = nextSection;
   item.value = nextItem;
@@ -511,6 +675,7 @@ function select(
 }
 
 function showVersion(asArtifact: boolean) {
+  appOpen.value = false;
   compare.value = false;
   showArtifact.value = asArtifact;
 }
@@ -582,6 +747,29 @@ onMounted(async () => {
   }
 });
 
+// На телефоне список горизонтальный. Переход из поиска не должен увозить
+// страницу по вертикали или оставлять выбранный экран за краем списка.
+watch(
+  [libraryItems, item],
+  ([list]) => {
+    if (!list || list.scrollWidth <= list.clientWidth) {
+      return;
+    }
+    const active = list.querySelector('[aria-pressed="true"]');
+    if (!active) {
+      return;
+    }
+    const area = list.getBoundingClientRect();
+    const current = active.getBoundingClientRect();
+    if (current.left < area.left || current.width > area.width) {
+      list.scrollLeft += current.left - area.left;
+    } else if (current.right > area.right) {
+      list.scrollLeft += current.right - area.right;
+    }
+  },
+  { flush: "post" },
+);
+
 watch([artifact, reference], ([path, archive]) => {
   if (!archive && !path) {
     showArtifact.value = false;
@@ -641,7 +829,9 @@ if (window.self === window.top) {
     );
     compare.value = location.compare;
     device.value = location.device;
+    profileId.value = location.profile;
     appOpen.value = location.application;
+    element.value = location.element;
     mode.value = location.mode;
     fixture.value = location.fixture;
     if (location.variant) {
@@ -662,30 +852,54 @@ if (window.self === window.top) {
       showArtifact,
       variant,
       appOpen,
+      element,
+      profileId,
     ],
-    ([selected, comparing, size, missing, layout, selectedFixture]) => {
+    ([, comparing, size, missing, layout, selectedFixture]) => {
       if (missing !== null) {
         return;
       }
       const params = new URLSearchParams(location.hash.slice(1));
-      const id = frameId(implementation.value) ?? selected;
+      const id = stableStateId({
+        file: implementation.value,
+        item: item.value,
+        values: values.value,
+      });
       const previous = params.get("frame");
-      if (previous && (frameId(previous) ?? previous) !== id) {
+      if (
+        previous &&
+        previous !== implementation.value &&
+        (frameId(previous) ?? previous) !== id
+      ) {
         params.delete("thread");
       }
       params.set("frame", id);
       params.set("device", size);
+      if (profileId.value) {
+        params.set("profile", profileId.value);
+      } else {
+        params.delete("profile");
+      }
       if (appOpen.value && hasFixture.value) {
         params.set("runtime", "nuxt");
       } else {
         params.delete("runtime");
+      }
+      if (element.value) {
+        params.set("element", element.value);
+      } else {
+        params.delete("element");
       }
       if (target.value) {
         params.set("variant", target.value.id);
       } else {
         params.delete("variant");
       }
-      if (!comparing && (artifactFrame.value || reference.value)) {
+      if (
+        !nativeOpen.value &&
+        !comparing &&
+        (artifactFrame.value || reference.value)
+      ) {
         params.set("side", showArtifact.value ? "html" : "vue");
       } else {
         params.delete("side");
@@ -765,40 +979,69 @@ if (window.self === window.top) {
     <p>
       <code>{{ missingFrame }}</code>
     </p>
+    <StateHistory
+      v-if="revision && publishedRoot"
+      :key="missingFrame"
+      :root="publishedRoot"
+      :revision="revision"
+      :missing="missingFrame"
+      :states="states"
+    />
     <button type="button" @click="select(sections[0]!)">
       Перейти в каталог
     </button>
   </main>
-  <nav v-else class="sections" aria-label="Разделы витрины">
-    <button
-      v-for="entry in sections"
-      :key="entry.id"
-      type="button"
-      :aria-pressed="section.id === entry.id"
-      @click="select(entry)"
-    >
-      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-        <template v-if="entry.id === 'screens'">
-          <rect x="3" y="4" width="14" height="10" rx="1.5" />
-          <path d="M7 17h6m-3-3v3" />
-        </template>
-        <template v-else-if="entry.id === 'components'">
-          <path d="m10 2 8 8-8 8-8-8 8-8Z" />
-          <path d="M2 10h16M10 2v16" />
-        </template>
-        <template v-else-if="entry.id === 'tokens'">
-          <circle cx="7" cy="7" r="3" />
-          <circle cx="13" cy="7" r="3" />
-          <circle cx="10" cy="13" r="3" />
-        </template>
-        <template v-else>
-          <rect x="3" y="3" width="14" height="14" rx="2" />
-          <path d="m8 7 5 3-5 3V7Z" />
-        </template>
-      </svg>
-      {{ entry.title }}
-    </button>
-  </nav>
+  <div v-else class="catalog-tools">
+    <nav class="sections" aria-label="Разделы витрины">
+      <button
+        v-for="entry in sections"
+        :key="entry.id"
+        type="button"
+        :aria-pressed="section.id === entry.id"
+        @click="select(entry)"
+      >
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <template v-if="entry.id === 'screens'">
+            <rect x="3" y="4" width="14" height="10" rx="1.5" />
+            <path d="M7 17h6m-3-3v3" />
+          </template>
+          <template v-else-if="entry.id === 'components'">
+            <path d="m10 2 8 8-8 8-8-8 8-8Z" />
+            <path d="M2 10h16M10 2v16" />
+          </template>
+          <template v-else-if="entry.id === 'tokens'">
+            <circle cx="7" cy="7" r="3" />
+            <circle cx="13" cy="7" r="3" />
+            <circle cx="10" cy="13" r="3" />
+          </template>
+          <template v-else>
+            <rect x="3" y="3" width="14" height="14" rx="2" />
+            <path d="m8 7 5 3-5 3V7Z" />
+          </template>
+        </svg>
+        {{ entry.title }}
+      </button>
+    </nav>
+    <CatalogWorkbench
+      :id="appFrame || implementation"
+      :title="item.title"
+      :source="baseArtifact ?? implementation"
+      :states="states"
+      :reference="reference"
+      :fixture="fixture"
+      :variant="target?.id ?? variant"
+      :has-vue="!!appFrame"
+      :can-compare="!!artifactFrame"
+      :project-root="projectRoot"
+      :width="viewport.width"
+      :height="viewport.height"
+      :profile="profileId || undefined"
+      :viewports="viewports"
+      :revision="revision"
+      :published-root="publishedRoot"
+      @task="openBoardTask"
+    />
+  </div>
   <div
     v-if="missingFrame === null"
     class="workspace"
@@ -806,16 +1049,19 @@ if (window.self === window.top) {
   >
     <nav class="library" aria-labelledby="library-title">
       <h2 id="library-title">{{ section.title }}</h2>
-      <div id="catalog-items">
-        <button
-          v-for="entry in section.items"
-          :key="entry.id"
-          type="button"
-          :aria-pressed="item.id === entry.id"
-          @click="select(section, entry)"
-        >
-          {{ entry.title }}
-        </button>
+      <div id="catalog-items" ref="libraryItems">
+        <template v-for="(entry, index) in section.items" :key="entry.id">
+          <h3 v-if="entry.automatic && !section.items[index - 1]?.automatic">
+            Без именованных состояний
+          </h3>
+          <button
+            type="button"
+            :aria-pressed="item.id === entry.id"
+            @click="select(section, entry)"
+          >
+            {{ entry.title }}
+          </button>
+        </template>
         <a
           v-for="link in section.links"
           :key="link.href"
@@ -841,12 +1087,30 @@ if (window.self === window.top) {
           <h2 id="frame-title">{{ item.title }}</h2>
           <p v-if="item.description">{{ item.description }}</p>
         </div>
-        <div v-if="!comparing" class="frame-actions">
-          <a id="frame-link" ref="frameLink" class="open-frame" :href="frame"
+        <div
+          v-if="development || (!comparing && !nativeOpen)"
+          class="frame-actions"
+        >
+          <button
+            v-if="development"
+            type="button"
+            class="open-frame"
+            :aria-expanded="taskOpen"
+            :aria-controls="taskOpen ? 'design-task' : undefined"
+            @click="taskOpen = !taskOpen"
+          >
+            Задача агенту
+          </button>
+          <a
+            v-if="!comparing && !nativeOpen"
+            id="frame-link"
+            ref="frameLink"
+            class="open-frame"
+            :href="frame"
             >Открыть фрейм</a
           >
           <a
-            v-if="editorUrl"
+            v-if="!comparing && !nativeOpen && editorUrl"
             class="open-frame"
             :href="editorUrl"
             :target="embedded ? undefined : '_blank'"
@@ -855,6 +1119,21 @@ if (window.self === window.top) {
           >
         </div>
       </header>
+      <CatalogTask
+        v-if="development && taskOpen"
+        :frame="appFrame || implementation"
+        :title="item.title"
+        :device="device"
+        :profile="profileId || undefined"
+        :fixture="fixture"
+        :variant="target?.id ?? variant"
+        :nuxt="nativeOpen"
+        :board="taskCard"
+        :element="element"
+        :revision="reference"
+        :scenarios="item.scenarios?.[key]"
+        @detach="taskCard = undefined"
+      />
       <div v-if="item.controls.length" class="detail__controls">
         <label v-for="(control, index) in item.controls" :key="control.label">
           {{ control.label }}
@@ -887,7 +1166,7 @@ if (window.self === window.top) {
           Сравнить на эталонных данных
         </button>
       </p>
-      <div ref="previewHost" class="preview">
+      <div ref="previewHost" class="preview" tabindex="-1">
         <div class="preview__bar">
           <span class="preview__caption">
             <span class="preview__indicator" aria-hidden="true"></span>
@@ -896,34 +1175,65 @@ if (window.self === window.top) {
             >
           </span>
           <div
-            v-if="artifactFrame"
+            v-if="artifactFrame || hasRoute"
             class="preview__versions"
             role="group"
             aria-label="Версия состояния"
           >
             <button
               type="button"
-              :aria-pressed="!compare && !showArtifact"
+              :aria-pressed="!nativeOpen && !compare && !showArtifact"
               @click="showVersion(false)"
             >
               Vue · Реализация
             </button>
             <button
+              v-if="artifactFrame"
               type="button"
-              :aria-pressed="!compare && showArtifact"
+              :aria-pressed="!nativeOpen && !compare && showArtifact"
               @click="showVersion(true)"
             >
               HTML · Артефакт
             </button>
             <button
+              v-if="routeAvailable"
               type="button"
-              :aria-pressed="compare"
-              @click="compare = true"
+              :aria-pressed="nativeOpen"
+              @click="
+                showVersion(false);
+                appOpen = true;
+              "
+            >
+              Nuxt · Маршрут
+            </button>
+            <button
+              v-if="artifactFrame"
+              type="button"
+              :aria-pressed="comparing"
+              @click="
+                appOpen = false;
+                compare = true;
+              "
             >
               Сравнить
             </button>
           </div>
+          <button
+            v-if="development"
+            type="button"
+            class="preview__jump"
+            @click="jumpTo(checksHost)"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="m3 6 2 2 4-4M3 16l2 2 4-4M13 6h8m-8 10h8" />
+            </svg>
+            Проверки
+          </button>
         </div>
+        <p v-if="nativeOpen" class="preview__notice">
+          В приложении работают маршруты, макет страницы и хранилище Nuxt.
+          Данные тестовые. Запросов к серверу приложения нет.
+        </p>
         <div
           v-if="
             revision &&
@@ -994,166 +1304,101 @@ if (window.self === window.top) {
             Сбросить макет
           </button>
         </div>
-        <ViewportControls
-          v-model="device"
-          v-model:actual="actual"
-          :sizes="viewports"
-        />
-        <div v-if="comparing" class="preview__devices">
-          <label
-            >Сравнение
-            <select v-model="mode">
-              <option value="side">Рядом</option>
-              <option value="overlay">Наложение</option>
-              <option value="wipe">Шторка</option>
-            </select></label
-          >
-          <label v-if="mode !== 'side'"
-            >{{ mode === "wipe" ? "Положение шторки" : "Прозрачность Vue" }}
-            <input v-model.number="blend" type="range" min="0" max="100" />
-            {{ blend }}%</label
-          >
-        </div>
-        <div v-if="development" class="preview__devices">
-          <button
-            v-if="!comparing"
-            type="button"
-            :disabled="auditing"
-            @click="checkAccessibility(auditSide)"
-          >
-            Проверить доступность
-          </button>
-          <template v-else>
-            <button
-              type="button"
-              :disabled="auditing"
-              @click="checkAccessibility('html')"
-            >
-              Проверить доступность HTML
-            </button>
-            <button
-              type="button"
-              :disabled="auditing"
-              @click="checkAccessibility('vue')"
-            >
-              Проверить доступность Vue
-            </button>
-          </template>
-        </div>
-        <template
-          v-if="
-            development &&
-            frameId(implementation) &&
-            (comparing || !showArtifact)
-          "
+        <button
+          class="preview__settings-toggle"
+          type="button"
+          aria-controls="preview-settings"
+          :aria-expanded="settingsOpen"
+          @click="settingsOpen = !settingsOpen"
         >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <path d="M4 7h3m5 0h8M4 17h8m5 0h3" />
+            <circle cx="9.5" cy="7" r="2.5" />
+            <circle cx="14.5" cy="17" r="2.5" />
+          </svg>
+          {{ viewport.width }} × {{ viewport.height }} ·
+          {{
+            profile?.label ||
+            (profileId ? "Профиль недоступен" : "Размер и условия")
+          }}
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+        <div
+          id="preview-settings"
+          class="preview__settings"
+          :data-expanded="settingsOpen || undefined"
+        >
+          <ViewportControls
+            v-model="device"
+            v-model:actual="actual"
+            :sizes="viewports"
+          />
           <div
-            v-for="flow in item.scenarios?.[key]"
-            :key="flow.id"
+            v-if="viewports.profiles?.length || profileId"
             class="preview__devices"
           >
-            <button
-              type="button"
-              :disabled="auditing"
-              @click="checkAccessibility('vue', flow.id)"
-            >
-              Запустить · {{ flow.title }}
-            </button>
-            <button
-              v-for="(step, i) in flow.steps"
-              :key="i"
-              :disabled="auditing"
-              type="button"
-              :title="
-                step.action +
-                ' · ' +
-                ('name' in step ? step.name : step.element)
-              "
-              @click="checkAccessibility('vue', flow.id, i + 1)"
-            >
-              До шага {{ i + 1 }}
-            </button>
-          </div>
-          <ScenarioRecorder
-            :key="implementation"
-            :host="host"
-            :frame="frameId(implementation)!"
-            :fixture="fixture"
-          />
-        </template>
-        <div v-if="development" aria-live="polite">
-          <p v-if="auditing">Проверяем доступность…</p>
-          <p v-else-if="auditError">{{ auditError }}</p>
-          <template v-else-if="audit">
-            <details
-              v-if="audit.scenarioResult"
-              class="catalog-disclosure"
-              open
-            >
-              <summary>
-                {{
-                  audit.scenarioResult.passed
-                    ? "Сценарий пройден"
-                    : "Сценарий остановлен"
-                }}
-                · {{ audit.scenarioResult.id }}
-              </summary>
-              <ol>
-                <li
-                  v-for="step in audit.scenarioResult.results"
-                  :key="step.step"
-                >
-                  {{ step.expected.action }} ·
-                  {{
-                    "name" in step.expected
-                      ? step.expected.name
-                      : step.expected.element
-                  }}
-                  — {{ step.passed ? "выполнено" : step.reason }}
-                  <small v-if="step.actual">{{
-                    describeObservation(step.actual)
-                  }}</small>
-                  <a
-                    v-if="
-                      step.expected.htmlFrame &&
-                      stepLink(step.expected.htmlFrame)
-                    "
-                    :href="stepLink(step.expected.htmlFrame)"
-                    >Открыть HTML шага</a
-                  >
-                </li>
-              </ol>
-              <img
-                v-if="audit.screenshot"
-                :src="audit.screenshot"
-                alt="Результат последнего шага"
-                style="max-width: 100%"
-              />
-            </details>
-            <p>
-              {{ audit.side.toUpperCase() }} · <code>{{ audit.id }}</code> ·
-              {{
-                audit.violations.length
-                  ? "Найдены нарушения axe"
-                  : "axe не нашёл нарушений"
-              }}
-            </p>
-            <ul v-if="audit.violations.length">
-              <li
-                v-for="{ rule, targets: violations } in audit.violations"
-                :key="rule"
+            <label
+              >Условия
+              <select
+                :value="profileId"
+                @change="
+                  chooseProfile(($event.target as HTMLSelectElement).value)
+                "
               >
-                <code>{{ rule }}</code>
-                <ul>
-                  <li v-for="{ element, detail } in violations" :key="element">
-                    <code>{{ element }}</code> · {{ detail }}
-                  </li>
-                </ul>
-              </li>
-            </ul>
-          </template>
+                <option value="">По умолчанию</option>
+                <option
+                  v-if="profileId && !profile"
+                  :value="profileId"
+                  disabled
+                >
+                  {{ profileId }} · недоступен
+                </option>
+                <option
+                  v-for="entry of viewports.profiles"
+                  :key="entry.id"
+                  :value="entry.id"
+                >
+                  {{ entry.label }}
+                </option>
+              </select></label
+            >
+            <span v-if="profileId && !profile" role="status"
+              >В проекте нет такого профиля.</span
+            >
+            <span v-if="profile" class="profile-note"
+              >DPR, локаль, часовой пояс и режим анимации браузера
+              воспроизводятся при проверке.</span
+            >
+          </div>
+          <div v-if="comparing" class="preview__devices">
+            <label
+              >Сравнение
+              <select v-model="mode">
+                <option value="side">Рядом</option>
+                <option value="overlay">Наложение</option>
+                <option value="wipe">Шторка</option>
+              </select></label
+            >
+            <label v-if="mode !== 'side'"
+              >{{ mode === "wipe" ? "Положение шторки" : "Прозрачность Vue" }}
+              <input v-model.number="blend" type="range" min="0" max="100" />
+              {{ blend }}%</label
+            >
+          </div>
         </div>
-        <template v-if="artifactFrame">
+        <AppFixturePreview
+          v-if="nativeOpen"
+          :key="appFrame + profileId"
+          :frame-id="appFrame"
+          :src="appFixtures[appFrame]"
+          :title="'Nuxt · ' + item.title"
+          :selection="routeSelection"
+          native
+          v-bind="viewport"
+        />
+        <template v-else-if="artifactFrame">
           <div
             v-if="comparing"
             class="preview__comparison"
@@ -1219,6 +1464,255 @@ if (window.self === window.top) {
           :title="'Предпросмотр — ' + item.title"
           v-bind="viewport"
         />
+        <section
+          v-if="development"
+          ref="checksHost"
+          class="preview__checks"
+          aria-label="Проверки и сценарии"
+          tabindex="-1"
+        >
+          <div class="preview__checks-heading">
+            <h3>Проверки и сценарии</h3>
+            <button type="button" @click="jumpTo(host)">К макету ↑</button>
+          </div>
+          <p v-if="hasRoute && !routeAvailable" class="preview__notice">
+            Маршрут Nuxt доступен только в витрине запущенного приложения.
+          </p>
+          <div class="preview__devices">
+            <button v-if="auditing" type="button" @click="cancelAudit">
+              Отменить проверку
+            </button>
+            <button
+              v-if="!comparing"
+              type="button"
+              :disabled="auditing"
+              @click="checkAccessibility(auditSide)"
+            >
+              Проверить доступность
+            </button>
+            <template v-else>
+              <button
+                type="button"
+                :disabled="auditing"
+                @click="checkAccessibility('html')"
+              >
+                Проверить доступность HTML
+              </button>
+              <button
+                type="button"
+                :disabled="auditing"
+                @click="checkAccessibility('vue')"
+              >
+                Проверить доступность Vue
+              </button>
+            </template>
+          </div>
+          <template v-if="frameId(implementation)">
+            <div
+              v-if="comparing && scenarioFlows.length"
+              class="preview__devices"
+            >
+              <label
+                >Сторона сценария
+                <select v-model="comparisonScenarioSide">
+                  <option value="vue">Vue</option>
+                  <option value="html">HTML</option>
+                </select>
+              </label>
+            </div>
+            <div
+              v-for="flow in scenarioFlows"
+              :key="flow.id"
+              class="preview__devices"
+            >
+              <button
+                type="button"
+                :disabled="
+                  auditing || (flow.checkpointOnly && !scenarioCheckpoint(flow))
+                "
+                @click="checkAccessibility(scenarioSide, flow.id)"
+              >
+                {{ flow.checkpointOnly ? "Проверить кадр HTML" : "Запустить" }}
+                ·
+                {{ flow.title }}
+              </button>
+              <button
+                v-if="
+                  flow.timeline &&
+                  flow.htmlReplay &&
+                  artifactFrame &&
+                  !nativeOpen &&
+                  !reference
+                "
+                type="button"
+                :disabled="auditing"
+                @click="checkAccessibility('vue', flow.id, undefined, true)"
+              >
+                Сравнить переход HTML и Vue
+              </button>
+              <button
+                v-for="(step, i) in flow.steps"
+                :key="i"
+                :disabled="
+                  auditing ||
+                  (flow.checkpointOnly && !scenarioCheckpoint(flow, i + 1))
+                "
+                type="button"
+                :title="
+                  step.action +
+                  ' · ' +
+                  ('name' in step ? step.name || step.role : step.element)
+                "
+                @click="checkAccessibility(scenarioSide, flow.id, i + 1)"
+              >
+                {{ flow.checkpointOnly ? "Кадр" : "До шага" }} {{ i + 1 }}
+              </button>
+              <span v-if="flow.checkpointOnly">
+                {{
+                  flow.steps.some((step) => step.htmlFrame)
+                    ? "Доступны только контрольные кадры."
+                    : "У сценария нет контрольных кадров."
+                }}
+                Действия в HTML не выполняются.
+              </span>
+            </div>
+            <ScenarioRecorder
+              v-if="!nativeOpen && (comparing || !showArtifact)"
+              :key="implementation"
+              :host="host"
+              :frame="frameId(implementation)!"
+              :fixture="fixture"
+            />
+          </template>
+          <ElementInspector
+            v-if="!reference"
+            :key="
+              JSON.stringify([
+                appFrame || implementation,
+                fixture,
+                device,
+                profileId,
+                auditSide,
+                comparing,
+                variant,
+                reference,
+              ])
+            "
+            :host="host"
+            :frame="appFrame || implementation"
+            :fixture="fixture"
+            :variant="target?.id ?? variant"
+            :side="auditSide"
+            :comparing="comparing"
+            @task="openElementTask"
+          />
+          <div class="preview__result" aria-live="polite">
+            <p v-if="auditing">
+              {{ timing ? "Снимаем фазы перехода…" : "Проверяем доступность…" }}
+            </p>
+            <p v-else-if="auditError">{{ auditError }}</p>
+            <ScenarioTimeline
+              v-else-if="timeline"
+              :timeline="timeline"
+              @close="timeline = undefined"
+            />
+            <template v-else-if="audit">
+              <details
+                v-if="audit.scenarioResult"
+                class="catalog-disclosure"
+                open
+              >
+                <summary>
+                  {{
+                    audit.scenarioResult.passed
+                      ? replayTitles[audit.scenarioResult.kind]
+                      : "Сценарий остановлен"
+                  }}
+                  · {{ audit.scenarioResult.id }}
+                </summary>
+                <ol>
+                  <li
+                    v-for="step in audit.scenarioResult.results"
+                    :key="step.step"
+                  >
+                    {{ step.expected.action }} ·
+                    {{
+                      "name" in step.expected
+                        ? step.expected.name || step.expected.role
+                        : step.expected.element
+                    }}
+                    — {{ step.passed ? "выполнено" : step.reason }}
+                    <small v-if="step.actual">{{
+                      describeObservation(step.actual)
+                    }}</small>
+                    <a
+                      v-if="
+                        step.expected.htmlFrame &&
+                        stepLink(step.expected.htmlFrame)
+                      "
+                      :href="
+                        stepLink(
+                          step.expected.htmlFrame,
+                          step.expected.htmlFixture ?? audit.fixture,
+                          step.expected.htmlVariant,
+                        )
+                      "
+                      >Открыть HTML шага</a
+                    >
+                  </li>
+                </ol>
+                <img
+                  v-if="audit.screenshot"
+                  :src="audit.screenshot"
+                  alt="Результат последнего шага"
+                  style="max-width: 100%"
+                />
+              </details>
+              <p v-if="audit.checkpoint">
+                Проверен
+                <a
+                  :href="
+                    stepLink(
+                      audit.checkpoint.id,
+                      audit.checkpoint.fixture,
+                      audit.checkpoint.variant,
+                    )
+                  "
+                  >контрольный кадр шага {{ audit.checkpoint.through }}</a
+                >. Действия в HTML не выполнялись.
+              </p>
+              <p>
+                {{ audit.side.toUpperCase() }} · <code>{{ audit.id }}</code> ·
+                <template
+                  v-if="audit.observedFrame && audit.observedFrame !== audit.id"
+                >
+                  После действий · <code>{{ audit.observedFrame }}</code> ·
+                </template>
+                {{
+                  audit.violations.length
+                    ? "Найдены нарушения axe"
+                    : "axe не нашёл нарушений"
+                }}
+              </p>
+              <ul v-if="audit.violations.length">
+                <li
+                  v-for="{ rule, targets: violations } in audit.violations"
+                  :key="rule"
+                >
+                  <code>{{ rule }}</code>
+                  <ul>
+                    <li
+                      v-for="{ element: selector, detail } in violations"
+                      :key="selector"
+                    >
+                      <code>{{ selector }}</code> · {{ detail }}
+                    </li>
+                  </ul>
+                </li>
+              </ul>
+            </template>
+          </div>
+        </section>
       </div>
       <p
         v-for="referenceNode in figmaRefs"
@@ -1257,7 +1751,7 @@ if (window.self === window.top) {
         >
       </p>
       <details
-        v-if="hasFixture"
+        v-if="hasFixture && !hasRoute"
         :open="appOpen"
         class="catalog-disclosure"
         @toggle="appOpen = ($event.target as HTMLDetailsElement).open"
@@ -1265,7 +1759,7 @@ if (window.self === window.top) {
         <summary>Фрейм приложения · Nuxt</summary>
         <AppFixturePreview
           v-if="appOpen"
-          :key="appFrame"
+          :key="appFrame + profileId"
           :frame-id="appFrame"
           :src="appFixtures[appFrame]"
           :title="item.title"
@@ -1299,6 +1793,18 @@ if (window.self === window.top) {
         :fixture="fixture"
         :default-fixture="item.artifactFixture"
         :mode="compare ? mode : showArtifact ? 'html' : 'vue'"
+      />
+      <CatalogTokens
+        v-if="development && !reference"
+        :frame="appFrame || implementation"
+        :states="states"
+        :vue-source="appFrame ? vueFrame : undefined"
+        :html-source="appFrame ? artifactFrame : frame"
+        :viewport="viewport"
+        @choose="
+          (state: CatalogState) =>
+            select(state.section, state.item, state.values)
+        "
       />
       <details
         v-if="item.vueExamples?.[key]"

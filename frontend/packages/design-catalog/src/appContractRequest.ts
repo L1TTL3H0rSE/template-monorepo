@@ -18,7 +18,7 @@ export async function fetchAppContract(
     cache: "no-store",
     redirect: "error",
   });
-  if (response.status === 404) {
+  if (response.status === 204 || response.status === 404) {
     return;
   }
   if (!response.ok) {

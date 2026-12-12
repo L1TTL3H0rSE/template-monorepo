@@ -8,8 +8,8 @@ const error = document.querySelector("#name-error");
 const notice = document.querySelector("#notice");
 const cancel = document.querySelector("#cancel");
 const save = form.querySelector('button[type="submit"]');
-const takenName = "Аргус Филч";
-const takenNameMessage = "Это имя уже занято. Введите другое.";
+const { records, badges, renameConflict } = globalThis.designFixtures.characters;
+const { input: takenName, message: takenNameMessage } = renameConflict;
 let saving = false;
 
 function showName(name) {
@@ -111,26 +111,12 @@ loader.hidden = true;
 save.append(loader);
 
 const params = new URLSearchParams(location.search);
-const fixtures = new Map([
-  ["22222222-2222-2222-2222-222222222222", {
-    name: "Каспиан Верт",
-    status: "Черновик",
-    tone: "warning",
-    createdAt: "2026-04-17T08:30:00Z",
-  }],
-  ["33333333-3333-3333-3333-333333333333", {
-    name: "Морвен из Пепельной Гряды",
-    status: "В архиве",
-    tone: "neutral",
-    createdAt: "2026-01-09T19:45:00Z",
-  }],
-]);
-const fixture = fixtures.get(params.get("fixture"));
+const fixture = records.find(({ id }) => id === params.get("fixture")) ?? records[0];
 if (fixture) {
   showName(fixture.name);
   const badge = document.querySelector("#character-status");
-  badge.textContent = fixture.status;
-  badge.setAttribute("tone", fixture.tone);
+  badge.textContent = badges[fixture.status].label;
+  badge.setAttribute("tone", badges[fixture.status].tone);
   const time = document.querySelector("#created-at");
   time.dateTime = fixture.createdAt;
   time.textContent = new Intl.DateTimeFormat("ru-RU", {
@@ -142,6 +128,7 @@ if (fixture) {
 }
 
 const state = params.get("state") ?? "view";
+document.documentElement.dataset.designEntry = state;
 const editorStates = ["edit", "invalid", "invalid-long", "name-taken", "saving"];
 const retry = document.querySelector("#retry");
 retry.addEventListener("click", () => {

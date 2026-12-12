@@ -175,6 +175,13 @@ export async function smokeDesignFeedback(
       res.writeHead(401, { "WWW-Authenticate": 'Basic realm="OpenDesign test"' }).end();
       return;
     }
+    // При закрытии браузера или остановке сервиса сокет может оборваться
+    // после отправки заголовков. Повторный writeHead обрушил бы весь прогон.
+    const disconnected = () => {
+      if (res.destroyed || res.writableEnded) return;
+      if (res.headersSent) res.destroy();
+      else res.writeHead(502).end();
+    };
     const upstream = request({
       host: "127.0.0.1",
       port: api ? feedbackPort : pilotPort,
@@ -182,10 +189,15 @@ export async function smokeDesignFeedback(
       path: url.pathname + url.search,
       headers: { ...req.headers, "x-design-feedback-token": api ? token : "" },
     }, (reply) => {
+      reply.once("error", disconnected);
+      if (res.destroyed || res.writableEnded) {
+        reply.destroy();
+        return;
+      }
       res.writeHead(reply.statusCode ?? 502, reply.headers);
       reply.pipe(res);
     });
-    upstream.on("error", () => res.writeHead(502).end());
+    upstream.once("error", disconnected);
     req.pipe(upstream);
   });
 

@@ -29,6 +29,7 @@ export interface FrameState<Props = Record<string, unknown>> {
 }
 
 export interface FrameGroup {
+  purpose?: "documentation";
   figma?: Record<string, FigmaReference[]>;
   source?: string;
   fixtureSource?: string;
@@ -52,6 +53,7 @@ export interface FrameGroup {
   activeRoute?: string;
   artifactFixture?: string;
   artifactFixtures?: string[];
+  artifactFixtureLabels?: Record<string, string>;
   artifactFixturePrefix?: string;
   routes?: Record<string, { state: string; fixture?: string }>;
   primitive?: string;
@@ -84,6 +86,7 @@ export interface CatalogControl {
   options: { id: string; label: string }[];
 }
 export interface CatalogItem {
+  purpose?: "documentation";
   id: string;
   title: string;
   description: string;
@@ -108,6 +111,7 @@ export interface CatalogItem {
   activeRoute?: string;
   artifactFixture?: string;
   artifactFixtures?: string[];
+  artifactFixtureLabels?: Record<string, string>;
   artifactFixturePrefix?: string;
   controls: CatalogControl[];
   frames: Record<string, string>;
@@ -132,6 +136,7 @@ export interface DesignPublication {
     {
       entry: string;
       files: string[];
+      fixtures?: string[];
       variantFiles?: string[];
       states?: Record<string, string>;
       labels?: Record<string, string>;
@@ -397,6 +402,25 @@ export function assembleCatalog(
         artifacts[key(id)] = targets[0]!.entry;
       }
     }
+    for (const [id, label] of Object.entries(
+      group.artifactFixtureLabels ?? {},
+    )) {
+      if (
+        (id !== group.artifactFixture &&
+          !group.artifactFixtures?.includes(id) &&
+          !Object.values(artifactTargets).some((targets) =>
+            targets.some((target) => Object.hasOwn(target.fixtures ?? {}, id)),
+          )) ||
+        typeof label !== "string" ||
+        !label.trim() ||
+        label.length > 120 ||
+        /[\p{Cc}]/u.test(label)
+      ) {
+        throw new Error(
+          "Проверьте название набора данных: " + group.group + "/" + id,
+        );
+      }
+    }
     const flows: Record<string, DesignScenario[]> = {};
     for (const descriptor of [base, ...extensions]) {
       for (const [id, flowsForState] of Object.entries(
@@ -435,6 +459,7 @@ export function assembleCatalog(
         : undefined,
       id: group.group.split("/").at(-1)!,
       group: group.group,
+      purpose: group.purpose,
       title: group.title,
       description: group.description,
       width: group.width ?? 620,
@@ -458,6 +483,7 @@ export function assembleCatalog(
       activeRoute: group.activeRoute,
       artifactFixture: group.artifactFixture,
       artifactFixtures: group.artifactFixtures,
+      artifactFixtureLabels: group.artifactFixtureLabels,
       artifactFixturePrefix: group.artifactFixturePrefix,
     });
   }
@@ -467,7 +493,100 @@ export function assembleCatalog(
     }
   }
   registeredRoutes(descriptors);
+  validateCatalogLinks(result, descriptors);
   return { sections: result };
+}
+
+export function validateCatalogLinks(
+  sections: CatalogSection[],
+  descriptors: FrameGroup[] = [],
+) {
+  const targets = new Map<string, { item: CatalogItem; key: string }>();
+  const errors: string[] = [];
+  for (const section of sections) {
+    for (const item of section.items) {
+      for (const [key, file] of Object.entries(item.frames)) {
+        const id = frameId(file);
+        if (id) {
+          if (targets.has(id)) {
+            errors.push("Повторная цель " + id);
+          }
+          targets.set(id, { item, key });
+        }
+      }
+    }
+  }
+  for (const [id, { item, key }] of targets) {
+    for (const scenario of item.scenarios?.[key] ?? []) {
+      const owner = descriptors.find(
+        (d) => d.group === item.group && d.scenarios?.[id.split("/").at(-1)!],
+      );
+      const name = [owner?.descriptorFile, id, scenario.id]
+        .filter(Boolean)
+        .join(" → ");
+      if (
+        scenario.htmlReplay &&
+        (!item.artifacts?.[key] ||
+          !matchesArtifactFixture(item, scenario.fixture, key))
+      ) {
+        errors.push(name + " → нет исходного HTML для воспроизведения");
+      }
+      for (const [index, step] of scenario.steps.entries()) {
+        if (!step.htmlFrame) {
+          continue;
+        }
+        const target = targets.get(step.htmlFrame);
+        const fixture = step.htmlFixture ?? scenario.fixture;
+        if (
+          !target?.item.artifacts?.[target.key] ||
+          (step.htmlVariant &&
+            !target.item.artifactTargets?.[target.key]?.some(
+              (t) => t.id === step.htmlVariant,
+            )) ||
+          !matchesArtifactFixture(
+            target.item,
+            fixture,
+            target.key,
+            step.htmlVariant,
+          )
+        ) {
+          errors.push(
+            [
+              name,
+              "шаг " + (index + 1),
+              step.htmlFrame,
+              step.htmlVariant,
+              fixture,
+            ]
+              .filter(Boolean)
+              .join(" → "),
+          );
+        }
+      }
+    }
+  }
+  for (const descriptor of descriptors) {
+    for (const [route, destination] of Object.entries(
+      descriptor.routes ?? {},
+    )) {
+      const id = descriptor.group + "/" + destination.state;
+      const target = targets.get(id);
+      if (
+        !target ||
+        (target.item.artifacts?.[target.key] &&
+          !matchesArtifactFixture(target.item, destination.fixture, target.key))
+      ) {
+        errors.push(
+          [descriptor.descriptorFile, route, id, destination.fixture]
+            .filter(Boolean)
+            .join(" → "),
+        );
+      }
+    }
+  }
+  if (errors.length) {
+    throw new Error("Неразрешённые связи каталога:\n" + errors.join("\n"));
+  }
 }
 export function catalogUses(
   catalog: { sections: CatalogSection[] },
@@ -482,14 +601,32 @@ export function catalogUses(
     ),
   );
 }
-export function withPublication(
-  catalog: { sections: CatalogSection[]; viewports?: Viewports },
+export function withPublication<
+  T extends { sections: CatalogSection[]; viewports?: Viewports },
+>(
+  catalog: T,
   publication: DesignPublication,
   publishedOnly = false,
   localFiles: string[] = [],
 ) {
   const files = new Set(publication.catalog);
   const frames = new Set(publication.frames);
+  if (frames.size) {
+    const declared = new Set(
+      catalog.sections.flatMap((section) =>
+        section.items.flatMap((item) =>
+          Object.values(item.frames).map(frameId),
+        ),
+      ),
+    );
+    const missing = [...frames].filter((frame) => !declared.has(frame));
+    if (missing.length) {
+      throw new Error(
+        "В publish.json указаны неизвестные состояния Vue: " +
+          missing.join(", "),
+      );
+    }
+  }
   for (const [slug, artifact] of Object.entries(publication.artifacts)) {
     for (const file of [
       artifact.entry,
@@ -606,6 +743,8 @@ export function withPublication(
               ),
             artifacts: filterStates(item.artifacts),
             artifactTargets: filterStates(item.artifactTargets),
+            // Локальные подписи могут содержать имена из данных разработчика.
+            artifactFixtureLabels: undefined,
             scenarios: undefined,
             scenarioIds: filterStates(item.scenarioIds),
             legacyArtifacts: filterStates(item.legacyArtifacts),
@@ -654,10 +793,22 @@ export function catalogData(
   feedbackBase?: string,
   publishedOnly = false,
 ) {
+  return serializeCatalog(
+    withPublication(catalog, manifest, publishedOnly),
+    editable,
+    feedbackBase,
+  );
+}
+
+export function serializeCatalog(
+  catalog: { sections: CatalogSection[] },
+  editable: boolean,
+  feedbackBase?: string,
+) {
   return (
     "window.openDesignCatalog = " +
     JSON.stringify({
-      ...withPublication(catalog, manifest, publishedOnly),
+      ...catalog,
       editable,
       feedbackBase,
     }) +
@@ -670,6 +821,7 @@ export function registeredRoutes(descriptors: FrameGroup[]) {
   for (const descriptor of descriptors) {
     for (const [route, target] of Object.entries(descriptor.routes ?? {})) {
       if (
+        !/^\/(?!\/)[^?#\\\s]*$/u.test(route) ||
         routes.has(route) ||
         !Object.hasOwn(descriptor.states, target.state)
       ) {

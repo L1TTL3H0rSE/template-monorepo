@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { playgroundDraftHandler } from "../src/playgroundDraft.mts";
+import { sha256 } from "../src/snapshot.mts";
 
 test("dev пишет проверенный черновик один раз и сохраняет существующий HTML", async () => {
   const root = await mkdtemp(join(tmpdir(), "opendesign-draft-"));
@@ -57,9 +58,26 @@ test("dev пишет проверенный черновик один раз и 
     const origin = `http://127.0.0.1:${address.port}`;
     const headers = {
       origin,
+      referer: origin + "/",
       "content-type": "application/json",
       "x-opendesign-draft": "1",
     };
+    const fingerprint = (file: string) =>
+      fetch(origin, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ kind: "draft-hash", file }),
+      });
+    const current = await fingerprint("prototypes/test/index.html");
+    assert.deepEqual(await current.json(), { hash: sha256("<p>Existing</p>") });
+    for (const path of [
+      "prototypes/test/../../.env",
+      "prototypes/../app/index.html",
+      "design-system/components.html",
+      "prototypes/note.md",
+    ]) {
+      assert.equal((await fingerprint(path)).status, 422);
+    }
     const experiment = JSON.stringify({
       version: 1,
       project: "web",
@@ -79,6 +97,19 @@ test("dev пишет проверенный черновик один раз и 
     };
 
     const state = { kind: "state", slug: "prototype-state" };
+    for (const referer of [
+      "",
+      origin + "/__design__/prototypes/orders/index.html",
+      origin + "/frame.html",
+      "https://example.test/",
+    ]) {
+      const attempt = await fetch(origin, {
+        method: "POST",
+        headers: { ...headers, referer },
+        body: JSON.stringify({ ...state, ...common, operation: "prepare" }),
+      });
+      assert.equal(attempt.status, 403);
+    }
     assert.equal(
       (await send({ ...state, operation: "prepare" }, "http://example.test"))
         .status,

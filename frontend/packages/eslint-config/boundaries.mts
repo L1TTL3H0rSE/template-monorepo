@@ -5,9 +5,18 @@ import { fileURLToPath } from "node:url";
 
 import type { TSESLint, TSESTree } from "@typescript-eslint/utils";
 
+// ESLint читает только роль каталога, не загружая код сборщика OpenDesign.
+export function uiPackage(workspace: string): string {
+  const file = join(workspace, "design.workspace.json");
+  return existsSync(file)
+    ? JSON.parse(readFileSync(file, "utf8")).components
+    : "packages/components";
+}
+
 export default function boundaries(configUrl: string) {
   const project = dirname(fileURLToPath(configUrl));
   const workspace = resolve(project, "../..");
+  const ui = uiPackage(workspace);
   const packages = ["packages", "applications"].flatMap((kind) =>
     readdirSync(join(workspace, kind), { withFileTypes: true })
       .filter(
@@ -19,7 +28,7 @@ export default function boundaries(configUrl: string) {
         const root = join(workspace, kind, name);
         const manifest: { name: string; exports?: Record<string, unknown> } =
           JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-        return { root, name, kind, manifest };
+        return { root, name, kind, manifest, ui: kind + "/" + name === ui };
       }),
   );
   const source = join(
@@ -68,15 +77,16 @@ export default function boundaries(configUrl: string) {
       },
     },
     create(context) {
-      const owner = packages.find(
+      const current = packages.find(
         (entry) => entry.root === project && entry.kind === "packages",
-      )?.name;
+      );
+      const owner = current?.name;
       const local = slash(relative(source, context.filename));
       const fromProject = slash(relative(project, context.filename));
       const screen = !owner && fromProject.startsWith("screens/");
       const production = /^(?:app|src|screens)\//u.test(fromProject);
       const presentation =
-        owner === "components" || screen || (!owner && isPresentation(local));
+        current?.ui || screen || (!owner && isPresentation(local));
       function check(node: TSESTree.Literal | null) {
         if (!node || typeof node.value !== "string") {
           return;
@@ -145,7 +155,7 @@ export default function boundaries(configUrl: string) {
           owner === "api" &&
           (framework ||
             routerOrNuxt ||
-            imported?.name === "components" ||
+            imported?.ui ||
             imported?.name === "shared")
         ) {
           reason = "API не зависит от UI и реактивности";
@@ -153,16 +163,13 @@ export default function boundaries(configUrl: string) {
         if (
           owner === "shared" &&
           (routerOrNuxt ||
-            imported?.name === "components" ||
+            imported?.ui ||
             imported?.name === "api" ||
             /\.(?:s?css|vue)$/.test(request))
         ) {
           reason = "общая логика не зависит от UI, транспорта и Nuxt";
         }
-        if (
-          owner === "components" &&
-          (routerOrNuxt || imported?.name === "api")
-        ) {
+        if (current?.ui && (routerOrNuxt || imported?.name === "api")) {
           reason = "дизайн-система не зависит от транспорта и роутера";
         }
         if (
@@ -203,9 +210,7 @@ export default function boundaries(configUrl: string) {
             /^(?:pinia(?:\/|$)|@pinia\/|nitropack(?:\/|$))/u.test(request) ||
             request.startsWith("node:") ||
             (targetPath !== null && !targetPath.startsWith("screens/")) ||
-            (imported &&
-              imported.root !== project &&
-              imported.name !== "components"))
+            (imported && imported.root !== project && !imported.ui))
         ) {
           reason = "экран зависит только от слоя экранов, Vue и дизайн-системы";
         }

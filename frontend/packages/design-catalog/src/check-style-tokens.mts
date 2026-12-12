@@ -6,16 +6,15 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { compileString } from "sass-embedded";
 import { parse } from "vue/compiler-sfc";
 
-import { cssTokenViolations } from "../../design-catalog/src/styleTokens.mts";
+import { cssTokenViolations } from "./styleTokens.mts";
+import { componentsPath } from "./workspace-config.mts";
 
 const workspace = fileURLToPath(new URL("../../../", import.meta.url));
-const loadPaths = [
-  fileURLToPath(new URL("../src/assets/scss/", import.meta.url)),
-];
 export function fileTokenViolations(
   file: string,
   source: string,
   root = workspace,
+  library = componentsPath(root),
 ) {
   const url = pathToFileURL(resolve(root, file));
   if (
@@ -41,7 +40,7 @@ export function fileTokenViolations(
     const scss = (injectApi ? '@use "api" as *;\n' : "") + content;
     const result = compileString(scss, {
       url,
-      loadPaths,
+      loadPaths: [resolve(root, library, "src/assets/scss")],
       sourceMap: true,
     });
     // Импортированные определения токенов проверяются в собственных исходниках.
@@ -75,11 +74,12 @@ export function styleTokenViolations(
   htmlStyles: Iterable<string>,
   app = "*",
 ) {
+  const library = componentsPath(root);
   const sourceFiles = globSync(
     [
       "applications/" + app + "/{app,screens,design}/**/*.{vue,scss,css}",
-      "packages/components/{src,design}/**/*.{vue,scss,css}",
-      "packages/components/scripts/design-system/*.scss",
+      library + "/{src,design}/**/*.{vue,scss,css}",
+      library + "/scripts/design-system/*.scss",
     ],
     { cwd: root },
   );
@@ -89,6 +89,7 @@ export function styleTokenViolations(
       path,
       readFileSync(resolve(root, path), "utf8"),
       root,
+      library,
     );
   });
 }

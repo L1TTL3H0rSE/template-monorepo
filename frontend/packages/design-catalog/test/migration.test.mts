@@ -202,7 +202,20 @@ ${activeRoute ? "## Раздел навигации\n" + activeRoute : ""}
   assert.ok(!existsSync(frames));
 
   write(prototype + "closed.html", page);
-  const chosen = run("implement", "orders", "--active-route", "/south");
+  const args = ["orders", "--active-route", "/south"];
+  const dry = run("implement", ...args, "--dry-run");
+  assert.equal(dry.status, 0, dry.stderr);
+  const { expected, diff } = JSON.parse(dry.stdout);
+  assert.match(diff, /OrdersScreen\.frames\.ts/u);
+  assert.match(diff, /OrdersScreen\.vue/u);
+  assert.ok(!existsSync(frames));
+  write(prototype + "closed.html", page.replace("Заказы", "Новые заказы"));
+  const stale = run("implement", ...args, "--expected", expected);
+  assert.notEqual(stale.status, 0);
+  assert.match(stale.stderr, /Подготовьте новый diff/u);
+  assert.ok(!existsSync(frames));
+  write(prototype + "closed.html", page);
+  const chosen = run("implement", ...args, "--expected", expected);
   assert.equal(chosen.status, 0, chosen.stderr);
   assert.match(chosen.stdout, /Раздел навигации — \/south/u);
   assert.match(

@@ -16,6 +16,7 @@ import {
   workspace,
   appIds,
 } from "../packages/design-catalog/src/cli/workspace.mts";
+import { componentsPath } from "../packages/design-catalog/src/workspace-config.mts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const [command, ...args] = process.argv.slice(2);
@@ -82,6 +83,15 @@ async function check(id: string, designOnly = false) {
 }
 
 async function main() {
+  if (command === "build:components") {
+    pnpm(
+      "--filter",
+      "./" + componentsPath(root),
+      "--fail-if-no-match",
+      "build:local",
+    );
+    return;
+  }
   if (command === "app:new") {
     cli("app-new");
     return;
@@ -90,6 +100,7 @@ async function main() {
     const base = flag("--base") ?? process.env.GITHUB_BASE_REF;
     const files = changedFiles(root, base);
     const selected = affected(root, appIds(root), files);
+    const designFrames = componentsPath(root) + "/design/";
     if (!selected.size) {
       console.log("Нет изменений во фронтенде.");
     }
@@ -97,13 +108,26 @@ async function main() {
       console.log(id, [...paths].join(", "));
       await check(
         id,
-        [...paths].every((path) =>
-          /^(?:applications\/[^/]+\/(?:design|opendesign)\/|opendesign\/|packages\/components\/design\/)/u.test(
-            path,
-          ),
+        [...paths].every(
+          (path) =>
+            path.startsWith(designFrames) ||
+            /^(?:applications\/[^/]+\/(?:design|opendesign)\/|opendesign\/)/u.test(
+              path,
+            ),
         ),
       );
     }
+    return;
+  }
+  // Явная витрина может принадлежать прошлой ревизии без локальной конфигурации.
+  // Для dev принадлежность проекта MCP проверяет по маркеру рабочей копии.
+  if (
+    command === "design:mcp" &&
+    args.some(
+      (arg) => arg === "--showcase-url" || arg.startsWith("--showcase-url="),
+    )
+  ) {
+    cli("mcp");
     return;
   }
   const selected = flag("--app") ?? process.env.DESIGN_APP;
@@ -121,7 +145,7 @@ async function main() {
     if (id === "components") {
       await prepareDesign(root, id);
       pnpm("check:design");
-      pnpm("--filter", "./packages/components", "test");
+      pnpm("--filter", "./" + componentsPath(root), "test");
       vite(true);
       exportDesign(root);
       return;

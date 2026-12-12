@@ -32,7 +32,13 @@ export function readAppFixtures(directory: string) {
       "Ожидается объект с ID фреймов и путями к Vue-фикстурам: " + file,
     );
   }
-  return Object.entries(entries).map(([id, source]) => {
+  return Object.entries(entries).map(([id, entry]) => {
+    const native =
+      typeof entry === "object" &&
+      entry !== null &&
+      entry.runtime === "route" &&
+      Object.keys(entry).every((key) => key === "runtime" || key === "page");
+    const source = native ? entry.page : entry;
     if (
       !/^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)+$/u.test(id) ||
       typeof source !== "string" ||
@@ -52,6 +58,6 @@ export function readAppFixtures(directory: string) {
         "Nuxt-фикстура должна находиться внутри design/fixtures: " + id,
       );
     }
-    return { id, component, route: appFixtureRoute(id) };
+    return { id, component, route: appFixtureRoute(id), native };
   });
 }

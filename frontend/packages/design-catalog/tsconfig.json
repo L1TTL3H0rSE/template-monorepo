@@ -11,6 +11,7 @@
   "include": [
     "src/**/*",
     "runtime/**/*",
+    "scripts/**/*.mts",
     "test/**/*.mts",
     "*.mts",
     "vite.config.ts"

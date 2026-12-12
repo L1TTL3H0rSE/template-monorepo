@@ -9,6 +9,7 @@ import {
   watch,
 } from "vue";
 
+import { sendDraft } from "./sendDraft";
 import {
   matrixAxes,
   playgroundAuthorEvents,
@@ -613,29 +614,17 @@ async function saveDraft(confirm = false) {
         };
   draftBusy.value = true;
   try {
-    const response = await fetch(
-      new URL(import.meta.env.BASE_URL + "__design_draft", location.href),
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-opendesign-draft": "1",
-        },
-        body: JSON.stringify({
-          ...payload,
-          operation: confirm ? "write" : "prepare",
-          ...(confirm && review ? { expected: review.expected } : {}),
-        }),
-      },
-    );
-    const data = await response.json();
+    const data = await sendDraft<
+      { expected: string; diff: string } | NonNullable<typeof draftResult.value>
+    >({
+      ...payload,
+      operation: confirm ? "write" : "prepare",
+      ...(confirm && review ? { expected: review.expected } : {}),
+    });
     if (scope !== key.value) {
       return;
     }
-    if (!response.ok) {
-      throw new Error(data.error);
-    }
-    if (confirm) {
+    if (confirm && "path" in data) {
       draftReview.value = undefined;
       draftResult.value = data;
       if (payload.kind === "link") {
@@ -643,8 +632,10 @@ async function saveDraft(confirm = false) {
         comparePrototype();
       }
       copyStatus.value = "Черновик сохранён.";
-    } else {
+    } else if (!confirm && "expected" in data) {
       draftReview.value = { ...data, payload };
+    } else {
+      throw new Error("Сервер не подтвердил действие с черновиком.");
     }
   } catch (reason) {
     if (scope === key.value) {

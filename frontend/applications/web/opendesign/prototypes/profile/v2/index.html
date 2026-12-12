@@ -1,11 +1,12 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-design-entry="view">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Профиль персонажа</title>
   <link rel="stylesheet" href="../../../design-system/tokens.css">
   <link rel="stylesheet" href="profile.css">
+  <script src="../../../design-system/fixtures/characters.js" defer></script>
   <script src="profile.js" defer></script>
 </head>
 <body>
@@ -22,8 +23,8 @@
         <div class="profile__content">
           <p class="profile__label">Персонаж</p>
           <div class="profile__identity">
-            <span class="avatar" size="large"><span class="avatar__fallback" id="initials" aria-hidden="true">ЭП</span></span>
-            <h1 id="character-name">Эйра Полуночная</h1>
+            <span class="avatar" size="large"><span class="avatar__fallback" id="initials" aria-hidden="true"></span></span>
+            <h1 id="character-name"></h1>
           </div>
           <button class="button" type="button" id="rename" size="medium" variant="outlined" color="primary" aria-controls="editor">
             <span class="button__label">Переименовать</span>
@@ -31,7 +32,7 @@
           <section id="editor" aria-labelledby="editor-title" hidden>
             <h2 id="editor-title">Редактирование имени</h2>
             <form novalidate>
-              <div class="text-field" data-design-element="profile-name">
+              <div class="text-field" data-design-element="profile-name" data-composition="profile-name" data-composition-label="Имя с подсказкой и ошибкой">
                 <label class="text-field__label" for="name">Имя персонажа <span class="text-field__required" aria-hidden="true">*</span></label>
                 <input class="text-field__input" id="name" name="name" required aria-describedby="name-instruction">
                 <p class="text-field__instruction" id="name-instruction">От 2 до 60 символов</p>
@@ -44,8 +45,8 @@
             </form>
           </section>
           <dl class="profile__details">
-            <div><dt>Статус</dt><dd><span class="badge" id="character-status" tone="success" subtle>Опубликован</span></dd></div>
-            <div><dt>Дата создания</dt><dd><time id="created-at" datetime="2026-03-02T10:00:00Z">2 марта 2026 г.</time></dd></div>
+            <div><dt>Статус</dt><dd><span class="badge" id="character-status" subtle></span></dd></div>
+            <div><dt>Дата создания</dt><dd><time id="created-at"></time></dd></div>
           </dl>
           <p class="profile__notice" id="notice" role="status"></p>
         </div>

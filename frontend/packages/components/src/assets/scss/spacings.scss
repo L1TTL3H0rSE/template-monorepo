@@ -17,3 +17,9 @@
   --spacing-08: 1.5rem;
   --spacing-09: 2rem;
 }
+
+:root[data-density="compact"] {
+  --spacing-04: var(--spacing-03);
+  --spacing-06: var(--spacing-05);
+  --spacing-08: 1rem;
+}

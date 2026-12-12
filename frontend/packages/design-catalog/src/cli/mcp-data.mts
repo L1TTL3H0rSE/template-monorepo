@@ -1,19 +1,29 @@
-import { existsSync, globSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { parentPort, workerData } from "node:worker_threads";
 
 import { parse, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 import { changedFrames } from "./impact.mts";
+import { designContext, type ContextRequest } from "./mcp-context.mts";
+import { htmlPreview } from "./mcp-privacy.mts";
+import { publishedCatalog } from "./mcp-publication.mts";
+import { readReview } from "./read-review.mts";
 import { usageIndex, frameSources } from "./used-by.mts";
-import { workspace, appIds } from "./workspace.mts";
+import { appIds } from "./workspace.mts";
 import { coverage } from "../catalog/coverage.ts";
 import { reviewResults } from "../catalog/reviewResults.ts";
-import { catalogStates, type CatalogState } from "../catalog/states.ts";
-import { frameId, withPublication, type DesignPublication } from "../model.ts";
+import {
+  catalogStates,
+  stableStateId,
+  type CatalogState,
+} from "../catalog/states.ts";
+import { frameId } from "../model.ts";
 import type { ComponentContract } from "../playground.ts";
-import { projectCatalog } from "../project-catalog.mts";
+import { selectProfile } from "../profiles.ts";
+import { loadCatalog, projectView } from "../project-catalog.mts";
 import { sourceFile } from "../resources.mts";
+import { workspaceProvenance } from "../snapshot.mts";
 import { isArtifactHtmlPath } from "../urls.ts";
 import { resolveSize } from "../viewports.ts";
 
@@ -28,12 +38,14 @@ export const designStatuses = [
 ] as const;
 type Status = (typeof designStatuses)[number];
 export type Lookup =
+  | ContextRequest
   | { changed: string[]; allApps: boolean; report?: string }
   | {
       id: string;
       usages?: boolean;
       allApps?: boolean;
       device?: string;
+      profile?: string;
       variant?: string;
       fixture?: string;
       render?: boolean;
@@ -51,6 +63,7 @@ type DesignSystem = {
 };
 type Entry = {
   id: string;
+  stableId?: string;
   kind: Kind;
   title: string;
   url?: string;
@@ -58,8 +71,8 @@ type Entry = {
 };
 type RecordEntry = { summary: Entry; terms: string; detail: () => object };
 
-function artifactSample(
-  project: string,
+async function artifactSample(
+  read: (path: string) => string | Promise<string>,
   state: CatalogState,
   file = state.artifact,
 ) {
@@ -67,7 +80,7 @@ function artifactSample(
     return {};
   }
   const scenario = state.item.scenarioIds?.[state.values.join("/")];
-  const source = readFileSync(sourceFile(project, file), "utf8");
+  const source = await read(file);
   let html = source;
   let extracted = false;
   if (scenario) {
@@ -95,51 +108,69 @@ function artifactSample(
     sourceKind: extracted ? "state-template" : "document-source",
     variants: state.item.artifactTargets?.[state.values.join("/")],
     scenario,
-    html: html.slice(0, 6000),
-    truncated: html.length > 6000,
+    ...htmlPreview(html),
   };
 }
 
-function lookup(
-  root: string,
-  base: string | undefined,
-  request: Lookup,
-  publishedOnly: boolean,
-  a11yErrors: string[] = [],
-) {
-  const app = workspace(root);
+function localCatalog(root: string) {
+  const app = loadCatalog(root);
   const project = realpathSync(app.project);
   const common = realpathSync(join(root, "opendesign"));
-  const ownerOf = (file?: string) =>
-    file?.startsWith("design-system/") ? common : project;
   const localContracts = join(root, ".cache/design-system.catalog.json");
-  const system: DesignSystem = JSON.parse(
-    readFileSync(
-      !publishedOnly && existsSync(localContracts)
+  return {
+    catalog: projectView(app),
+    system: readFileSync(
+      existsSync(localContracts)
         ? localContracts
         : join(common, "design-system/catalog.json"),
       "utf8",
     ),
-  );
-  const publication: DesignPublication = JSON.parse(
-    readFileSync(join(project, "publish.json"), "utf8"),
-  );
-  const catalog = projectCatalog(root);
+    read(file: string) {
+      const owner = file.startsWith("design-system/") ? common : project;
+      return readFileSync(sourceFile(owner, file), "utf8");
+    },
+    local: { project, publication: app.publication, id: app.id },
+    scenarioIds: undefined,
+    provenance: { mode: "workspace", ...workspaceProvenance(root, app.id) },
+  };
+}
+
+async function lookup(
+  root: string,
+  base: string | undefined,
+  request: Lookup,
+  source:
+    | ReturnType<typeof localCatalog>
+    | Awaited<ReturnType<typeof publishedCatalog>>,
+  a11yErrors: string[] = [],
+) {
+  const { catalog, local, read, scenarioIds } = source;
+  const system: DesignSystem = JSON.parse(source.system);
   const { viewports } = catalog;
-  const device = "id" in request ? request.device : undefined;
+  const profile = selectProfile(
+    viewports,
+    "id" in request ? request.profile : undefined,
+  );
+  const device =
+    "id" in request ? (request.device ?? profile?.device) : undefined;
   if (device && !resolveSize(viewports, device)) {
     throw new Error("Неизвестный размер: " + device);
   }
-  const states = catalogStates(
-    withPublication(catalog, publication, publishedOnly).sections,
-  );
-  const sources = frameSources(root, app.id);
+  const states = catalogStates(catalog.sections);
+  const sources = local ? frameSources(root, local.id) : [];
   const availableFrames = new Set(
     sources.flatMap(({ descriptor, stateRenderers }) =>
       Object.keys(stateRenderers).map((id) => descriptor.group + "/" + id),
     ),
   );
   const entries: RecordEntry[] = [];
+  function stateCoverage(state: CatalogState) {
+    const row = coverage(state);
+    if (scenarioIds) {
+      row.scenarios = scenarioIds[row.id] ?? [];
+    }
+    return row;
+  }
   function add(summary: Entry, terms: string, detail: () => object) {
     entries.push({
       summary,
@@ -153,6 +184,9 @@ function lookup(
     }
     const url = new URL(base);
     const hash = new URLSearchParams({ frame: id });
+    if (profile) {
+      hash.set("profile", profile.id);
+    }
     if (device) {
       hash.set("device", device);
     }
@@ -172,28 +206,44 @@ function lookup(
   }
 
   if ("changed" in request) {
-    const selected = workspace(root).id;
+    if (!local) {
+      if (request.report || request.changed.length || request.allApps) {
+        throw new Error(
+          "Анализ файлов и локальных отчётов доступен только в рабочем проекте.",
+        );
+      }
+      return {
+        results: states.map((state) => {
+          const row = stateCoverage(state);
+          return {
+            id: row.id,
+            app: catalog.app,
+            title: state.context + " · " + state.title,
+            coverage: row,
+            url: urlFor(row.id, !!state.artifact),
+          };
+        }),
+      };
+    }
+    const selected = local.id;
     const site = join(root, "dist/design", selected);
     const reviews = request.report
       ? reviewResults(
-          JSON.parse(
-            readFileSync(
-              sourceFile(site, "reviews/" + request.report + ".json"),
-              "utf8",
-            ),
-          ),
+          readReview(root, selected, request.report),
           selected,
           JSON.parse(readFileSync(sourceFile(site, "revisions.json"), "utf8"))
             .latest,
         )
       : undefined;
-    const ids = request.allApps && !publishedOnly ? appIds(root) : [selected];
+    const ids = request.allApps ? appIds(root) : [selected];
     return {
       results: ids.flatMap((app) => {
         const entries =
           app === selected
-            ? states
-            : catalogStates(projectCatalog(root, app).sections);
+            ? states.filter((state) => !state.item.id.startsWith("draft/"))
+            : catalogStates(
+                projectView(loadCatalog(root, app)).sections,
+              ).filter((state) => !state.item.id.startsWith("draft/"));
         const inventory = new Map(
           entries.map((state) => {
             const row = coverage(state);
@@ -219,21 +269,31 @@ function lookup(
   for (const state of states) {
     const { item, section } = state;
     if (section.id === "prototypes" && isArtifactHtmlPath(state.file)) {
+      const draft = item.id.startsWith("draft/");
       const title = state.values.length
         ? item.title + " · " + state.title
         : item.title;
       add(
         {
           id: state.file,
+          stableId: stableStateId(state),
           kind: "prototype",
           title,
-          url: urlFor(state.file),
-          statuses: ["without-vue"],
+          url:
+            draft && base
+              ? new URL(
+                  "__design__/" +
+                    state.file.split("/").map(encodeURIComponent).join("/"),
+                  base,
+                ).href
+              : urlFor(state.file),
+          statuses: draft ? ["draft", "without-vue"] : ["without-vue"],
         },
         [item.id, item.description, section.title].join(" "),
-        () => ({
+        async () => ({
           description: item.description,
-          ...artifactSample(ownerOf(state.file), state, state.file),
+          coverage: stateCoverage(state),
+          ...(await artifactSample(read, state, state.file)),
         }),
       );
       continue;
@@ -271,6 +331,7 @@ function lookup(
         statuses.push("without-html");
       }
       if (
+        local &&
         selected.every(
           (candidate) => !availableFrames.has(frameId(candidate.file) ?? ""),
         )
@@ -301,14 +362,14 @@ function lookup(
           statuses: statusesFor(groupStates),
         },
         terms,
-        () => ({
+        async () => ({
           description: item.description,
           contract,
           states: groupStates.map((s) => ({
             id: frameId(s.file),
             title: s.title,
           })),
-          ...artifactSample(ownerOf(state.artifact), state),
+          ...(await artifactSample(read, state)),
         }),
       );
     }
@@ -321,67 +382,26 @@ function lookup(
         statuses: statusesFor([state]),
       },
       terms,
-      () => ({
+      async () => ({
         group: item.group,
-        coverage: coverage(state),
+        coverage: stateCoverage(state),
         figma: item.figma?.[state.values.join("/")],
-        scenarios: item.scenarios?.[state.values.join("/")],
+        scenarios: scenarioIds
+          ? scenarioIds[id]?.map((scenario) => ({ id: scenario }))
+          : item.scenarios?.[state.values.join("/")],
         component: item.primitive,
         vueExample: item.vueExamples?.[state.values.join("/")],
-        ...artifactSample(
-          ownerOf(state.artifact),
+        ...(await artifactSample(
+          read,
           state,
           "id" in request && request.variant && request.id === id
             ? state.item.artifactTargets?.[state.values.join("/")]?.find(
                 (t) => t.id === request.variant,
               )?.entry
             : state.artifact,
-        ),
+        )),
       }),
     );
-  }
-
-  if (!publishedOnly) {
-    const known = new Set(publication.catalog);
-    for (const [slug, artifact] of Object.entries(publication.artifacts)) {
-      for (const file of [
-        artifact.entry,
-        ...artifact.files,
-        ...(artifact.variantFiles ?? []),
-      ]) {
-        known.add(`prototypes/${slug}/${file}`);
-      }
-    }
-    for (const file of globSync("prototypes/**/*.html", { cwd: project })) {
-      const path = file.replaceAll("\\", "/");
-      if (!isArtifactHtmlPath(path) || known.has(path)) {
-        continue;
-      }
-      const url =
-        base &&
-        new URL(
-          "__design__/" + path.split("/").map(encodeURIComponent).join("/"),
-          base,
-        ).href;
-      add(
-        {
-          id: path,
-          kind: "prototype",
-          title: path.slice("prototypes/".length),
-          url,
-          statuses: ["draft", "without-vue"],
-        },
-        "",
-        () => {
-          const html = readFileSync(sourceFile(project, path), "utf8");
-          return {
-            artifact: path,
-            html: html.slice(0, 6000),
-            truncated: html.length > 6000,
-          };
-        },
-      );
-    }
   }
 
   function addToken(
@@ -423,22 +443,42 @@ function lookup(
     }
   }
 
+  if ("goal" in request) {
+    return designContext(
+      request,
+      entries.map(({ summary }) => summary),
+      states,
+      system.components,
+    );
+  }
   if ("id" in request) {
-    const entry = entries.find((record) => record.summary.id === request.id);
+    const entry = entries.find(
+      (record) =>
+        record.summary.id === request.id ||
+        record.summary.stableId === request.id,
+    );
     if (!entry) {
       throw new Error("Запись каталога не найдена: " + request.id);
     }
     if (entry.summary.kind === "component") {
+      if (!local) {
+        if (request.usages) {
+          throw new Error(
+            "Поиск импортов Vue доступен только в рабочем проекте.",
+          );
+        }
+        return { ...entry.summary, viewports, ...(await entry.detail()) };
+      }
       const owner = states.find((state) => state.item.group === request.id)!;
       const used_by = usageIndex(
         root,
         owner.item,
         states,
-        request.allApps && owner.item.primitive ? undefined : app.id,
+        request.allApps && owner.item.primitive ? undefined : local.id,
       );
       return request.usages
         ? { ...entry.summary, used_by }
-        : { ...entry.summary, viewports, ...entry.detail(), used_by };
+        : { ...entry.summary, viewports, ...(await entry.detail()), used_by };
     }
     if (request.usages) {
       throw new Error(
@@ -457,7 +497,7 @@ function lookup(
     ) {
       throw new Error("Неизвестный вариант макета");
     }
-    const source = sources.find(({ descriptor }) =>
+    const frameSource = sources.find(({ descriptor }) =>
       Object.keys(descriptor.states).some(
         (key) => descriptor.group + "/" + key === request.id,
       ),
@@ -465,8 +505,9 @@ function lookup(
     return {
       ...entry.summary,
       viewports,
-      ...entry.detail(),
-      ...source?.paths,
+      profile,
+      ...(await entry.detail()),
+      ...frameSource?.paths,
     };
   }
   const query = request.query.trim().toLowerCase();
@@ -492,14 +533,18 @@ function lookup(
 
 // Дескриптор и его TS-импорты читаются в свежем контексте даже при долгой сессии MCP.
 if (parentPort) {
-  const { root, base, request, publishedOnly, a11yErrors } = workerData as {
+  const { root, base, app, request, revision, a11yErrors } = workerData as {
     root: string;
+    app: string;
     base?: string;
     request: Lookup;
-    publishedOnly: boolean;
+    revision?: string;
     a11yErrors?: string[];
   };
-  parentPort.postMessage(
-    lookup(root, base, request, publishedOnly, a11yErrors),
-  );
+  const source =
+    base && revision
+      ? await publishedCatalog(base, revision, app)
+      : localCatalog(root);
+  const data = await lookup(root, base, request, source, a11yErrors);
+  parentPort.postMessage({ ...data, provenance: source.provenance });
 }

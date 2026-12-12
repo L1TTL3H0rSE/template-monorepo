@@ -2,6 +2,7 @@ import { readFileSync, realpathSync } from "node:fs";
 
 import ts from "typescript";
 
+import { htmlPreview } from "./mcp-privacy.mts";
 import { sourceFile } from "../resources.mts";
 import { workspace } from "./workspace.mts";
 
@@ -28,6 +29,10 @@ export function modalResource(root: string) {
   }).outputText;
   // shortcut: подставляем две известные зависимости фрейма; при втором макете нужен общий сборщик.
   const frame = read("frames/modal.html");
+  const sample = htmlPreview(frame);
+  if (sample.unavailable) {
+    throw new Error(sample.unavailable);
+  }
   const stylesheet = '<link rel="stylesheet" href="../tokens.css">';
   const scriptTag = '<script src="../samples.js"></script>';
   if (!frame.includes(stylesheet) || !frame.includes(scriptTag)) {

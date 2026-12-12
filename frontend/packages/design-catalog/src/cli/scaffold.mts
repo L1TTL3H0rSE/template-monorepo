@@ -15,6 +15,14 @@ export async function createFiles(
   directory: string,
   files: Record<string, string>,
 ) {
+  const prepared = await prepareFiles(directory, files);
+  prepared.write();
+}
+
+export async function prepareFiles(
+  directory: string,
+  files: Record<string, string>,
+) {
   const paths = Object.keys(files).map((file) => resolve(directory, file));
   for (const path of paths) {
     if (!path.startsWith(directory + sep) || existsSync(path)) {
@@ -28,22 +36,37 @@ export async function createFiles(
       throw new Error("Папка ведёт через ссылку: " + parent);
     }
   }
+  const formatted: Record<string, string> = {};
   for (const [filepath, body] of Object.entries(files)) {
-    if (/\.(?:m?ts|vue)$/u.test(filepath)) {
-      files[filepath] = await format(body, { filepath });
-    }
+    formatted[filepath] = /\.(?:m?ts|vue)$/u.test(filepath)
+      ? await format(body, { filepath })
+      : body;
   }
-  const created: string[] = [];
+  return { files: formatted, write: () => writeFiles(directory, formatted) };
+}
+
+function writeFiles(directory: string, files: Record<string, string>) {
+  const created = new Map<string, string>();
   try {
     for (const [file, body] of Object.entries(files)) {
       const path = join(directory, file);
       mkdirSync(dirname(path), { recursive: true });
+      if (realpathSync(dirname(path)) !== dirname(path)) {
+        throw new Error("Папка ведёт через ссылку: " + dirname(path));
+      }
       writeFileSync(path, body, { flag: "wx" });
-      created.push(path);
+      created.set(path, body);
     }
   } catch (error) {
-    for (const path of created) {
-      unlinkSync(path);
+    for (const [path, body] of created) {
+      // Пока создавался следующий файл, первый могли успеть поправить.
+      if (
+        existsSync(path) &&
+        realpathSync(path) === path &&
+        readFileSync(path, "utf8") === body
+      ) {
+        unlinkSync(path);
+      }
     }
     throw error;
   }
@@ -108,8 +131,11 @@ export function screenFiles(
       content +
       "\n</template>\n";
   }
+  const model = manifest(resolve(import.meta.dirname, "../..")).name + "/model";
   files["design/frames/" + name + ".frames.ts"] =
-    'import { defineFrames } from "@starter/design-catalog/model";\n' +
+    "import { defineFrames } from " +
+    JSON.stringify(model) +
+    ";\n\n" +
     "import type View from " +
     JSON.stringify(toSource) +
     ";\n\n" +

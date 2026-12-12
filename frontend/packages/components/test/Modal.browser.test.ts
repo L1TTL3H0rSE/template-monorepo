@@ -100,6 +100,13 @@ function expectScrollLocked(locked: boolean) {
 }
 
 describe("Modal", () => {
+  it("после открытия подтверждения удаления фокусирует безопасное действие", async () => {
+    mountFrame("default");
+    await expect
+      .element(page.getByRole("button", { name: "Отмена" }))
+      .toHaveFocus();
+  });
+
   it.each(["default", "table"])(
     "запускает сценарий из витрины для %s",
     async (state) => {

@@ -213,26 +213,41 @@ export function authoredStylesheets(
   return stylesheets;
 }
 
+export function localResources(project: string, file: string) {
+  const path = sourceFile(project, file);
+  const dependencies = new Map<string, string>();
+  if (!/\.(?:html?|css)$/iu.test(file)) {
+    return dependencies;
+  }
+  const source = readFileSync(path, "utf8");
+  const page = new URL(file, bundle);
+  function check(raw: string, base: URL) {
+    const resource = packageResource(raw, base);
+    if (resource && !resource.file) {
+      throw new Error(
+        `${file}: ресурс «${resource.url}» отсутствует в публикации`,
+      );
+    }
+    if (resource?.file) {
+      dependencies.set(resource.file, resource.url);
+    }
+  }
+  if (/\.css$/iu.test(file)) {
+    cssResources(source, (url) => check(url, page));
+  } else {
+    htmlResources(source, page, check);
+  }
+  return dependencies;
+}
+
 export function validateResources(project: string, files: ReadonlySet<string>) {
   for (const file of files) {
-    const path = sourceFile(project, file);
-    if (!/\.(?:html?|css)$/iu.test(file)) {
-      continue;
-    }
-    const source = readFileSync(path, "utf8");
-    const page = new URL(file, bundle);
-    function check(raw: string, base: URL) {
-      const resource = packageResource(raw, base);
-      if (resource && (!resource.file || !files.has(resource.file))) {
+    for (const [path, url] of localResources(project, file)) {
+      if (!files.has(path)) {
         throw new Error(
-          `${file}: ресурс «${resource.url}» отсутствует в публикации`,
+          file + ": ресурс «" + url + "» отсутствует в публикации",
         );
       }
-    }
-    if (/\.css$/iu.test(file)) {
-      cssResources(source, (url) => check(url, page));
-    } else {
-      htmlResources(source, page, check);
     }
   }
 }

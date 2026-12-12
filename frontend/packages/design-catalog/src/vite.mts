@@ -8,13 +8,19 @@ import { defaultClientConditions, type UserConfig } from "vite";
 import { designAuditHandler } from "./accessibility-dev.mts";
 import type { appContracts } from "./app-contracts.mts";
 import { appContractResource } from "./appContractRequest.ts";
+import { displayHtml } from "./appearance-html.mts";
 import { auditResource } from "./auditRequest.ts";
-import type { CatalogSection } from "./model.ts";
+import { catalogStates } from "./catalog/states.ts";
+import type { devFrames } from "./dev-frames.mts";
+import { liveInspectionHandler } from "./live-dev.mts";
+import { liveResource } from "./liveProtocol.ts";
+import { frameId, type CatalogSection } from "./model.ts";
 import {
   playgroundDraftHandler,
   playgroundDraftResource,
 } from "./playgroundDraft.mts";
 import { sourceFile } from "./resources.mts";
+import { worktreeId } from "./snapshot.mts";
 import type { Viewports } from "./viewports.ts";
 
 type Asset = { fileName: string; source: string };
@@ -22,6 +28,7 @@ interface CatalogBuild {
   project: string;
   metadata: string;
   projectId: string;
+  frames: ReturnType<typeof devFrames>;
   appContracts?: ReturnType<typeof appContracts>;
   workspace: string;
   discoveryRoots: string[];
@@ -49,6 +56,12 @@ function isWithin(root: string, file: string) {
 
 export function catalogVite(config: CatalogBuild): UserConfig {
   const root = fileURLToPath(new URL("../runtime", import.meta.url));
+  const revisionModule = "virtual:design-prototype-revisions";
+  const revisions: Record<string, number> = {};
+  const prototype = (file: string) =>
+    file.endsWith(".html") &&
+    isWithin(join(config.project, "prototypes"), file);
+  let revokeLive: (() => void) | undefined;
   return {
     ...config.vite,
     define: {
@@ -82,6 +95,35 @@ export function catalogVite(config: CatalogBuild): UserConfig {
       ...(config.vite.plugins ?? []),
       {
         name: "design-catalog-assets",
+        resolveId(id) {
+          if (id === revisionModule) {
+            return "\0" + id;
+          }
+        },
+        load(id) {
+          if (id === "\0" + revisionModule) {
+            return "export default " + JSON.stringify(revisions);
+          }
+        },
+        hotUpdate({ type, file }) {
+          if (
+            this.environment.name !== "client" ||
+            type !== "update" ||
+            !prototype(file)
+          ) {
+            return;
+          }
+          // Иначе для HTML вне графа модулей Vite в middleware Nuxt
+          // перезагружает всю витрину вместе с соседними фреймами.
+          const key = relative(config.project, file).split(sep).join("/");
+          revisions[key] = (revisions[key] ?? 0) + 1;
+          const module = this.environment.moduleGraph.getModuleById(
+            "\0" + revisionModule,
+          );
+          if (module) {
+            return [module];
+          }
+        },
         async config(_config, { command }) {
           if (command === "serve") {
             await config.prepare?.run();
@@ -116,8 +158,47 @@ export function catalogVite(config: CatalogBuild): UserConfig {
             this.emitFile({ type: "asset", ...asset });
           }
         },
+        closeBundle() {
+          revokeLive?.();
+          config.frames.invalidate();
+        },
         configureServer(server) {
+          config.frames.watch((files) => {
+            const external = files.filter(
+              (file) =>
+                !config.discoveryRoots.some((root) => isWithin(root, file)),
+            );
+            if (external.length) {
+              server.watcher.add(external);
+            }
+          });
           const violations = new Map<string, string>();
+          const live = liveInspectionHandler(
+            config.projectId,
+            server.config.base,
+            async ({ frame, side }) => {
+              const metadata = await server.ssrLoadModule(config.metadata);
+              if (side === "nuxt") {
+                return (
+                  metadata.appRoutes?.includes(frame) &&
+                  !!metadata.appFixtures?.[frame]
+                );
+              }
+              return catalogStates(metadata.catalog.sections).some(
+                (state) =>
+                  (frameId(state.file) ?? state.file) === frame &&
+                  (side === "vue"
+                    ? !!frameId(state.file)
+                    : !frameId(state.file) || !!state.artifact),
+              );
+            },
+          );
+          server.middlewares.use(
+            server.config.base + liveResource,
+            live.handle,
+          );
+          revokeLive = live.revokeAll;
+          server.httpServer?.once("close", live.revokeAll);
           if (config.appContracts) {
             server.middlewares.use(
               server.config.base + appContractResource,
@@ -131,6 +212,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
               config.projectId,
               config.editorProject?.(false),
               config.appContracts?.read,
+              server.config.base,
             ),
           );
           server.middlewares.use(
@@ -141,6 +223,7 @@ export function catalogVite(config: CatalogBuild): UserConfig {
                 JSON.stringify({
                   id: config.projectId,
                   development: true,
+                  worktree: worktreeId(config.workspace, config.projectId),
                   a11yErrors: [...new Set(violations.values())],
                 }),
               );
@@ -150,11 +233,19 @@ export function catalogVite(config: CatalogBuild): UserConfig {
             server.config.base + auditResource,
             designAuditHandler(
               server.config.base,
-              async () =>
-                (await server.ssrLoadModule(config.metadata)).catalog as {
+              async () => {
+                const metadata = await server.ssrLoadModule(config.metadata);
+                const { sections, viewports } = metadata.catalog as {
                   sections: CatalogSection[];
                   viewports: Viewports;
-                },
+                };
+                const routes: string[] = metadata.appRoutes ?? [];
+                return {
+                  sections,
+                  viewports,
+                  appRoutes: routes.filter((id) => metadata.appFixtures?.[id]),
+                };
+              },
               (selection, result) => {
                 const {
                   id,
@@ -231,20 +322,26 @@ export function catalogVite(config: CatalogBuild): UserConfig {
               return;
             }
             pending = undefined;
+            if (/\.(?:vue|[cm]?[jt]s|s?css|html|json)$/iu.test(file)) {
+              live.revokeAll();
+            }
+            if (event === "change" && prototype(file)) {
+              return;
+            }
             config.appContracts
               ?.update(file, event)
               .catch((error: unknown) =>
                 server.config.logger.error(String(error)),
               );
             if (
-              (event !== "change" &&
-                file.endsWith(".html") &&
-                isWithin(join(config.project, "prototypes"), file)) ||
+              config.frames.imported(file) ||
+              prototype(file) ||
               ((event !== "change" ||
                 !file.endsWith(".vue") ||
                 file.includes(".examples")) &&
                 config.discoveryRoots.some((root) => isWithin(root, file)))
             ) {
+              config.frames.invalidate();
               for (const id of ["virtual:design-project", config.metadata]) {
                 const module = server.moduleGraph.getModuleById("\0" + id);
                 if (module) {
@@ -309,12 +406,20 @@ export function catalogVite(config: CatalogBuild): UserConfig {
                 } else {
                   source = readFileSync(sourceFile(config.project, path));
                 }
+                if (path.endsWith(".html")) {
+                  res.setHeader("Cache-Control", "no-store");
+                }
                 res.setHeader(
                   "Content-Type",
                   types[extname(basename(path)).slice(1)] ??
                     "application/octet-stream",
                 );
-                res.end(source);
+                res.end(
+                  path.endsWith(".html") &&
+                    req.headers["sec-fetch-dest"] === "iframe"
+                    ? displayHtml(source)
+                    : source,
+                );
               } catch (error) {
                 if ((error as NodeJS.ErrnoException).code === "ENOENT") {
                   res.statusCode = 404;

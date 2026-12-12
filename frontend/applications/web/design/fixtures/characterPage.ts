@@ -1,4 +1,5 @@
 import { exampleCharacters } from "../../app/adapters/mock/characters";
+import fixtures from "../../fixtures/characters.json";
 import { characterListStates } from "../../opendesign/prototypes/characters/v2/scenarios.ts";
 import type {
   CharacterProfileData,
@@ -90,7 +91,7 @@ export function characterListFixture(state: string, fixture?: string) {
     removals,
     search:
       list === "search-results"
-        ? "Кас"
+        ? fixtures.search
         : list === "no-results"
           ? "Нет совпадений"
           : "",

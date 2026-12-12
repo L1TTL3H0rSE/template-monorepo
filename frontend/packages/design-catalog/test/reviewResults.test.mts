@@ -28,6 +28,14 @@ test("решение привязано к приложению, ревизии,
   assert.equal(row.accessibility, 1);
   assert.equal(row.decision?.owner, "UX");
   assert.ok(matchesReview(row, id, viewport, "long"));
+  const reading = { ...viewport, profile: { id: "reading" } };
+  assert.ok(!matchesReview(row, id, reading, "long"));
+  const result = {
+    ...row,
+    selection: { ...row.selection, profile: "reading" },
+  };
+  assert.ok(matchesReview(result, id, reading, "long"));
+  assert.ok(!matchesReview(result, id, viewport, "long"));
   assert.ok(!matchesReview(row, id, viewport));
   assert.ok(!matchesReview(row, id, { ...viewport, width: 390 }, "long"));
   assert.ok(reviewResults(report, "web", "c".repeat(64))[0]?.stale);

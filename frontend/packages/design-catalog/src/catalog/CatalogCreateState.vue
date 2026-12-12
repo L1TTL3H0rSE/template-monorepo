@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onScopeDispose, ref, shallowRef } from "vue";
 
+import { sendDraft } from "./sendDraft";
 import { fetchAppContract, missingAppProps } from "../appContractRequest";
 import { playgroundBaseline, type ComponentContract } from "../playground";
 
@@ -39,14 +40,12 @@ async function submit(operation: "prepare" | "write") {
   working.value = true;
   const input = identity.value;
   try {
-    const response = await fetch(new URL("__design_draft", base), {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-opendesign-draft": "1",
-      },
-      signal: controller.signal,
-      body: JSON.stringify({
+    const result = await sendDraft<{
+      expected?: string;
+      diff?: string;
+      frame?: string;
+    }>(
+      {
         operation,
         kind: "state",
         slug: slug.value,
@@ -61,17 +60,9 @@ async function submit(operation: "prepare" | "write") {
           values: JSON.parse(values.value),
           slots: {},
         }),
-      }),
-    });
-    const result = (await response.json()) as {
-      expected?: string;
-      diff?: string;
-      frame?: string;
-      error?: string;
-    };
-    if (!response.ok) {
-      throw new Error(result.error ?? "Не удалось создать состояние.");
-    }
+      },
+      controller.signal,
+    );
     if (operation === "prepare" && result.expected && result.diff) {
       previous.value = {
         ...result,

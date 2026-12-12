@@ -196,6 +196,12 @@ watch(createForm, async (form) => {
 
   &__title {
     margin: 0;
+    overflow-wrap: anywhere;
+    font-size: clamp(
+      var(--type-h-3-font-size),
+      14vw,
+      var(--type-h-1-font-size)
+    );
   }
 
   &__search {
@@ -213,12 +219,13 @@ watch(createForm, async (form) => {
 
   &__grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
     gap: var(--spacing-05);
   }
 
   &__pagination {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: var(--spacing-05);

@@ -1,4 +1,5 @@
 import { exampleCharacters } from "./characters";
+import fixtures from "../../../fixtures/characters.json";
 
 import { CharacterActionError } from "~/contracts/character";
 import type {
@@ -64,8 +65,8 @@ class MockAbortError extends Error {
   }
 }
 
-export const takenCharacterName = "Аргус Филч";
-export const takenCharacterNameMessage = "Это имя уже занято. Введите другое.";
+export const takenCharacterName = fixtures.renameConflict.input;
+export const takenCharacterNameMessage = fixtures.renameConflict.message;
 
 export class MockCharacterAdapter implements CharacterApi {
   private readonly items = exampleCharacters.map((item) => ({ ...item }));

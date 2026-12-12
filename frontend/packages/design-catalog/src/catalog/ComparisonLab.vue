@@ -18,6 +18,7 @@ import {
   type ComparisonSource,
   type ComparisonState,
 } from "./comparisonState";
+import { previewRevision } from "./previewRevision";
 import { figmaUrl } from "../figma";
 import {
   exactSize,
@@ -241,13 +242,15 @@ function connect(event: Event, index: number) {
   if (!frame.isConnected || new URL(frame.src).origin !== location.origin) {
     return;
   }
-  const win = frame.contentWindow;
+  observers.get(index)?.abort();
   const document = frame.contentDocument;
+  const win = document?.defaultView;
   if (!win || !document?.body) {
+    observers.delete(index);
+    frames.delete(index);
     errors.value[index] = "Документ недоступен для сравнения";
     return;
   }
-  observers.get(index)?.abort();
   const control = new AbortController();
   observers.set(index, control);
   frames.set(index, frame);
@@ -313,9 +316,10 @@ function connect(event: Event, index: number) {
       }
     });
   };
-  const resize = new ResizeObserver(remeasure);
+  // Наблюдатели принадлежат документу фрейма и не переживают его закрытие.
+  const resize = new win.ResizeObserver(remeasure);
   resize.observe(document.body);
-  const mutation = new MutationObserver(remeasure);
+  const mutation = new win.MutationObserver(remeasure);
   mutation.observe(document.body, {
     attributes: true,
     attributeFilter: ["data-design-element", "hidden", "class", "style"],
@@ -741,7 +745,7 @@ onScopeDispose(() => {
             <input
               :value="sourceNote(i)"
               maxlength="1000"
-              @change="changeNote(i, $event)"
+              @input="changeNote(i, $event)"
             />
           </label>
         </template>
@@ -771,6 +775,7 @@ onScopeDispose(() => {
           />
           <iframe
             v-else
+            :key="previewRevision(pane.source.src)"
             :sandbox="
               pane.isolated ? 'allow-scripts allow-same-origin' : undefined
             "

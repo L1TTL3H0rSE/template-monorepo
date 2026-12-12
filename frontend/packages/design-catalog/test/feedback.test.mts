@@ -7,7 +7,7 @@ import {
   type FeedbackSurface,
 } from "../src/catalog/feedbackFrames.ts";
 import { feedbackLink } from "../src/catalog/feedbackLink.ts";
-import type { FeedbackThread } from "../src/feedback.ts";
+import { feedbackSource, type FeedbackThread } from "../src/feedback.ts";
 
 const thread: FeedbackThread = {
   id: "thread",
@@ -26,6 +26,25 @@ const thread: FeedbackThread = {
   comments: [],
   createdAt: "2026-12-03",
 };
+
+test("ссылки для обсуждения не содержат параметров доступа и данных чужой сцены", () => {
+  assert.equal(
+    feedbackSource("https://app.example/orders?token=private#credentials"),
+    "https://app.example/orders",
+  );
+  for (const address of [
+    "https://user:pass@dev.example/",
+    "javascript:alert(1)",
+    "https://app.example/reset-token/abcd",
+  ]) {
+    assert.equal(feedbackSource(address), undefined);
+  }
+  const link = feedbackLink(
+    "https://design.example/team/catalog/latest/?auth=private#cookie=private&variant=other",
+    thread,
+  );
+  assert.doesNotMatch(link, /private|other/u);
+});
 
 test("direct link keeps the pinned revision and exact compare state", () => {
   const url = new URL(

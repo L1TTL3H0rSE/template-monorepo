@@ -7,13 +7,13 @@ import {
   writeFileSync,
 } from "node:fs";
 
+import { tokenCss, tokenValues } from "@starter/design-catalog/tokens";
+
 import rawSource from "../src/design-tokens.json" with { type: "json" };
 
 type Group<Member> = Record<string, Member | string>;
 type Token<Value> = { $value: Value; $extensions?: Record<string, string> };
 type Dimension = { value: number; unit: string };
-type Color = { components: number[]; alpha?: number };
-type Palette = Group<Token<Color>> & { $description: string };
 type Typography = {
   fontFamily: string;
   fontSize: Dimension;
@@ -24,8 +24,6 @@ type Typography = {
 type CssProperty = [name: string, value: string];
 
 const source: {
-  colors: Group<Palette>;
-  spacing: Group<Token<Dimension>>;
   radius: Group<Token<Dimension | number>>;
   layers: Group<Token<number>>;
   modal: Group<Token<Dimension>>;
@@ -78,32 +76,22 @@ const properties = (variables: CssProperty[]) =>
     ...variables.map(([name, value]) => `  --${name}: ${value};`),
     "}",
   ].join("\n");
-const colorValue = ({ $value, $extensions }: Token<Color>) => {
-  const { components, alpha = 1 } = $value;
-  assert.ok(
-    components.length === 3 &&
-      components.every((channel) => channel >= 0 && channel <= 1),
-    "Цвет должен содержать три компонента sRGB",
-  );
-  assert.ok(alpha >= 0 && alpha <= 1, "Прозрачность должна быть от 0 до 1");
-  const bytes = components.map((channel) => Math.round(channel * 255));
-  if ($extensions?.["com.starter.css"] === "rgb-components") {
-    return bytes.join(", ");
+const editable = tokenValues(rawSource);
+const palettes = new Map<string, CssProperty[]>();
+const spacing: CssProperty[] = [];
+for (const token of editable.base) {
+  if (token.kind === "spacing") {
+    spacing.push([token.name, token.value]);
+  } else {
+    const palette = palettes.get(token.group) ?? [];
+    palette.push([
+      token.name,
+      token.kind === "channels" ? token.css : token.value,
+    ]);
+    palettes.set(token.group, palette);
   }
-  if (alpha !== 1) {
-    bytes.push(Math.round(alpha * 255));
-  }
-  return "#" + bytes.map((byte) => byte.toString(16).padStart(2, "0")).join("");
-};
-
-const colors = entries(source.colors).map(([, group]) => ({
-  label: group.$description,
-  colors: entries<Token<Color>>(group).map(([name, token]): CssProperty => [
-    name,
-    colorValue(token),
-  ]),
-}));
-const spacing = values(source.spacing, "spacing-", dimension);
+}
+const colors = [...palettes].map(([label, colors]) => ({ label, colors }));
 const radii = values(source.radius, "radius-", (value) =>
   typeof value === "number" ? `${value * 100}%` : dimension(value),
 );
@@ -141,8 +129,8 @@ const typographyVariables = typography.flatMap<CssProperty>(([role, rule]) =>
 );
 const scssValues = (tokens: CssProperty[]) =>
   tokens.map(([name, value]) => `$${name}: ${value};`).join("\n");
-scss("colors.scss", properties(colors.flatMap((group) => group.colors)));
-scss("spacings.scss", properties(spacing));
+scss("colors.scss", tokenCss(editable, "theme"));
+scss("spacings.scss", tokenCss(editable, "density"));
 scss("variables.scss", scssValues([...layers, ...radii]));
 scss("_breakpoints.scss", scssValues(breakpoints));
 scss(

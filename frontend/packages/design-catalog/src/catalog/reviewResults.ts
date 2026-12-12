@@ -11,7 +11,17 @@ export function reviewResults(data: unknown, app: string, revision?: string) {
     throw new Error("Не удалось прочитать отчёт этого приложения");
   }
   return report.rows.map(
-    ({ entry, selection, key, viewport, status, decision, vue, html }) => {
+    ({
+      entry,
+      selection,
+      key,
+      viewport,
+      status,
+      decision,
+      vue,
+      html,
+      verdict,
+    }) => {
       if (!/^[a-f0-9]{64}$/u.test(key)) {
         throw new Error("Недопустимый ключ проверки");
       }
@@ -22,6 +32,7 @@ export function reviewResults(data: unknown, app: string, revision?: string) {
         selection,
         decision,
         status,
+        verdict,
         revision: report.revision,
         stale: !!revision && report.revision !== revision,
         accessibility:
@@ -35,13 +46,14 @@ export type ReviewResult = ReturnType<typeof reviewResults>[number];
 export function matchesReview(
   row: ReviewResult,
   id: string,
-  viewport: Viewport,
+  viewport: Viewport & { profile?: { id: string } },
   fixture?: string,
 ) {
   return (
     row.id === id &&
     row.viewport.width === viewport.width &&
     row.viewport.height === viewport.height &&
+    row.selection.profile === viewport.profile?.id &&
     row.selection.fixture === fixture
   );
 }

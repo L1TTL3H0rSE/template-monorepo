@@ -17,8 +17,12 @@ test("граф объясняет зависимость двух приложе
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, value);
   }
-  const library = "packages/components/src";
-  write("packages/components/package.json", '{"name":"@fixture/components"}');
+  const library = "packages/controls/src";
+  write(
+    "design.workspace.json",
+    '{"version":1,"components":"packages/controls"}',
+  );
+  write("packages/controls/package.json", '{"name":"@fixture/ui"}');
   write(library + "/components/Button.vue", "<template><button /></template>");
   write(library + "/assets/scss/global.scss", '@use "./_breakpoints.scss";');
   write(library + "/assets/scss/_breakpoints.scss", "$tablet: 768px;");
@@ -35,7 +39,7 @@ test("граф объясняет зависимость двух приложе
     );
     write(
       wrapper,
-      '<script setup>import { Button as Action } from "@fixture/components";</script><template><Action /></template>',
+      '<script setup>import { Button as Action } from "@fixture/ui";</script><template><Action /></template>',
     );
     const descriptor = {
       group: "screens/demo",
@@ -70,6 +74,11 @@ test("граф объясняет зависимость двух приложе
   }
   const first = fixture("first");
   const second = fixture("second");
+  const editor = "packages/design-catalog/src/catalog/Catalog.vue";
+  write(
+    editor,
+    '<script setup>const load = () => import("./Editor.vue");</script>',
+  );
   const find = (app: "first" | "second", paths: string[]) =>
     changedFrames(
       root,
@@ -79,6 +88,7 @@ test("граф объясняет зависимость двух приложе
     );
 
   const component = library + "/components/Button.vue";
+  assert.deepEqual(find("first", [editor])[0]?.expanded?.unmapped, [editor]);
   assert.deepEqual(find("first", [component])[0]?.paths, [
     [component, first.wrapper, first.screen],
   ]);

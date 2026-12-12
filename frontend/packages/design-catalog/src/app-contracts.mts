@@ -1,9 +1,8 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { isAbsolute, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
 
-import { discoverFrameEntries } from "./discover.mts";
+import { devFrames } from "./dev-frames.mts";
 import type { ComponentContract } from "./playground.ts";
 import type { designProject } from "./project-catalog.mts";
 
@@ -19,7 +18,10 @@ function within(directory: string, file: string) {
   );
 }
 
-export function appContracts(project: ReturnType<typeof designProject>) {
+export function appContracts(
+  project: ReturnType<typeof designProject>,
+  frames = devFrames(project),
+) {
   const roots = project.sources
     .filter(({ primitive }) => !primitive)
     .map(({ directory }) => directory);
@@ -29,10 +31,6 @@ export function appContracts(project: ReturnType<typeof designProject>) {
     resolve(project.directory, "screens"),
     config,
   ];
-  const loader = resolve(
-    project.components,
-    "scripts/read-component-contracts.mts",
-  );
   let reader: Promise<Reader> | undefined;
 
   async function read(file: string | undefined) {
@@ -40,7 +38,6 @@ export function appContracts(project: ReturnType<typeof designProject>) {
       !file ||
       !roots.some((root) => within(root, file)) ||
       !existsSync(file) ||
-      !existsSync(loader) ||
       !existsSync(config)
     ) {
       return;
@@ -48,9 +45,8 @@ export function appContracts(project: ReturnType<typeof designProject>) {
     if (resolve(file) !== realpathSync(file) || !file.endsWith(".vue")) {
       return;
     }
-    reader ??= import(pathToFileURL(loader).href).then(
-      ({ appComponentContractReader }) =>
-        appComponentContractReader(config) as Reader,
+    reader ??= import("./component-contracts.mts").then(
+      ({ appComponentContractReader }) => appComponentContractReader(config),
     );
     const active = await reader;
     active.update(file, readFileSync(file, "utf8"));
@@ -94,18 +90,12 @@ export function appContracts(project: ReturnType<typeof designProject>) {
       res.setHeader("Content-Type", "application/json; charset=utf-8");
       res.setHeader("Cache-Control", "no-store");
       try {
-        const entry = discoverFrameEntries(
-          project.roots,
-          project.sources,
-          false,
-        ).find(({ descriptor }) =>
-          Object.keys(descriptor.states).some(
-            (state) => descriptor.group + "/" + state === frame,
-          ),
-        );
-        const contract = await read(entry?.implementation);
+        const file = existsSync(config)
+          ? (await frames.read()).sources.get(frame)
+          : undefined;
+        const contract = await read(file);
         if (!contract) {
-          res.writeHead(404).end();
+          res.writeHead(204).end();
         } else {
           res.end(JSON.stringify(contract));
         }

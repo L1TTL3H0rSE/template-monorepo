@@ -8,9 +8,56 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  browser:
+  scope:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      browser: ${{ steps.scope.outputs.browser }}
+      feedback: ${{ steps.scope.outputs.feedback }}
+      base: ${{ steps.scope.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: scope
+        name: Выбрать проверки и исключить повторный push открытого PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            # Если API недоступен, сохраняем проверку push.
+            if gh api --method GET "repos/$GITHUB_REPOSITORY/pulls" -f state=open \
+                -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" --jq '.[].head.sha' | grep -Fx "$GITHUB_SHA"; then
+              echo 'Этот коммит проверяет pull_request.' >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+          echo 'feedback=true' >> "$GITHUB_OUTPUT"
+          if [[ -z "$BASE" ]] || ! git diff --quiet "$BASE" HEAD -- .github/workflows/design-checks.yml scripts/e2e/package*.json; then
+            BASE=unknown
+          elif git diff --quiet "$BASE" HEAD -- frontend \
+              ':(exclude,glob)frontend/**/README*.md' \
+              ':(exclude,glob)frontend/**/CHANGELOG*.md'; then
+            echo 'Изменений во фронтенде нет.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo 'browser=true' >> "$GITHUB_OUTPUT"
+  browser:
+    needs: scope
+    if: needs.scope.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      BASE: ${{ needs.scope.outputs.base }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,30 +66,59 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --prefix scripts/e2e --no-audit --no-fund
-      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs install --frozen-lockfile
+      - run: echo "$GITHUB_WORKSPACE/scripts/e2e/node_modules/.bin" >> "$GITHUB_PATH"
+      - name: Проверить версию pnpm во вложенной команде и установить зависимости
         working-directory: frontend
-      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs check:design
-        working-directory: frontend
-      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs design:prepare
+        run: |
+          expected="$(node -p "require('./package.json').packageManager")"
+          test "pnpm@$(pnpm --version)" = "$expected"
+          pnpm install --frozen-lockfile
+          export expected
+          pnpm exec sh -c 'test "pnpm@$(pnpm --version)" = "$expected"'
+      - run: pnpm check:design && pnpm design:prepare
         working-directory: frontend
       - run: git diff --exit-code -- frontend/opendesign/design-system
       - run: node scripts/e2e/node_modules/playwright/cli.js install --with-deps chromium
-      - run: node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs --filter ./packages/components test --project browser
+      - name: Проверить библиотеку компонентов в Chromium
         working-directory: frontend
+        run: |
+          library="$(node --input-type=module -e 'import { componentsPath } from "./packages/design-catalog/src/workspace-config.mts"; console.log(componentsPath(process.cwd()))')"
+          pnpm --filter "./$library" --fail-if-no-match test --project browser
       - name: Проверить затронутые приложения и их витрины
         working-directory: frontend
+        run: pnpm check:affected --base "$BASE"
+      - name: Запустить обязательные браузерные тесты на живых витринах
+        id: catalog
+        working-directory: frontend
+        run: node scripts/design-ci.mts browser "$BASE"
+      - name: Сравнить затронутые состояния HTML и Vue
+        if: ${{ !cancelled() && steps.catalog.outcome != 'skipped' }}
+        working-directory: frontend
+        run: node scripts/design-ci.mts review "$BASE"
+      - uses: actions/upload-artifact@v4
+        id: report
+        if: ${{ !cancelled() && steps.catalog.outcome != 'skipped' }}
+        with:
+          name: opendesign-${{ github.sha }}
+          path: frontend/dist/design/
+          if-no-files-found: error
+      - name: Ссылка на отчёты и проверенные версии
+        if: ${{ !cancelled() && steps.report.outputs.artifact-url }}
         env:
-          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          REPORT: ${{ steps.report.outputs.artifact-url }}
         run: |
-          node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs check:affected --base "${BASE:-unknown}"
+          echo "[Скачать результаты OpenDesign]($REPORT)" >> "$GITHUB_STEP_SUMMARY"
+          echo 'Выбор приложений и браузерные тесты находятся в `_checks`, сравнения в `<приложение>/reviews`.' >> "$GITHUB_STEP_SUMMARY"
       - name: Проверить весь workspace при ручном запуске
         if: github.event_name == 'workflow_dispatch'
         working-directory: frontend
         run: |
           for task in build:local check:dist lint typecheck typecheck:e2e test; do
-            node ../scripts/e2e/node_modules/pnpm/bin/pnpm.cjs "$task"
+            pnpm "$task"
           done
   feedback:
+    needs: scope
+    if: needs.scope.outputs.feedback == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:

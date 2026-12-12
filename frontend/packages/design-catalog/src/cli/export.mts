@@ -16,16 +16,22 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { workspace } from "./workspace.mts";
+import { displayHtml } from "../appearance-html.mts";
+import { boardDocument } from "../appearance.ts";
+import { catalogView } from "../catalogModel.ts";
 import { readDecision } from "../decision.mts";
 import {
-  catalogData,
-  withPublication,
+  artifactPreviewFile,
+  frameId,
+  serializeCatalog,
   type DesignPublication,
 } from "../model.ts";
 import { projectCatalog } from "../project-catalog.mts";
+import { verifyFixture } from "../public-fixtures.mts";
 import { targetFiles } from "../references.ts";
 import { sourceFile, validateResources } from "../resources.mts";
-import { publishRevision } from "../revisions.mts";
+import { lockPublication, publishRevision } from "../revisions.mts";
+import { snapshotBundle, workspaceProvenance } from "../snapshot.mts";
 
 export function exportDesign(
   frontend: string,
@@ -33,7 +39,7 @@ export function exportDesign(
   listOnly = false,
 ) {
   const root = realpathSync(frontend);
-  const { project, id } = workspace(root);
+  const { project, directory, id } = workspace(root);
   const manifest: DesignPublication = JSON.parse(
     readFileSync(join(project, "publish.json"), "utf8"),
   );
@@ -46,6 +52,8 @@ export function exportDesign(
     );
   }
   const files = new Set(["design-system/tokens.css"]);
+  const catalog = slug === undefined ? projectCatalog(root, id) : undefined;
+  const published = catalog && catalogView(catalog, manifest, "published");
   let entry = "";
   for (const [name, artifact] of artifacts) {
     if (
@@ -67,11 +75,14 @@ export function exportDesign(
     }
     entry = `prototypes/${name}/${artifact.entry}`;
     files.add(entry);
+    for (const fixture of artifact.fixtures ?? []) {
+      files.add(verifyFixture(directory, project, fixture));
+    }
     for (const file of [...artifact.files, ...(artifact.variantFiles ?? [])]) {
       files.add(`prototypes/${name}/${file}`);
     }
   }
-  if (slug === undefined) {
+  if (catalog && published) {
     files.add("index.html");
     for (const file of manifest.catalog) {
       files.add(file);
@@ -81,7 +92,6 @@ export function exportDesign(
         files.add(file.replaceAll("\\", "/"));
       }
     }
-    const catalog = projectCatalog(root, id);
     // Потерянная связь с опубликованным макетом не должна превращать пару в скрытый черновик.
     for (const section of catalog.sections) {
       for (const item of section.items) {
@@ -104,7 +114,7 @@ export function exportDesign(
         }
       }
     }
-    for (const section of withPublication(catalog, manifest, true).sections) {
+    for (const section of published.sections) {
       const targets = [
         ...(section.links ?? []).map((link) => link.href),
         ...section.items.flatMap((item) => [
@@ -128,10 +138,53 @@ export function exportDesign(
   }
 
   validateResources(project, files);
+  const displays = new Map<string, string>();
+  if (published?.viewports?.profiles?.length) {
+    // У артефакта могут быть десятки вложенных HTML-ресурсов. Своя версия
+    // с профилем нужна только точкам входа карточек из публикуемого каталога.
+    const entries = new Set<string>();
+    for (const section of published.sections) {
+      for (const item of section.items) {
+        for (const [key, file] of Object.entries(item.frames)) {
+          if (!frameId(file)) {
+            entries.add(file);
+          } else if (item.artifactTargets?.[key]) {
+            for (const target of item.artifactTargets[key]) {
+              entries.add(target.entry);
+            }
+          } else {
+            const preview = artifactPreviewFile(item, key);
+            if (preview) {
+              entries.add(preview);
+            }
+          }
+        }
+      }
+    }
+    for (const file of entries) {
+      if (!file.endsWith(".html")) {
+        continue;
+      }
+      if (!files.has(file)) {
+        throw new Error("Не найден исходник кадра доски: " + file);
+      }
+      const path = boardDocument(file);
+      if (files.has(path)) {
+        throw new Error(
+          "Путь представления доски занят файлом проекта: " + path,
+        );
+      }
+      displays.set(path, file);
+    }
+  }
   if (listOnly) {
-    const entries = [...files].sort().map((path) => ({
+    const entries = [...files, ...displays.keys()].sort().map((path) => ({
       path,
-      bytes: statSync(sourceFile(project, path)).size,
+      bytes: displays.has(path)
+        ? Buffer.byteLength(
+            displayHtml(readFileSync(sourceFile(project, displays.get(path)!))),
+          )
+        : statSync(sourceFile(project, path)).size,
     }));
     return JSON.stringify(
       {
@@ -171,45 +224,51 @@ export function exportDesign(
   const next = join(staging, "next");
   const previous = join(staging, "previous");
   try {
+    const provenance = catalog && workspaceProvenance(root, id);
     for (const file of files) {
       const source = sourceFile(project, file);
       const destination = join(next, file);
       mkdirSync(dirname(destination), { recursive: true });
-      if (file === "opendesign-build/catalog-data.js") {
+      if (file === "opendesign-build/catalog-data.js" && published) {
         writeFileSync(
           destination,
-          catalogData(
-            projectCatalog(root, id),
-            manifest,
+          serializeCatalog(
+            published,
             false,
             process.env.DESIGN_FEEDBACK_ENABLED === "true"
               ? "/design-feedback/v1"
               : undefined,
-            true,
           ),
         );
       } else {
         copyFileSync(source, destination);
       }
     }
-    if (slug === undefined) {
+    // Условия изолированного кадра не должны менять байты HTML-эталона.
+    for (const [output, input] of displays) {
+      writeFileSync(
+        join(next, output),
+        displayHtml(readFileSync(join(next, input))),
+        { flag: "wx" },
+      );
+    }
+    if (catalog && published && provenance) {
       writeFileSync(
         join(next, "__design_project.json"),
         JSON.stringify({ id }),
       );
       const lock = join(parent, ".design-revision-lock-" + id);
-      mkdirSync(lock);
+      const release = lockPublication(staging, lock);
       try {
-        const archive = publishRevision(staging, next, output);
-        for (const dir of [output, join(output, "latest")]) {
-          copyFileSync(
-            join(archive, "__design_project.json"),
-            join(dir, "__design_project.json"),
+        if (workspaceProvenance(root, id).source !== provenance.source) {
+          throw new Error(
+            "Исходники изменились во время экспорта. Повторите публикацию.",
           );
         }
-        return archive;
+        snapshotBundle(root, id, next, catalog, published, provenance);
+        return publishRevision(staging, next, output);
       } finally {
-        rmSync(lock, { recursive: true });
+        release();
       }
     } else {
       const url = entry.split("/").map(encodeURIComponent).join("/");

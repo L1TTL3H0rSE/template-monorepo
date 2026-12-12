@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { extname } from "node:path";
 
+import { artifactResources } from "./artifact-preview.ts";
 import type { CatalogSection, DesignPublication } from "./model.ts";
 import { sourceFile } from "./resources.mts";
 
@@ -69,23 +70,7 @@ function declared(catalog: ArtifactPreviewCatalog) {
   if (cached) {
     return cached;
   }
-  const entries = new Map<string, Set<string>>();
-  for (const section of catalog.sections) {
-    for (const item of section.items) {
-      for (const targets of Object.values(item.artifactTargets ?? {})) {
-        for (const target of targets) {
-          if (!target.resources?.length) {
-            continue;
-          }
-          const files = entries.get(target.entry) ?? new Set([target.entry]);
-          for (const resource of target.resources) {
-            files.add(resource);
-          }
-          entries.set(target.entry, files);
-        }
-      }
-    }
-  }
+  const entries = artifactResources(catalog);
   declarations.set(catalog, entries);
   return entries;
 }

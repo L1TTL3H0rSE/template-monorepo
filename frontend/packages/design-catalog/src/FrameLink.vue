@@ -2,6 +2,9 @@
 import { registry } from "virtual:design-project";
 import { computed } from "vue";
 
+// Не даём role и aria-disabled со значением undefined затереть состояние заглушки.
+defineOptions({ inheritAttrs: false });
+
 const props = defineProps<{ to: string }>();
 const current = new URLSearchParams(location.search).get("frame") ?? "";
 const active = computed(
@@ -22,10 +25,13 @@ const target = computed(() => {
 <template>
   <a
     v-if="target"
+    v-bind="$attrs"
     :href="target"
     :class="{ 'router-link-active': active }"
     :aria-current="active ? 'page' : undefined"
     ><slot
   /></a>
-  <a v-else role="link" aria-disabled="true"><slot /> (сценарий недоступен)</a>
+  <a v-else v-bind="$attrs" role="link" aria-disabled="true"
+    ><slot /> (сценарий недоступен)</a
+  >
 </template>

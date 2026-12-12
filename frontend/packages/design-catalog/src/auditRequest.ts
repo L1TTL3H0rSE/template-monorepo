@@ -1,15 +1,62 @@
 import type { AuditResult, AuditSelection } from "./accessibility.mts";
+import type { TimelineResult } from "./timeline.mts";
 
 export const auditResource = "__design_audit__";
 export const auditHeader = "x-opendesign-audit";
 
-export async function requestDesignAudit(
+type RequestedSelection = Omit<AuditSelection, "device"> & { device?: string };
+
+export function requestDesignAudit(
   base: string | URL,
-  { id, side, device, fixture, scenario, through, variant }: AuditSelection,
+  selection: RequestedSelection,
+  signal?: AbortSignal,
+) {
+  return request<AuditResult>(base, selection, false, signal);
+}
+
+export function requestDesignTimeline(
+  base: string | URL,
+  selection: Omit<AuditSelection, "side" | "through"> & { scenario: string },
+  signal?: AbortSignal,
+) {
+  return request<TimelineResult>(
+    base,
+    { ...selection, side: "vue" },
+    true,
+    signal,
+  );
+}
+
+async function request<T>(
+  base: string | URL,
+  {
+    id,
+    side,
+    device,
+    profile,
+    fixture,
+    scenario,
+    through,
+    variant,
+    element,
+  }: RequestedSelection,
+  timeline: boolean,
   signal?: AbortSignal,
 ) {
   const url = new URL(auditResource, base);
-  url.search = new URLSearchParams({ id, side, device }).toString();
+  url.search = new URLSearchParams({ id, side }).toString();
+  if (device || !profile) {
+    url.searchParams.set("device", device ?? "desktop");
+  }
+  if (profile) {
+    url.searchParams.set("profile", profile);
+  }
+  if (element) {
+    url.searchParams.set("element", element);
+  }
+  if (timeline) {
+    url.searchParams.set("timeline", "1");
+  }
   if (scenario) {
     url.searchParams.set("scenario", scenario);
   }
@@ -32,5 +79,5 @@ export async function requestDesignAudit(
     const data = (await response.json()) as { error?: string };
     throw new Error(data.error ?? "Проверка доступности недоступна.");
   }
-  return (await response.json()) as AuditResult;
+  return (await response.json()) as T;
 }

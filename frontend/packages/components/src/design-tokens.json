@@ -1,12 +1,30 @@
 {
   "$schema": "https://www.designtokens.org/schemas/2025.10/format.json",
+  "$extensions": {
+    "com.starter.variants": {
+      "themes": {
+        "ocean": {
+          "colors.primary.primary-main-color": {"$value": "{colors.info.info-emphasis-color}"},
+          "colors.primary.primary-hover-color": {"$value": "{colors.info.info-active-color}"},
+          "colors.primary.primary-active-color": {"$value": {"colorSpace": "srgb", "components": [0.09, 0.24, 0.41], "alpha": 1}}
+        }
+      },
+      "densities": {
+        "compact": {
+          "spacing.04": {"$value": "{spacing.03}"},
+          "spacing.06": {"$value": "{spacing.05}"},
+          "spacing.08": {"$value": {"value": 1, "unit": "rem"}}
+        }
+      }
+    }
+  },
   "colors": {
     "$type": "color",
     "text": {
       "$description": "Текст",
       "text-primary-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.878431373}},
       "text-secondary-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.6}},
-      "text-placeholder-color": {"$value": {"colorSpace": "srgb", "components": [0.71372549, 0.690196078, 0.768627451], "alpha": 1}},
+      "text-placeholder-color": {"$value": {"colorSpace": "srgb", "components": [0.450980392, 0.42745098, 0.501960784], "alpha": 1}},
       "text-light-color": {"$value": {"colorSpace": "srgb", "components": [1.0, 1.0, 1.0], "alpha": 1}},
       "text-disabled-color": {"$value": {"colorSpace": "srgb", "components": [0.768627451, 0.752941176, 0.8], "alpha": 1}}
     },
@@ -73,8 +91,8 @@
     "other": {
       "$description": "Остальные",
       "divider-default-color": {"$value": {"colorSpace": "srgb", "components": [0.054901961, 0.043137255, 0.08627451], "alpha": 0.121568627}},
-      "link-default-color": {"$value": {"colorSpace": "srgb", "components": [0.423529412, 0.294117647, 0.847058824], "alpha": 1}},
-      "link-hover-color": {"$value": {"colorSpace": "srgb", "components": [0.517647059, 0.407843137, 0.88627451], "alpha": 1}},
+      "link-default-color": {"$value": "{colors.primary.primary-main-color}"},
+      "link-hover-color": {"$value": "{colors.primary.primary-hover-color}"},
       "link-visited-color": {"$value": {"colorSpace": "srgb", "components": [0.560784314, 0.478431373, 0.815686275], "alpha": 1}},
       "disabled-background-color": {"$value": {"colorSpace": "srgb", "components": [0.949019608, 0.945098039, 0.964705882], "alpha": 1}},
       "disabled-color": {"$value": {"colorSpace": "srgb", "components": [0.768627451, 0.752941176, 0.8], "alpha": 1}},

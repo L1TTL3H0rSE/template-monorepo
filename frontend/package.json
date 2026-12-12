@@ -8,7 +8,7 @@
     "node": "^22.18.0 || >=24"
   },
   "scripts": {
-    "build:local": "pnpm --filter @starter/shared build && pnpm --filter @starter/api build && pnpm --filter @starter/design-catalog build && pnpm --filter @starter/components build:local && pnpm check:packages",
+    "build:local": "pnpm --filter @starter/shared build && pnpm --filter @starter/api build && pnpm --filter @starter/design-catalog build && node scripts/project.mts build:components && pnpm check:packages",
     "dev": "node scripts/project.mts dev",
     "build": "node scripts/project.mts build",
     "lint": "pnpm lint:tooling && pnpm check:design && pnpm -r --if-present lint",
@@ -29,11 +29,14 @@
     "design:publish": "node scripts/project.mts design:publish",
     "design:export": "node scripts/project.mts design:export",
     "design:new": "node scripts/project.mts design:new",
+    "design:task": "node packages/design-catalog/src/cli/task.mts",
+    "design:token": "node packages/design-catalog/src/cli/token.mts",
     "design:mcp": "node scripts/project.mts design:mcp",
     "design:dev": "node scripts/project.mts design:dev",
     "design:implement": "node scripts/project.mts design:implement",
     "design:figma": "node packages/design-catalog/src/cli/figma.mts",
     "design:review": "node packages/design-catalog/src/cli/review.mts",
+    "design:decide": "node packages/design-catalog/src/cli/decide.mts",
     "design:import": "node packages/design-catalog/src/cli/import.mts",
     "app:new": "node scripts/project.mts app:new",
     "check": "node scripts/project.mts check",

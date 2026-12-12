@@ -287,6 +287,33 @@ async function compareAtViewport(page: Page, root: string, id: string, device: s
   }
 }
 
+async function checkPublishedBoard(page: Page, root: string) {
+  await page.goto(root + "#frame=screens/characters/list&profile=reading&compare=1");
+  await page.getByRole("button", { name: "Доска", exact: true }).click();
+  const cards = page.locator(".board__grid > li iframe");
+  await cards.nth(1).waitFor();
+  assert.equal(await cards.count(), 2);
+  assert.equal(await page.getByRole("button", { name: "Новый макет" }).count(), 0);
+  const html = cards.first();
+  assert.equal(await html.getAttribute("sandbox"), "allow-scripts allow-forms");
+  const url = new URL((await html.getAttribute("src"))!, root);
+  assert.match(url.pathname, /\.od-board\.html$/u);
+  const raw = url.href.replace(".od-board.html", ".html");
+  const canonical = await page.request.get(raw);
+  const display = await page.request.get(url.href);
+  assert.ok(canonical.ok() && display.ok());
+  assert.notEqual(await canonical.text(), await display.text());
+  for (const card of [html, cards.nth(1)]) {
+    const doc = card.contentFrame().locator('html[data-design-profile="reading"]');
+    await doc.getByRole("heading", { name: "Персонажи", exact: true }).waitFor();
+    assert.deepEqual(await doc.evaluate((el) =>
+      [getComputedStyle(el).fontSize, el.scrollWidth, el.clientWidth]), ["20px", 390, 390]);
+  }
+  assert.equal(await page.locator(".appearance-warning").count(), 0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Доска макетов" }).waitFor({ state: "hidden" });
+}
+
 export async function smokeDemoDesign(
   chromium: BrowserType,
   workspace: string,
@@ -325,6 +352,7 @@ export async function smokeDemoDesign(
     await page.getByText("Состояний не найдено", { exact: true }).waitFor();
     await search.press("Escape");
     assert.equal(await search.inputValue(), "");
+    await checkPublishedBoard(page, nested);
     const cases = [
       { id: profile, alert: conflict },
       { id: field, alert: "Минимум 2 символа" },

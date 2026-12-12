@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 
 const server = process.env.OPENDESIGN_BROWSER_URL;
+const project = process.env.DESIGN_APP ?? "web";
 
 test(
   "Chromium: матрица и JSON сохраняют происхождение живой модели",
@@ -81,6 +82,14 @@ test(
     const browser = await chromium.launch();
     try {
       const page = await browser.newPage();
+      if (project !== "web") {
+        await page.route("**/prototypes/home/index.html", (route) =>
+          route.fulfill({
+            contentType: "text/html",
+            body: "<main>Макет приложения</main>",
+          }),
+        );
+      }
       await page.goto(
         new URL("#frame=components%2Fbutton%2Fprimary", server!).href,
       );
@@ -91,7 +100,7 @@ test(
         buffer: Buffer.from(
           JSON.stringify({
             version: 1,
-            project: "web",
+            project,
             revision: "dev",
             frame: "components/button/primary",
             values: {
@@ -144,22 +153,37 @@ test(
         'iframe[title="Предпросмотр параметров: Button"]',
       );
       const primary = page.frameLocator("#frame-preview");
-      await preview
-        .getByRole("link", { name: "Персонажи", exact: true })
-        .waitFor();
+      // В новом проекте маршрут демонстрационного /characters может отсутствовать.
+      const navigation = (label: string) =>
+        project === "web"
+          ? label
+          : new RegExp("^" + label + "(?: \\(сценарий недоступен\\))?$", "u");
+      const link = preview.getByRole("link", {
+        name: navigation("Персонажи"),
+        exact: true,
+      });
+      await link.waitFor();
+      if (project === "web") {
+        assert.ok(await link.getAttribute("href"));
+      } else if (!(await link.getAttribute("href"))) {
+        assert.equal(await link.getAttribute("aria-disabled"), "true");
+      }
       await page.getByLabel("label", { exact: true }).fill("Мой переход");
       await preview
-        .getByRole("link", { name: "Мой переход", exact: true })
+        .getByRole("link", { name: navigation("Мой переход"), exact: true })
         .waitFor();
       await page.getByLabel("Слот side", { exact: true }).fill("Метка");
       await preview
-        .getByRole("link", { name: "Мой переход Метка", exact: true })
+        .getByRole("link", {
+          name: navigation("Мой переход Метка"),
+          exact: true,
+        })
         .waitFor();
       await preview
         .getByRole("link", { name: "Внешняя ссылка", exact: true })
         .waitFor();
       await primary
-        .getByRole("link", { name: "Персонажи", exact: true })
+        .getByRole("link", { name: navigation("Персонажи"), exact: true })
         .waitFor();
     } finally {
       await browser.close();

@@ -50,6 +50,8 @@ test("Наблюдения из iframe сохраняют первый разо�
   };
   const result = await runScenario(frame, scenario);
   assert.equal(result.passed, false);
+  assert.equal(result.failure, "assertion");
+  assert.equal(result.kind, "smoke");
   assert.equal(result.results.length, 3);
   assert.deepEqual(result.results[0]?.actual?.dialogs, { before: 0, after: 1 });
   assert.deepEqual(result.results[0]?.actual?.focus?.after, {
@@ -85,4 +87,44 @@ test("Наблюдения из iframe сохраняют первый разо�
     JSON.stringify(privateValue),
     /Секретное значение из DOM|<input/u,
   );
+  assert.equal(privateValue.kind, "assertion");
+  const recording = await runScenario(
+    frame,
+    { ...scenario, kind: "recording" },
+    1,
+  );
+  assert.equal(recording.kind, "recording");
+  assert.equal(recording.passed, true);
+});
+
+test("Единый бюджет ограничивает весь сценарий, отмена не запускает следующие действия", async (t) => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await page.setContent(
+    '<button data-design-element="next" onclick="this.remove()">Дальше</button>',
+  );
+  const scenario: DesignScenario = {
+    id: "cancel",
+    title: "Ожидание",
+    steps: [
+      { action: "text", element: "next", value: "Пока нет" },
+      { action: "click", element: "next" },
+    ],
+  };
+  await assert.rejects(
+    runScenario(page, scenario, undefined, AbortSignal.timeout(100)),
+    { name: "TimeoutError" },
+  );
+  await assert.rejects(
+    runScenario(page, scenario, undefined, AbortSignal.abort()),
+    { name: "AbortError" },
+  );
+  await page.getByRole("button").evaluate((node) => {
+    node.textContent = "Пока нет";
+  });
+  await page.waitForFunction(
+    () => !Object.keys(document).some((key) => key.startsWith("__opendesign_")),
+  );
+  assert.equal(await page.getByRole("button").count(), 1);
 });

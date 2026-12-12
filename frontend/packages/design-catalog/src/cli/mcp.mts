@@ -1,18 +1,25 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { Worker } from "node:worker_threads";
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
 import { designStatuses, type Lookup } from "./mcp-data.mts";
-import { workspace } from "./workspace.mts";
+import { clientJson } from "./mcp-privacy.mts";
+import { readInWorker } from "./mcp-worker.mts";
+import { resolveShowcase } from "./showcase.mts";
+import { assertAppId, workspace } from "./workspace.mts";
 import { isLocalShowcase } from "../accessibility-dev.mts";
 import { fetchAppContract } from "../appContractRequest.ts";
 import { requestDesignAudit } from "../auditRequest.ts";
+import { requestLiveInspection } from "../liveClient.ts";
+import {
+  handoffLabel,
+  handoffSeconds,
+  liveHeader,
+  liveResource,
+} from "../liveProtocol.ts";
 import {
   appMeta,
   appMimeType,
@@ -26,98 +33,66 @@ const root = fileURLToPath(new URL("../../../../", import.meta.url));
 const { values } = parseArgs({
   options: { "showcase-url": { type: "string" }, app: { type: "string" } },
 });
-const selected = workspace(root, values.app);
-process.env.DESIGN_APP = selected.id;
+const app = values.app ?? workspace(root, undefined, false).id;
+if (app !== "components") {
+  assertAppId(app);
+}
+process.env.DESIGN_APP = app;
 
-async function showcaseUrl() {
-  let base = values["showcase-url"];
-  if (!base) {
-    try {
-      const file = join(root, ".cache/opendesign", selected.id + ".json");
-      const active: { pid: number; url: string } = JSON.parse(
-        readFileSync(file, "utf8"),
-      );
-      if (Number.isSafeInteger(active.pid) && active.pid > 0) {
-        process.kill(active.pid, 0);
-        base = active.url;
-      }
-    } catch (error) {
-      if (
-        !["ENOENT", "ESRCH"].includes(
-          (error as NodeJS.ErrnoException).code ?? "",
-        )
-      ) {
-        throw error;
-      }
-    }
-  }
-  if (!base) {
-    return;
-  }
-  const url = new URL(base);
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    url.username ||
-    url.password
-  ) {
-    throw new Error("Для витрины нужен HTTP(S)-адрес без логина и пароля.");
-  }
-  try {
-    const response = await fetch(new URL("__design_project.json", url), {
-      redirect: "error",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (response.ok) {
-      const project = (await response.json()) as {
-        id?: string;
-        development?: boolean;
-        a11yErrors?: string[];
-      };
-      if (project.id === selected.id) {
-        return {
-          base: url.href,
-          publishedOnly: project.development !== true,
-          a11yErrors:
-            project.development &&
-            isLocalShowcase(url) &&
-            Array.isArray(project.a11yErrors)
-              ? project.a11yErrors
-              : [],
-        };
-      }
-    }
-  } catch {
-    // После перезапуска тот же порт может принадлежать другой SPA.
-    return;
-  }
+function showcaseUrl(signal: AbortSignal) {
+  return resolveShowcase(root, app, signal, values["showcase-url"]);
 }
 
-async function lookup(request: Lookup) {
-  const { base, publishedOnly, a11yErrors } = (await showcaseUrl()) ?? {};
-  const worker = new Worker(new URL("./mcp-data.mts", import.meta.url), {
-    workerData: {
+function requestSignal(caller: AbortSignal) {
+  return AbortSignal.any([caller, AbortSignal.timeout(45_000)]);
+}
+
+async function localDevelopment(signal: AbortSignal) {
+  const { base, revision } = (await showcaseUrl(signal)) ?? {};
+  if (revision || !base || !isLocalShowcase(new URL(base))) {
+    throw new Error(
+      "Для проверки откройте локальную dev-витрину этого проекта.",
+    );
+  }
+  return base;
+}
+
+async function lookup(
+  request: Lookup,
+  extra: { signal: AbortSignal },
+  modal = false,
+) {
+  const signal = requestSignal(extra.signal);
+  const { base, revision, a11yErrors } = (await showcaseUrl(signal)) ?? {};
+  const hint =
+    "Витрина недоступна или принадлежит другому проекту. Запустите pnpm dev --app " +
+    app +
+    " или проверьте --showcase-url.";
+  if (values["showcase-url"] && !base) {
+    return reply({ hint, provenance: { mode: "unavailable" } });
+  }
+  if (modal && revision) {
+    throw new Error(
+      "Интерактивная модалка доступна только локально. Для опубликованной версии используйте get_design.",
+    );
+  }
+  const data = await readInWorker(
+    new URL("./mcp-data.mts", import.meta.url),
+    {
       root,
+      app,
       base,
       request,
       a11yErrors,
-      publishedOnly: publishedOnly ?? false,
+      revision,
     },
-    stdout: true,
-  });
-  // Сообщения из пользовательских *.frames.ts не должны попадать в JSON-RPC stdout.
-  worker.stdout.pipe(process.stderr, { end: false });
-  const data = await new Promise<object>((resolve, reject) => {
-    worker.once("message", resolve);
-    worker.once("error", reject);
-    worker.once("exit", (code) =>
-      reject(new Error("Чтение каталога завершилось без ответа: " + code)),
-    );
-  });
+    AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+  );
   if (
     "id" in request &&
     !request.usages &&
     base &&
-    !publishedOnly &&
+    !revision &&
     isLocalShowcase(new URL(base)) &&
     !("component" in data && data.component) &&
     !("contract" in data && data.contract)
@@ -133,12 +108,13 @@ async function lookup(request: Lookup) {
         const contract = await fetchAppContract(
           base,
           frame,
-          AbortSignal.timeout(10000),
+          AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
         );
         if (contract) {
           Object.assign(data, { contract });
         }
       } catch {
+        signal.throwIfAborted();
         Object.assign(data, {
           contractError:
             "Контракт приложения недоступен. Проверьте dev-витрину.",
@@ -148,7 +124,7 @@ async function lookup(request: Lookup) {
   }
   if ("id" in request && request.render) {
     try {
-      if (!base || publishedOnly || !isLocalShowcase(new URL(base))) {
+      if (!base || revision || !isLocalShowcase(new URL(base))) {
         throw new Error("Откройте локальную dev-витрину этого проекта.");
       }
       const { rendered } = await requestDesignAudit(
@@ -156,16 +132,18 @@ async function lookup(request: Lookup) {
         {
           id: request.id,
           side: "html",
-          device: request.device ?? "desktop",
+          device: request.device,
+          profile: request.profile,
           variant: request.variant,
           fixture: request.fixture,
         },
-        AbortSignal.timeout(45000),
+        signal,
       );
       Object.assign(data, {
         preview: { kind: "rendered-text", text: rendered },
       });
     } catch (error) {
+      signal.throwIfAborted();
       Object.assign(data, {
         preview: {
           kind: "unavailable",
@@ -174,20 +152,15 @@ async function lookup(request: Lookup) {
       });
     }
   }
-  const result = base
-    ? data
-    : {
-        ...data,
-        hint:
-          "Витрина недоступна или принадлежит другому проекту. Запустите pnpm dev --app " +
-          selected.id +
-          " или проверьте --showcase-url.",
-      };
+  return reply(base ? data : { ...data, hint });
+}
+
+function reply(result: object) {
   return {
     content: [
       {
         type: "text" as const,
-        text: JSON.stringify({ app: selected.id, ...result }),
+        text: clientJson({ app, ...result }),
       },
     ],
   };
@@ -222,7 +195,7 @@ server.registerTool(
     },
     annotations: { readOnlyHint: true },
   },
-  ({ id, allApps }) => lookup({ id, usages: true, allApps }),
+  ({ id, allApps }, extra) => lookup({ id, usages: true, allApps }, extra),
 );
 server.registerTool(
   "search_design",
@@ -242,6 +215,101 @@ server.registerTool(
   lookup,
 );
 server.registerTool(
+  "get_design_context",
+  {
+    description:
+      "Подобрать для задачи компоненты, модели, события, примеры и токены текущего приложения. exact означает совпадение имени или выбранного фрейма, suggested — предложение по тексту. Подробности доступны в get_design.",
+    inputSchema: {
+      goal: z.string().trim().min(1).max(600),
+      frame: z.string().trim().min(1).max(512).optional(),
+      primitives: z
+        .array(z.string().regex(/^[A-Za-z][A-Za-z0-9_-]{0,80}$/u))
+        .max(12)
+        .optional(),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  lookup,
+);
+async function taskStatus(
+  task: string,
+  base: string | undefined,
+  signal: AbortSignal,
+) {
+  return reply(
+    await readInWorker(
+      new URL("../authoring/task-worker.mts", import.meta.url),
+      { root, app, request: { operation: "status", task }, base },
+      AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+    ),
+  );
+}
+
+server.registerTool(
+  "receive_design_task",
+  {
+    description:
+      "По просьбе пользователя дождаться одной задачи из локальной витрины. Назовите пользователю метку подключения перед вызовом. В течение " +
+      handoffSeconds +
+      " секунд он выбирает задачу и нажимает «Передать» для этой метки. Возвращает тот же контекст, что и get_design_task. Сам вызов не изменяет файлы и не даёт разрешения публиковать результат.",
+    inputSchema: {
+      label: z
+        .string()
+        .regex(handoffLabel)
+        .describe("Отличимая метка этого запроса, например Каталог-42"),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  async ({ label }, extra) => {
+    const signal = requestSignal(extra.signal);
+    const base = await localDevelopment(signal);
+    const response = await fetch(
+      new URL(liveResource + "/receive-task", base),
+      {
+        method: "POST",
+        headers: { [liveHeader]: "1", "Content-Type": "application/json" },
+        body: JSON.stringify({ app, label }),
+        signal,
+        redirect: "error",
+      },
+    );
+    if (response.status === 409) {
+      throw new Error(
+        "Метка занята или уже есть четыре подключения. Попробуйте другую метку или повторите позже.",
+      );
+    }
+    if (!response.ok) {
+      throw new Error(
+        "Задача не передана. Откройте её в локальной витрине и повторите подключение.",
+      );
+    }
+    const { task } = z
+      .strictObject({
+        app: z.literal(app),
+        task: z.string().regex(/^[a-f0-9]{64}$/u),
+      })
+      .parse(await response.json());
+    return taskStatus(task, base, signal);
+  },
+);
+server.registerTool(
+  "get_design_task",
+  {
+    description:
+      "Продолжить сохранённую локальную задачу по ID. Возвращает цель, направление, ссылки на исходники, изменённые файлы, зависимые состояния и результаты проверки. Без текста файлов и комментариев.",
+    inputSchema: { task: z.string().regex(/^[a-f0-9]{64}$/u) },
+    annotations: { readOnlyHint: true },
+  },
+  async ({ task }, extra) => {
+    const signal = AbortSignal.any([extra.signal, AbortSignal.timeout(15_000)]);
+    const showcase = await showcaseUrl(signal);
+    if (showcase?.revision || (values["showcase-url"] && !showcase)) {
+      throw new Error("Задачи хранятся только в локальной рабочей копии.");
+    }
+    return taskStatus(task, showcase?.base, signal);
+  },
+);
+server.registerTool(
   "get_design",
   {
     description:
@@ -249,6 +317,7 @@ server.registerTool(
     inputSchema: {
       id: z.string().trim().min(1).max(512),
       device: z.string().min(1).max(128).optional(),
+      profile: z.string().min(1).max(64).optional(),
       fixture: z.string().min(1).max(512).optional(),
       variant: z.string().min(1).max(128).optional(),
       render: z
@@ -266,7 +335,15 @@ server.registerResource(
   "OpenDesign Modal",
   modalResourceUri,
   { mimeType: appMimeType, _meta: appMeta },
-  () => modalResource(root),
+  async (_, extra) => {
+    const source = await showcaseUrl(requestSignal(extra.signal));
+    if (source?.revision || (!source && values["showcase-url"])) {
+      throw new Error(
+        "Интерактивный ресурс Modal доступен только в локальном проекте.",
+      );
+    }
+    return modalResource(root);
+  },
 );
 server.registerTool(
   "preview_modal",
@@ -277,7 +354,22 @@ server.registerTool(
     annotations: { readOnlyHint: true },
     _meta: { ui: { resourceUri: modalResourceUri } },
   },
-  () => lookup({ id: modalStateId }),
+  (_, extra) => lookup({ id: modalStateId }, extra, true),
+);
+server.registerTool(
+  "inspect_live",
+  {
+    description:
+      "Прочитать метрики открытого фрейма локальной dev-витрины. Одноразовый код выдаёт пользователь в активной вкладке.",
+    inputSchema: { code: z.string().regex(/^[a-f0-9]{32}$/u) },
+    annotations: { readOnlyHint: true },
+  },
+  async ({ code }, extra) => {
+    const signal = requestSignal(extra.signal);
+    const base = await localDevelopment(signal);
+    const result = await requestLiveInspection(base, app, code, signal);
+    return { content: [{ type: "text", text: JSON.stringify(result) }] };
+  },
 );
 server.registerTool(
   "verify_design",
@@ -286,7 +378,11 @@ server.registerTool(
       "Запустить axe в локальной dev-витрине для одного зарегистрированного состояния и одной стороны. Возвращает правила и элементы с нарушениями.",
     inputSchema: {
       id: z.string().trim().min(1).max(512),
-      side: z.enum(["html", "vue"]),
+      side: z
+        .enum(["html", "vue", "nuxt"])
+        .describe(
+          "Сторона nuxt требует dev-сервер приложения и зарегистрированную Nuxt-фикстуру.",
+        ),
       scenario: z.string().min(1).max(128).optional(),
       through: z.number().int().positive().max(100).optional(),
       variant: z.string().min(1).max(128).optional(),
@@ -297,27 +393,20 @@ server.registerTool(
         .describe(
           "ID размера проекта, mobile, desktop или ширинаxвысота, например 1365x900",
         )
-        .default("desktop"),
+        .optional(),
+      profile: z.string().min(1).max(64).optional(),
       fixture: z.string().min(1).max(512).optional(),
     },
     annotations: { readOnlyHint: true },
   },
-  async (selection) => {
-    const { base, publishedOnly } = (await showcaseUrl()) ?? {};
-    if (publishedOnly || !base || !isLocalShowcase(new URL(base))) {
-      throw new Error(
-        "Для проверки откройте локальную dev-витрину этого проекта.",
-      );
-    }
-    const result = await requestDesignAudit(
-      base,
-      selection,
-      AbortSignal.timeout(45_000),
-    );
-    const { screenshot, ...details } = result;
+  async (selection, extra) => {
+    const signal = requestSignal(extra.signal);
+    const base = await localDevelopment(signal);
+    const result = await requestDesignAudit(base, selection, signal);
+    const { screenshot, rendered: _, ...details } = result;
     return {
       content: [
-        { type: "text" as const, text: JSON.stringify(details) },
+        { type: "text" as const, text: clientJson(details) },
         ...(screenshot
           ? [
               {

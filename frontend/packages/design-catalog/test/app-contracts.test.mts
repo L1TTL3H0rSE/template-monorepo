@@ -5,8 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
-import { appComponentContractReader } from "../../components/scripts/read-component-contracts.mts";
 import { missingAppProps } from "../src/appContractRequest.ts";
+import { appComponentContractReader } from "../src/component-contracts.mts";
 
 test("автоконтракт приложения обновляет обязательный prop и три модели без выполнения кода SFC", (t) => {
   const folder = mkdtempSync(join(tmpdir(), "opendesign-app-contract-"));

@@ -12,8 +12,10 @@ import type { runScenario } from "./runScenario.mts";
 
 export type AuditSelection = {
   id: string;
-  side: "vue" | "html";
+  side: "vue" | "html" | "nuxt";
   device: string;
+  profile?: string;
+  element?: string;
   scenario?: string;
   variant?: string;
   through?: number;
@@ -32,6 +34,16 @@ export function auditFrame(
     throw new Error("Состояние не зарегистрировано: " + id);
   }
   const vue = frameId(state.file);
+  if (side === "nuxt" && vue) {
+    const query = new URLSearchParams({
+      "capture-route": vue,
+      device: selection.device,
+    });
+    if (fixture) {
+      query.set("fixture", fixture);
+    }
+    return "?" + query;
+  }
   if (side === "vue" && vue) {
     const query = new URLSearchParams({ frame: vue });
     if (fixture) {
@@ -68,15 +80,20 @@ export function auditFrame(
 export async function analyzeDesignState(
   Axe: typeof AxeBuilder,
   page: Page,
-  selection: Pick<AuditSelection, "id" | "side">,
+  selection: Pick<AuditSelection, "id" | "side" | "fixture"> &
+    Partial<Pick<AuditSelection, "profile" | "device">>,
   rules?: Parameters<AxeBuilder["options"]>[0]["rules"],
 ) {
-  const { violations } = await new Axe({ page })
+  const audit = new Axe({ page })
     .options({ rules })
-    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-    .analyze();
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);
+  if (selection.side === "nuxt") {
+    audit.include(["iframe[data-design-native]", "html"]);
+  }
+  const { violations } = await audit.analyze();
   return {
     ...selection,
+    mode: "isolated" as const,
     violations: violations.map(({ id, nodes }) => ({
       rule: id,
       targets: nodes.map(({ target, failureSummary }) => ({
@@ -88,7 +105,15 @@ export async function analyzeDesignState(
 }
 
 export type AuditResult = Awaited<ReturnType<typeof analyzeDesignState>> & {
+  marker?: "matched" | "missing" | "hidden" | "ambiguous";
+  observedFrame?: string;
   scenarioResult?: Awaited<ReturnType<typeof runScenario>>;
+  checkpoint?: {
+    id: string;
+    through: number;
+    fixture?: string;
+    variant?: string;
+  };
   screenshot?: string;
   rendered?: string;
 };

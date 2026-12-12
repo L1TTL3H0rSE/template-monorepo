@@ -189,6 +189,10 @@ test("генератор сохраняет ручные правки и не о
   );
   assert.match(files["screens/invoice/InvoiceScreen.vue"]!, /<main>.*<h1>/u);
   await createFiles(dir, files);
+  assert.match(
+    readFileSync(join(dir, "design/frames/InvoiceScreen.frames.ts"), "utf8"),
+    /\/model";\n\nimport type View/u,
+  );
   const path = join(dir, "screens/invoice/InvoiceScreen.vue");
   writeFileSync(path, "ручная правка");
   await assert.rejects(

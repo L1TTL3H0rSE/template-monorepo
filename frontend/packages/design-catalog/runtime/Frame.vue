@@ -4,6 +4,7 @@ import {
   computed,
   defineAsyncComponent,
   h,
+  nextTick,
   onErrorCaptured,
   onScopeDispose,
   ref,
@@ -62,6 +63,14 @@ const activeContract = shallowRef<ComponentContract>();
 const standardContract = shallowRef<ComponentContract>();
 const demoFailures = new WeakSet<Error>();
 let generation = 0;
+const render = document.getElementById("frame")!.dataset;
+const capture = query.get("capture") ?? performance.timeOrigin;
+
+function initializing() {
+  render.designSelection = JSON.stringify([capture, id, fixture ?? ""]);
+  render.designRender = "initializing";
+}
+initializing();
 
 function send(message: Record<string, unknown>) {
   if (channel && window.parent !== window) {
@@ -171,6 +180,13 @@ function loadStandardContract() {
   }
 }
 
+async function rendered() {
+  await nextTick();
+  if (!controller.signal.aborted) {
+    render.designRender = !entry || error.value ? "failed" : "ready";
+  }
+}
+
 const standard =
   entry?.standard &&
   defineAsyncComponent(async () => {
@@ -178,6 +194,9 @@ const standard =
     const stateSlots = entry.state?.slots ?? {};
     const gallery = entry.state?.gallery;
     standardContract.value = await loadStandardContract();
+    if (primitive && !standardContract.value) {
+      throw new Error("Описание компонента не найдено.");
+    }
     const overrides = ref<Record<string, Values>>({});
     const baseline = computed(() => {
       const current = standardContract.value;
@@ -256,6 +275,11 @@ const standard =
         ? missingAppProps(contract, baseline.value.values)
         : [];
       if (missing.length) {
+        if (query.has("capture")) {
+          throw new Error(
+            "Не заданы обязательные свойства: " + missing.join(", "),
+          );
+        }
         return h(
           "p",
           { role: "status" },
@@ -395,47 +419,49 @@ const playground =
     : undefined;
 
 const hot = import.meta.hot;
-if (hot && playground && primitive && channel) {
-  let latest = 0;
-  const refresh = async () => {
-    const request = ++latest;
-    try {
-      const current = await playgroundContract(
-        contractUrl,
-        primitive,
-        controller.signal,
-      );
-      if (current && request === latest && !controller.signal.aborted) {
-        activeContract.value = current;
-        send({ type: "ready" });
-      }
-    } catch (reason) {
-      if (!controller.signal.aborted) {
-        console.warn("Не удалось обновить контракт Playground.", reason);
-      }
-    }
-  };
-  hot.on("design:system-updated", refresh);
-  onScopeDispose(() => hot.off("design:system-updated", refresh));
-}
-
-if (hot && standard && !playground) {
+if (hot && (playground ? primitive && channel : standard)) {
   let latest = 0;
   const refresh = async () => {
     const request = ++latest;
     try {
       const contract = await loadStandardContract();
-      if (contract && request === latest && !controller.signal.aborted) {
+      if (!contract || request !== latest || controller.signal.aborted) {
+        return;
+      }
+      if (playground) {
+        activeContract.value = contract;
+        send({ type: "ready" });
+      } else {
         standardContract.value = contract;
       }
     } catch (reason) {
-      if (!controller.signal.aborted) {
-        console.warn("Не удалось обновить контракт основного фрейма.", reason);
+      if (request === latest && !controller.signal.aborted) {
+        console.warn("Не удалось обновить контракт фрейма.", reason);
       }
     }
   };
+  // Vite оповещает все фреймы и о правках посторонних HTML. Без пути он
+  // перезагружает всю витрину, включая текущий фрейм.
+  const reload = ({ path }: { path?: string }) => {
+    if (!path) {
+      controller.abort();
+    }
+  };
+  window.addEventListener(
+    "pagehide",
+    (event) => {
+      if (!event.persisted) {
+        controller.abort();
+      }
+    },
+    { signal: controller.signal },
+  );
   hot.on("design:system-updated", refresh);
-  onScopeDispose(() => hot.off("design:system-updated", refresh));
+  hot.on("vite:beforeFullReload", reload);
+  onScopeDispose(() => {
+    hot.off("design:system-updated", refresh);
+    hot.off("vite:beforeFullReload", reload);
+  });
 }
 
 onScopeDispose(() => {
@@ -444,37 +470,53 @@ onScopeDispose(() => {
 });
 
 onErrorCaptured((reason) => {
-  if (!(reason instanceof Error) || !demoFailures.has(reason)) {
+  if (
+    !controller.signal.aborted &&
+    (!(reason instanceof Error) || !demoFailures.has(reason))
+  ) {
+    render.designRender = "failed";
     error.value = String(reason);
   }
   return false;
 });
 </script>
 <template>
-  <main v-if="!entry || error" role="alert">
-    <h1>Фрейм недоступен</h1>
-    <p>{{ error || id }}</p>
-    <a href="./index.html">Открыть каталог</a>
-  </main>
-  <main v-else-if="playground" class="sample">
-    <component :is="playground" />
-  </main>
-  <component :is="shell" v-else-if="shell && entry.descriptor.activeRoute"
-    ><component :is="standard" v-if="standard" /><component
-      :is="entry.component"
-      v-else
-      :key="id"
-      :state="state"
-      :fixture="fixture"
-  /></component>
-  <template v-else-if="entry.descriptor.section === 'screens'">
-    <component :is="standard" v-if="standard" />
-    <component :is="entry.component" v-else :state="state" :fixture="fixture" />
-  </template>
-  <main v-else class="sample">
-    <component :is="standard" v-if="standard" />
-    <component :is="entry.component" v-else :state="state" :fixture="fixture" />
-  </main>
+  <Suspense @pending="initializing" @resolve="rendered">
+    <main v-if="!entry || error" role="alert">
+      <h1>Фрейм недоступен</h1>
+      <p>{{ error || id }}</p>
+      <a href="./index.html">Открыть каталог</a>
+    </main>
+    <main v-else-if="playground" class="sample">
+      <component :is="playground" />
+    </main>
+    <component :is="shell" v-else-if="shell && entry.descriptor.activeRoute"
+      ><component :is="standard" v-if="standard" /><component
+        :is="entry.component"
+        v-else
+        :key="id"
+        :state="state"
+        :fixture="fixture"
+    /></component>
+    <template v-else-if="entry.descriptor.section === 'screens'">
+      <component :is="standard" v-if="standard" />
+      <component
+        :is="entry.component"
+        v-else
+        :state="state"
+        :fixture="fixture"
+      />
+    </template>
+    <main v-else class="sample">
+      <component :is="standard" v-if="standard" />
+      <component
+        :is="entry.component"
+        v-else
+        :state="state"
+        :fixture="fixture"
+      />
+    </main>
+  </Suspense>
 </template>
 <style lang="scss">
 .sample {

@@ -10,13 +10,9 @@ import { frameSources, importsOf } from "./used-by.mts";
 import type { CatalogState } from "../catalog/states.ts";
 import { frameId } from "../model.ts";
 import { targetFiles } from "../references.ts";
+import { componentsPath } from "../workspace-config.mts";
 
 const portable = (path: string) => path.replaceAll("\\", "/");
-const components = "packages/components";
-const styles = components + "/src/assets/scss";
-const tokenSource = components + "/src/design-tokens.json";
-const globalStyles = styles + "/global.scss";
-const sassApi = styles + "/api.scss";
 
 function styleReferences(css: string) {
   const references = [
@@ -86,7 +82,7 @@ function revision(root: string, directory: string) {
   }
 }
 
-function cause(file: string) {
+function cause(file: string, tokenSource: string) {
   if (
     file === tokenSource ||
     /(?:^|\/)_(?:breakpoints|runtime-tokens)\.(?:scss|ts)$/u.test(file)
@@ -122,6 +118,11 @@ export function changedFrames(
     return [];
   }
   const project = "applications/" + app;
+  const components = componentsPath(root);
+  const styles = components + "/src/assets/scss";
+  const tokenSource = components + "/src/design-tokens.json";
+  const globalStyles = styles + "/global.scss";
+  const sassApi = styles + "/api.scss";
   const modules = globSync(
     [
       "packages/*/{src,design}/**/*.{vue,css,scss}",
@@ -130,10 +131,14 @@ export function changedFrames(
       project + "/opendesign/{design-system,prototypes}/**/*.{html,css,scss}",
     ],
     { cwd: root },
-  ).map(portable);
+  )
+    .map(portable)
+    // Ленивые импорты редактора не относятся к графу экранов. Любое изменение
+    // самого инструмента останется вне графа и потребует полного прогона.
+    .filter((file) => !file.startsWith("packages/design-catalog/"));
   const known = new Set([...modules, ...changed]);
   const packageName = JSON.parse(
-    readFileSync(resolve(root, "packages/components/package.json"), "utf8"),
+    readFileSync(resolve(root, components, "package.json"), "utf8"),
   ).name;
   const library = new Map(
     modules
@@ -320,12 +325,12 @@ export function changedFrames(
         linked,
         causes: [
           ...paths.map((path) => ({
-            kind: cause(path[0]!),
+            kind: cause(path[0]!, tokenSource),
             side: "vue",
             path,
           })),
           ...referencePaths.map((path) => ({
-            kind: cause(path[0]!),
+            kind: cause(path[0]!, tokenSource),
             side: "html",
             path,
           })),

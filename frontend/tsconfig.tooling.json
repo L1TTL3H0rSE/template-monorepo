@@ -14,8 +14,8 @@
     "eslint.config.mts",
     "packages/*/eslint.config.mts",
     "applications/*/eslint.config.mts",
-    "packages/components/scripts/*.mts",
-    "packages/components/scripts/design-system/*.ts",
+    "packages/*/scripts/*.mts",
+    "packages/*/scripts/design-system/*.ts",
     "packages/design-catalog/src/**/*.mts",
     "packages/eslint-config/**/*.mts"
   ],

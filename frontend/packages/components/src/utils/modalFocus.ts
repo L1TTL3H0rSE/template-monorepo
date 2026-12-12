@@ -42,6 +42,14 @@ export function tabbableElements(dialog: HTMLElement) {
 }
 
 export function focusInside(dialog: HTMLElement) {
-  const first = tabbableElements(dialog)[0] ?? dialog;
+  const controls = tabbableElements(dialog);
+  // Важное действие фокусируем только после открытия диалога. Браузерный
+  // autofocus при загрузке страницы может увести фокус из соседнего кадра.
+  const first =
+    controls.find((control) =>
+      control.hasAttribute("data-modal-initial-focus"),
+    ) ??
+    controls[0] ??
+    dialog;
   first.focus({ preventScroll: true });
 }

@@ -4,7 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import type { BrowserType, Page } from "playwright";
+import type { BrowserType, Locator, Page } from "playwright";
 
 import { launch, stop } from "./runtime.mts";
 
@@ -31,8 +31,26 @@ type DesignUsage = {
   artifacts: { basis: string; states: string[] }[];
 };
 
-export async function smokeModalSandbox(page: Page, html: string) {
+async function modalMetrics(dialog: Locator) {
+  return dialog.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    const style = getComputedStyle(node);
+    return {
+      width: innerWidth, height: innerHeight,
+      box: { x: box.x, y: box.y, width: box.width, height: box.height },
+      maxWidth: style.maxWidth,
+      token: style.getPropertyValue("--modal-width-medium").trim(),
+      overflow: node.scrollWidth > node.clientWidth,
+      title: node.querySelector(".modal__title")?.textContent?.trim(),
+      body: node.querySelector(".modal__body")?.textContent?.trim(),
+      actions: [...node.querySelectorAll("footer button")].map((button) => button.textContent?.trim()),
+    };
+  });
+}
+
+export async function smokeModalSandbox(page: Page, html: string, preview?: string) {
   const requests: string[] = [];
+  const samples: Awaited<ReturnType<typeof modalMetrics>>[] = [];
   const onRequest = (request: { url(): string }) => requests.push(request.url());
   page.on("request", onRequest);
   try {
@@ -63,7 +81,25 @@ export async function smokeModalSandbox(page: Page, html: string) {
     const app = page.frameLocator("iframe");
     const dialog = app.getByRole("dialog", { name: "Удалить персонажа?" });
     await dialog.waitFor();
-    assert.equal(await dialog.evaluate((node) => getComputedStyle(node).maxWidth), "512px");
+    for (const [width, height] of [[1280, 800], [600, 400], [390, 844]] as const) {
+      await page.locator("iframe").evaluate((frame, size) => {
+        frame.setAttribute("width", String(size.width));
+        frame.setAttribute("height", String(size.height));
+      }, { width, height });
+      const sample = await modalMetrics(dialog);
+      assert.equal(sample.width, width);
+      assert.equal(sample.height, height);
+      assert.equal(sample.token, "32rem");
+      if (width === 1280) assert.equal(sample.maxWidth, "512px");
+      assert.equal(sample.box.width, width === 1280 ? 512 : width - 16);
+      assert.equal(sample.box.x, (width - sample.box.width) / 2);
+      assert.ok(sample.box.y >= 0 && sample.box.y + sample.box.height <= height);
+      assert.equal(sample.overflow, false);
+      assert.equal(sample.title, "Удалить персонажа?");
+      assert.equal(sample.body, "Действие необратимо.");
+      assert.deepEqual(sample.actions, ["Отмена", "Удалить"]);
+      samples.push(sample);
+    }
     assert.equal(await dialog.evaluate(() => {
       try {
         void parent.document;
@@ -81,6 +117,22 @@ export async function smokeModalSandbox(page: Page, html: string) {
     assert.deepEqual(requests, []);
   } finally {
     page.off("request", onRequest);
+  }
+  if (!preview) return;
+  for (const expected of samples) {
+    const url: URL = new URL(preview);
+    const params = new URLSearchParams(url.hash.slice(1));
+    params.set("device", expected.width + "x" + expected.height);
+    url.hash = params.toString();
+    await page.goto("about:blank");
+    const response = await page.goto(url.href);
+    assert.ok(response?.ok(), `Nuxt не открыл ${url.href}`);
+    for (const side of ["html", "vue"]) {
+      const dialog = page.frameLocator(`section[aria-labelledby="comparison-${side}"] iframe`)
+        .getByRole("dialog", { name: "Удалить персонажа?" });
+      await dialog.waitFor();
+      assert.deepEqual(await modalMetrics(dialog), expected);
+    }
   }
 }
 
@@ -199,7 +251,8 @@ export async function smokeDesignMcp(
       const search = () => call<{ matches: DesignMatch[] }>("search_design", { query: state, kind: "state" });
       assert.deepEqual((await search()).matches, []);
       const baselineId = "components/text-field/default";
-      const baseline = await call<DesignMatch>("get_design", { id: baselineId });
+      type LocalMatch = DesignMatch & { provenance: { source: string; worktree: string } };
+      const baseline = await call<LocalMatch>("get_design", { id: baselineId });
       assert.equal(baseline.id, baselineId);
       const { used_by: buttonUsage } = await call<{ used_by: DesignUsage }>("used_by", { id: "components/button" });
       assert.ok(buttonUsage.imports.some(({ basis, file }) =>
@@ -224,11 +277,7 @@ export async function smokeDesignMcp(
       );
       assert.ok(resource, "MCP должен вернуть HTML-ресурс модалки");
       assert.equal(resource.mimeType, "text/html;profile=mcp-app");
-      await smokeModalSandbox(modalPage, resource.text);
-      const modalResponse = await modalPage.goto(modalPreview.url);
-      assert.ok(modalResponse?.ok(), `Nuxt не открыл ${modalPreview.url}`);
-      await modalPage.frameLocator('section[aria-labelledby="comparison-html"] iframe')
-        .getByRole("dialog", { name: "Удалить персонажа?" }).waitFor();
+      await smokeModalSandbox(modalPage, resource.text, modalPreview.url);
       await modalPage.close();
       const page = await context.newPage();
       const baselineResponse = await page.goto(baseline.url);
@@ -267,7 +316,15 @@ export async function smokeDesignMcp(
       assert.equal(detail.artifact, artifact);
       assert.equal(detail.scenario, state);
       assert.ok(detail.html.includes(label));
-      assert.deepEqual(await call<DesignMatch>("get_design", { id: baselineId }), baseline);
+      // Добавлен соседний фрейм. Изменился снимок исходников всей витрины,
+      // но прежнее состояние и выбранная рабочая копия остались теми же.
+      const updated = await call<LocalMatch>("get_design", { id: baselineId });
+      assert.match(updated.provenance.source, /^[a-f0-9]{64}$/u);
+      assert.notEqual(updated.provenance.source, baseline.provenance.source);
+      assert.deepEqual(updated, {
+        ...baseline,
+        provenance: { ...baseline.provenance, source: updated.provenance.source },
+      });
       const url = new URL(detail.url);
       assert.equal(url.origin + url.pathname, showcase);
       assert.equal(new URLSearchParams(url.hash.slice(1)).get("frame"), frameId);

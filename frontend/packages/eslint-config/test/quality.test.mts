@@ -9,7 +9,7 @@ import pluginVue from "eslint-plugin-vue";
 import tseslint from "typescript-eslint";
 import vueParser from "vue-eslint-parser";
 
-import boundaries from "../boundaries.mts";
+import boundaries, { uiPackage } from "../boundaries.mts";
 
 const workspace = fileURLToPath(new URL("../../..", import.meta.url));
 const manifest = (directory: string): { name: string } =>
@@ -17,7 +17,8 @@ const manifest = (directory: string): { name: string } =>
     readFileSync(resolve(workspace, directory, "package.json"), "utf8"),
   );
 const api = manifest("packages/api").name;
-const components = manifest("packages/components").name;
+const ui = uiPackage(workspace);
+const components = manifest(ui).name;
 
 test("workspace boundaries reject direct, relative, re-export, dynamic and type escapes", async () => {
   const cwd = resolve(workspace, "packages/shared");
@@ -38,7 +39,7 @@ test("workspace boundaries reject direct, relative, re-export, dynamic and type 
   for (const code of [
     `import { x } from "${api}";`,
     `export { x } from "${components}";`,
-    'export { x } from "../../components/src/index";',
+    `export { x } from "../../../${ui}/src/index";`,
     `const x = import("${api}/src/private");`,
     `type X = import("${api}").X;`,
     "const x = import(name);",

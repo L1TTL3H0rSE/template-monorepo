@@ -1,18 +1,19 @@
-import { readFileSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 
+import { catalogView, resolveCatalog } from "./catalogModel.ts";
 import { workspace } from "./cli/workspace.mts";
 import { discoverFrames, type SourceRoot } from "./discover.mts";
-import { assembleCatalog, type DesignPublication } from "./model.ts";
-import { projectSections, type DesignConfig } from "./sections.ts";
-import { projectViewports } from "./viewports.ts";
+import type { DesignPublication } from "./model.ts";
+import type { DesignConfig } from "./sections.ts";
+import { componentsPath } from "./workspace-config.mts";
 
 const require = createRequire(import.meta.url);
 
 export function designProject(frontendRoot: string, appId?: string) {
   const selected = workspace(frontendRoot, appId);
-  const components = resolve(selected.root, "packages/components");
+  const components = resolve(selected.root, componentsPath(selected.root));
   const source = resolve(components, "src");
   const config: DesignConfig =
     selected.id === "components"
@@ -58,6 +59,22 @@ export function loadCatalog(frontendRoot: string, appId?: string) {
 export function projectCatalog(frontendRoot: string, appId?: string) {
   return assembleProject(designProject(frontendRoot, appId)).catalog;
 }
+export function draftFiles(project: string) {
+  return globSync("prototypes/**/*.html", { cwd: project })
+    .map((file) => file.replaceAll("\\", "/"))
+    .sort();
+}
+export function projectView(
+  app: ReturnType<typeof loadCatalog>,
+  scope: "workspace" | "published" = "workspace",
+) {
+  return catalogView(
+    app.catalog,
+    app.publication,
+    scope,
+    scope === "workspace" ? draftFiles(app.project) : [],
+  );
+}
 
 function assembleProject({
   config,
@@ -69,13 +86,6 @@ function assembleProject({
   const tokens = JSON.parse(
     readFileSync(resolve(source, "design-tokens.json"), "utf8"),
   );
-  const catalog = {
-    ...assembleCatalog(descriptors, projectSections(config)),
-    viewports: projectViewports(
-      tokens.breakpoints,
-      config.viewports,
-      config.id,
-    ),
-  };
+  const catalog = resolveCatalog(descriptors, config, tokens.breakpoints);
   return { catalog, descriptors };
 }

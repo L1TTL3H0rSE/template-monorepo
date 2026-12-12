@@ -17,13 +17,13 @@ const emit = defineEmits<{ remove: [id: string] }>();
     <div class="character-card__item">
       <Avatar :name="props.character.name" size="large" />
       <div class="character-card__meta">
-        <h5 class="character-card__name">
+        <h2 class="character-card__name">
           <AppLink
             :to="`/characters/${encodeURIComponent(props.character.id)}`"
           >
             {{ props.character.name }}
           </AppLink>
-        </h5>
+        </h2>
         <Badge subtle v-bind="characterStatuses[props.character.status]" />
       </div>
     </div>
@@ -69,6 +69,7 @@ const emit = defineEmits<{ remove: [id: string] }>();
   }
 
   &__name {
+    @include typography(h-5);
     margin: 0;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -4,6 +4,7 @@ import { provide } from "vue";
 import { designMarkersEnabled } from "#screens/ui/designMarker";
 import { designToolsOptions } from "~/utils/designTools";
 
+const fixture = import.meta.dev && !!useRoute().meta.designFixture;
 const designTools = designToolsOptions(
   useRuntimeConfig().public,
   import.meta.dev,
@@ -16,5 +17,5 @@ provide(designMarkersEnabled, import.meta.dev || !!designTools);
   <NuxtLayout>
     <NuxtPage />
   </NuxtLayout>
-  <LazyDesignInspector v-if="designTools" :options="designTools" />
+  <LazyDesignInspector v-if="!fixture && designTools" :options="designTools" />
 </template>

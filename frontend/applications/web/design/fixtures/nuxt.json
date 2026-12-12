@@ -1,3 +1,10 @@
 {
-  "screens/characters/list": "CharactersNuxtPage.vue"
+  "screens/characters/list": {
+    "runtime": "route",
+    "page": "CharactersNuxtPage.vue"
+  },
+  "screens/character-profile/view": {
+    "runtime": "route",
+    "page": "CharactersNuxtPage.vue"
+  }
 }

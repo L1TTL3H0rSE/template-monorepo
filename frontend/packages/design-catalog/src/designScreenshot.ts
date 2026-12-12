@@ -1,6 +1,14 @@
+import { privateCaptureSelector } from "./capturePrivacy.ts";
+
 export async function designScreenshot(
   element: HTMLElement,
 ): Promise<Blob | undefined> {
+  const unsafe = () =>
+    element.closest(privateCaptureSelector) ||
+    element.querySelector(privateCaptureSelector + ",iframe");
+  if (unsafe()) {
+    return;
+  }
   const { toBlob } = await import("html-to-image");
   const ElementClass = element.ownerDocument.defaultView?.Element;
   const rect = element.getBoundingClientRect();
@@ -22,7 +30,7 @@ export async function designScreenshot(
       }),
       timeout,
     ]);
-    if (image?.size && image.size <= 2 * 1024 * 1024) {
+    if (image?.size && image.size <= 2 * 1024 * 1024 && !unsafe()) {
       return image;
     }
   } finally {

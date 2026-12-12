@@ -15,6 +15,7 @@ import { designScreenshot } from "../designScreenshot";
 import {
   createFeedbackClient,
   feedbackFrame,
+  feedbackSource,
   type FeedbackContext,
   type FeedbackStatus,
   type FeedbackThread,
@@ -30,6 +31,7 @@ import {
   type FeedbackSurface,
 } from "./feedbackFrames";
 import { feedbackLink, statusNames } from "./feedbackLink";
+import { taskThreadLink } from "./threadTask";
 
 type Draft = {
   context: FeedbackContext;
@@ -102,7 +104,6 @@ const activePinReason = computed(() => {
     return;
   }
   if (
-    context.showcaseRevision !== props.revision ||
     feedbackFrame(context) !== props.frame ||
     (context.mode !== "product" && props.state && context.state !== props.state)
   ) {
@@ -110,6 +111,17 @@ const activePinReason = computed(() => {
   }
   if (threadFixture(context) !== currentFixture.value) {
     return "Метка относится к другому набору данных или данных для воспроизведения нет.";
+  }
+  if (context.showcaseRevision !== props.revision) {
+    if (!context.element) {
+      return "У замечания из другой ревизии нет метки элемента. Сверьте место вручную.";
+    }
+    return (
+      pinReasons.value[threadId.value] ??
+      (pins.value.some((pin) => pin.thread.id === threadId.value)
+        ? "Метка найдена в новой ревизии. Исходная версия доступна по прямой ссылке."
+        : "Метка в этой версии пока не найдена.")
+    );
   }
   return pinReasons.value[threadId.value];
 });
@@ -125,7 +137,12 @@ function updatePins() {
   animation = requestAnimationFrame(() => {
     const result: typeof pins.value = [];
     const reasons: typeof pinReasons.value = {};
-    for (const thread of threads.value) {
+    const linked = linkedThread.value;
+    const candidates =
+      linked?.context.element && feedbackFrame(linked.context) === props.frame
+        ? [...threads.value, linked]
+        : threads.value;
+    for (const thread of candidates) {
       const surface = surfaces.value.find(
         (candidate) => candidate.side === thread.context.side,
       );
@@ -245,6 +262,19 @@ async function copyThread(thread: FeedbackThread) {
     copyStatus.value = "Ссылка скопирована.";
   } catch {
     copyStatus.value = "Вы можете скопировать адрес прямой ссылки вручную.";
+  }
+}
+
+async function copyTask(thread: FeedbackThread) {
+  try {
+    await navigator.clipboard.writeText(
+      taskThreadLink(location.href, __DESIGN_PROJECT__, thread),
+    );
+    copyStatus.value =
+      "Вставьте ссылку в локальной витрине в разделе «Задача агенту» → «Из замечания». Содержание обсуждения осталось здесь.";
+  } catch {
+    copyStatus.value =
+      "Ссылку для задачи скопировать не удалось. Передайте агенту ID треда и кадра вручную.";
   }
 }
 
@@ -607,7 +637,7 @@ watch([surfaces, picking], ([items, armed], _, onCleanup) => {
   }
   updatePins();
 });
-watch(threads, updatePins);
+watch([threads, linkedThread], updatePins);
 
 onMounted(() => {
   fromHash();
@@ -742,8 +772,10 @@ onScopeDispose(() => {
             · {{ activeThread.context.fixture }}</template
           >
         </p>
-        <p v-if="activeThread.context.url">
-          <a :href="activeThread.context.url">Открыть исходный экран</a>
+        <p v-if="feedbackSource(activeThread.context.url)">
+          <a :href="feedbackSource(activeThread.context.url)" rel="noreferrer"
+            >Открыть исходный экран</a
+          >
         </p>
         <p v-if="activeThread.context.appBuildId">
           Сборка приложения · {{ activeThread.context.appBuildId }}
@@ -781,6 +813,9 @@ onScopeDispose(() => {
           <a :href="threadUrl(activeThread)">Прямая ссылка</a>
           <button type="button" @click="copyThread(activeThread)">
             Копировать ссылку
+          </button>
+          <button type="button" @click="copyTask(activeThread)">
+            Скопировать для задачи
           </button>
         </div>
         <p v-if="copyStatus" role="status">{{ copyStatus }}</p>

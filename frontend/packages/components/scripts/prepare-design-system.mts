@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { componentContracts } from "@starter/design-catalog/component-contracts";
 import { discoverFrames } from "@starter/design-catalog/discover";
 import { componentId } from "@starter/design-catalog/model";
 import { compile, compileString } from "sass-embedded";
@@ -10,7 +11,6 @@ import ts from "typescript";
 import { parse } from "vue/compiler-sfc";
 
 import { tokenCatalog, writeChanged } from "./generate-tokens.mts";
-import { componentContracts } from "./read-component-contracts.mts";
 
 const source = new URL("../src/components/", import.meta.url);
 const target = new URL("../../../opendesign/design-system/", import.meta.url);
@@ -36,7 +36,10 @@ const frameGroups = discoverFrames(
 const publication = JSON.parse(
   readFileSync(new URL("publish.json", project), "utf8"),
 ) as { catalog: string[] };
-const contracts = componentContracts();
+const contracts = componentContracts(
+  fileURLToPath(source),
+  fileURLToPath(new URL("../tsconfig.json", import.meta.url)),
+);
 const { name: componentPackage } = JSON.parse(
   readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 ) as { name: string };

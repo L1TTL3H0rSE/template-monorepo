@@ -2,6 +2,7 @@ import type { FrameGroup } from "@starter/design-catalog/model";
 
 export default {
   group: "foundations/tokens",
+  purpose: "documentation",
   section: "tokens",
   title: "Дизайн-токены",
   description: "Цвета, шкала отступов и типографика приложения.",

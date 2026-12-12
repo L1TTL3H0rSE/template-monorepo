@@ -12,23 +12,36 @@ import { parseArgs } from "node:util";
 
 import { AxeBuilder } from "@axe-core/playwright";
 import { chromium, type Browser } from "playwright";
-import { z } from "zod";
 
+import { readDecisions } from "./decisions.mts";
 import { changedFrames } from "./impact.mts";
+import { reviewResources } from "./review-assets.mts";
 import { workspace } from "./workspace.mts";
 import { auditFrame, analyzeDesignState } from "../accessibility.mts";
+import {
+  assertSafeCapture,
+  captureContextOptions,
+  installProfile,
+  openDesignState,
+  settleDesignState,
+} from "../capture.mts";
+import { evidenceIdentity, reviewVerdict } from "./review-verdict.mts";
+import {
+  attachLayout,
+  explain,
+  inspectLayout,
+  reviewGroups,
+} from "./semantic-review.mts";
 import { coverage } from "../catalog/coverage.ts";
-import { catalogStates } from "../catalog/states.ts";
-import { frameId, type CatalogSection } from "../model.ts";
-import { projectCatalog } from "../project-catalog.mts";
+import { frameId } from "../model.ts";
+import { selectProfile } from "../profiles.ts";
+import { scenarioCheckpoint } from "../scenarios.ts";
+import { archivedCatalog, workspaceProvenance } from "../snapshot.mts";
+import { compareImages, visibleLayout } from "./visual-comparison.mts";
 import { sourceFile } from "../resources.mts";
 import { runScenario } from "../runScenario.mts";
-import {
-  exactSize,
-  viewportRun,
-  type Viewport,
-  type Viewports,
-} from "../viewports.ts";
+import { stateChanges, stateConsumers } from "../state-migrations.mts";
+import { exactSize, viewportRun, type Viewport } from "../viewports.ts";
 import { reportHtml, type ReviewRow, type Capture } from "./review-report.mts";
 
 const { values } = parseArgs({
@@ -37,7 +50,11 @@ const { values } = parseArgs({
     frame: { type: "string", multiple: true },
     changed: { type: "string", multiple: true },
     device: { type: "string", multiple: true },
+    profile: { type: "string" },
     previous: { type: "string" },
+    intent: { type: "string" },
+    revision: { type: "string" },
+    strict: { type: "boolean" },
     scenario: { type: "string" },
     through: { type: "string" },
     fixture: { type: "string" },
@@ -54,60 +71,101 @@ const {
 } = workspace(
   fileURLToPath(new URL("../../../../", import.meta.url)),
   values.app,
+  false,
 );
 const site = join(root, "dist", "design", app);
-const latest = JSON.parse(
-  readFileSync(sourceFile(site, "revisions.json"), "utf8"),
-).latest as string;
-function archive(revision: string) {
-  if (!/^[a-f0-9]{64}$/u.test(revision)) {
-    throw new Error("Недопустимая ревизия");
-  }
-  const dir = join(site, "rev", revision);
-  if (realpathSync(dir) !== dir) {
-    throw new Error("Архив ведёт через ссылку");
-  }
-  const source = readFileSync(
-    sourceFile(dir, "opendesign-build/catalog-data.js"),
-    "utf8",
-  );
-  const data = /^window\.openDesignCatalog = (\{[\s\S]*\});\s*$/u.exec(source);
-  if (!data) {
-    throw new Error("Не удалось прочитать опубликованный каталог");
-  }
-  const { sections, viewports } = JSON.parse(data[1]!) as {
-    sections: CatalogSection[];
-    viewports?: Viewports;
-  };
-  return {
-    dir,
-    revision,
-    sections,
-    viewports,
-    states: catalogStates(sections),
-  };
+const latest =
+  values.revision ??
+  (JSON.parse(readFileSync(sourceFile(site, "revisions.json"), "utf8"))
+    .latest as string);
+const intent = values.intent ?? "design";
+if (intent !== "design" && intent !== "repair" && intent !== "adopt") {
+  throw new Error("Укажите --intent design, repair или adopt.");
 }
-const current = archive(latest);
-const previous = values.previous ? archive(values.previous) : undefined;
-const project = projectCatalog(root, app);
+const repair = intent === "repair";
+const adopt = intent === "adopt";
+const pinned = intent !== "design";
+if (pinned && !values.previous) {
+  throw new Error(
+    "Для " + intent + " укажите фиксированную версию --previous <sha256>.",
+  );
+}
+if (values.previous && !/^[a-f0-9]{64}$/u.test(values.previous)) {
+  throw new Error("Недопустимая базовая ревизия");
+}
+function loadArchive(revision: string) {
+  const archive = archivedCatalog(root, app, revision);
+  const resources = reviewResources(archive.files, (path) =>
+    readFileSync(sourceFile(archive.dir, path)),
+  );
+  return { ...archive, resources };
+}
+const current = loadArchive(latest);
+const profile = selectProfile(current.viewports, values.profile);
+values.fixture ??= profile?.fixture;
+type Archive = typeof current;
+const missingBaseline =
+  values.previous && !existsSync(join(site, "rev", values.previous))
+    ? values.previous
+    : undefined;
+const previous =
+  values.previous && !missingBaseline
+    ? loadArchive(values.previous)
+    : undefined;
 const metadata = new Map(
   current.states.map((state) => {
     const row = coverage(state);
     return [row.id, row];
   }),
 );
-const liveStates = new Map(
-  catalogStates(project.sections).map((state) => [
-    frameId(state.file) ?? state.file,
-    state,
-  ]),
-);
-const candidates = changedFrames(
-  root,
-  app,
-  current.states,
-  values.changed ?? [],
-);
+const {
+  removed,
+  retired,
+  issues: migrationIssues,
+  previousIds,
+} = stateChanges(current, previous);
+// При проверке двух архивов рабочая копия может относиться к третьей ревизии.
+if (
+  removed.length &&
+  !values.revision &&
+  current.provenance?.source === workspaceProvenance(root, app).source
+) {
+  migrationIssues.push(
+    ...stateConsumers(root, app, removed, Object.keys(current.files)),
+  );
+}
+if (
+  values.changed?.length &&
+  current.provenance?.source !== workspaceProvenance(root, app).source
+) {
+  throw new Error(
+    "Локальные исходники отличаются от ревизии. Повторите экспорт или проверьте весь архив без --changed.",
+  );
+}
+const candidates = values.changed?.length
+  ? changedFrames(root, app, current.states, values.changed)
+  : current.states.map((state) => {
+      const row = coverage(state);
+      return {
+        id: row.id,
+        app,
+        paths: [],
+        linked: [],
+        causes: [],
+        revisions: {
+          app: current.provenance?.commit,
+          library: current.provenance?.commit,
+        },
+        scenarios: row.scenarios,
+        title: state.context + " · " + state.title,
+        artifact: state.artifact,
+        figma: state.item.figma?.[state.values.join("/")]?.map((ref) => ({
+          node: ref.node,
+          revision: ref.revision,
+          approval: ref.approval?.source,
+        })),
+      };
+    });
 const included = candidates.filter(
   (entry) => !values.frame || values.frame.includes(entry.id),
 );
@@ -125,9 +183,18 @@ if (values.area && !/^[\w-]+$/u.test(values.area)) {
 if (values.scenario && included.length !== 1) {
   throw new Error("Укажите один --frame для сценария");
 }
-const devices = values.device ?? ["mobile", "desktop"];
+if (previous && profile) {
+  const saved = selectProfile(previous.viewports, profile.id);
+  if (JSON.stringify(saved) !== JSON.stringify(profile)) {
+    throw new Error(
+      "Параметры профиля изменились. Сравнение под разными условиями невозможно.",
+    );
+  }
+}
+const devices =
+  values.device ?? (profile?.device ? [profile.device] : ["mobile", "desktop"]);
 const dimensions = viewportRun(
-  current.viewports ?? project.viewports,
+  current.viewports,
   devices.length === 1 && (devices[0] === "boundaries" || devices[0] === "all")
     ? devices[0]
     : devices,
@@ -148,55 +215,66 @@ if (realpathSync(reviews) !== reviews) {
 }
 const hash = (data: string | Buffer) =>
   createHash("sha256").update(data).digest("hex");
-const decisionsFile = join(directory, "design/reviews.json");
-const decisions: Record<
-  string,
-  NonNullable<ReviewRow["decision"]>
-> = existsSync(decisionsFile)
-  ? z
-      .record(
-        z.string().regex(/^[a-f\d]{64}$/u),
-        z
-          .object({
-            owner: z.string().trim().min(1),
-            thread: z
-              .string()
-              .regex(/^[\w-]{1,128}$/u)
-              .optional(),
-            reason: z.string().trim().min(1),
-            result: z.enum(["Принято", "Исправить", "Исключение"]),
-          })
-          .strict(),
-      )
-      .parse(JSON.parse(readFileSync(decisionsFile, "utf8")))
-  : {};
+const decisions = readDecisions(directory);
 const rows: ReviewRow[] = [];
 const origin = "https://review.invalid";
-const scenarioState = values.scenario
-  ? liveStates.get(included[0]!.id)
-  : undefined;
-const flow = scenarioState?.item.scenarios?.[
-  scenarioState.values.join("/")
-]?.find((s) => s.id === values.scenario);
-if (values.scenario && !flow) {
-  throw new Error("Сценарий не зарегистрирован");
+function selection(version: Archive) {
+  const selected = included[0]!.id;
+  const id =
+    version === previous ? (previousIds.get(selected) ?? selected) : selected;
+  const state = version.states.find((s) => frameId(s.file) === id);
+  const original =
+    version === previous &&
+    Object.entries(retired[id]?.scenarios ?? {}).find(
+      ([, target]) =>
+        target?.frame === selected && target.id === values.scenario,
+    );
+  const flow = values.scenario
+    ? state?.item.scenarios?.[state.values.join("/")]?.find(
+        (s) => s.id === (original ? original[0] : values.scenario),
+      )
+    : undefined;
+  const through = values.through ? Number(values.through) : flow?.steps.length;
+  const checkpoint = flow && scenarioCheckpoint(flow, through);
+  const unavailable =
+    !!values.scenario && (!flow || (!!through && through > flow.steps.length));
+  return { flow, through, checkpoint, unavailable };
+}
+const currentSelection = selection(current);
+const oldSelection = previous && selection(previous);
+const { flow, checkpoint } = currentSelection;
+if (currentSelection.unavailable) {
+  throw new Error(
+    current.legacy || !current.replayAvailable
+      ? "Для этой ревизии не сохранён архив сценариев. Локальные шаги не подставляются."
+      : "В этой ревизии нет выбранного сценария или шага.",
+  );
 }
 if (flow && values.fixture && flow.fixture !== values.fixture) {
   throw new Error("Сценарий требует другую фикстуру");
 }
-const through = values.through ? Number(values.through) : flow?.steps.length;
-if (flow && through && through > flow.steps.length) {
-  throw new Error("Нет такого шага");
-}
-const htmlFrame = through ? flow?.steps[through - 1]?.htmlFrame : undefined;
+const htmlFrame = checkpoint?.id;
 const selectedFixture = flow?.fixture ?? values.fixture;
+const scenariosDiffer =
+  !!values.scenario &&
+  !!previous &&
+  JSON.stringify(oldSelection?.flow) !== JSON.stringify(flow);
 async function capture(
   browser: Browser,
-  version: ReturnType<typeof archive>,
-  id: string,
+  version: Archive,
+  initialId: string,
   side: "html" | "vue",
   viewport: Viewport,
+  { flow, through, checkpoint }: ReturnType<typeof selection>,
 ): Promise<Capture> {
+  const useCheckpoint = side === "html" && !flow?.htmlReplay;
+  const id = useCheckpoint ? (checkpoint?.id ?? initialId) : initialId;
+  const fixture =
+    (useCheckpoint ? checkpoint?.fixture : undefined) ??
+    flow?.fixture ??
+    values.fixture;
+  const variant =
+    (useCheckpoint ? checkpoint?.variant : undefined) ?? values.variant;
   const state = version.states.find((s) => (frameId(s.file) ?? s.file) === id);
   if (
     !state ||
@@ -205,21 +283,27 @@ async function capture(
   ) {
     return { status: "missing" };
   }
-  const target = state.item.artifactTargets?.[state.values.join("/")];
-  const selected = values.variant
-    ? target?.find((t) => t.id === values.variant)
+  const targetId = flow?.htmlReplay ? initialId : (checkpoint?.id ?? initialId);
+  const expected =
+    targetId === id
+      ? state
+      : version.states.find((s) => frameId(s.file) === targetId);
+  const target = expected?.item.artifactTargets?.[expected.values.join("/")];
+  const targetVariant = flow?.htmlReplay
+    ? values.variant
+    : (checkpoint?.variant ?? values.variant);
+  const selected = targetVariant
+    ? target?.find((t) => t.id === targetVariant)
     : target?.[0];
-  if (side === "html" && values.variant && !selected) {
+  if (side === "html" && variant && !selected) {
     return { status: "missing" };
   }
-  const context = await browser.newContext({
-    viewport,
-    serviceWorkers: "block",
-    locale: "ru-RU",
-    timezoneId: "UTC",
-    reducedMotion: "reduce",
-  });
+  const context = await browser.newContext(
+    captureContextOptions(viewport, profile),
+  );
+  const requested = new Set<string>();
   try {
+    await installProfile(context, profile);
     const errors: string[] = [];
     await context.routeWebSocket("**/*", () => undefined);
     await context.route("**/*", async (route) => {
@@ -228,10 +312,9 @@ async function capture(
         if (url.origin !== origin) {
           throw new Error("external");
         }
-        const file = sourceFile(
-          version.dir,
-          decodeURIComponent(url.pathname.slice(1)),
-        );
+        const resource = decodeURIComponent(url.pathname.slice(1));
+        const file = sourceFile(version.dir, resource);
+        requested.add(resource);
         await route.fulfill({ path: file });
       } catch {
         errors.push(url.origin === origin ? url.pathname : "Внешний ресурс");
@@ -245,43 +328,26 @@ async function capture(
       id,
       side,
       device: exactSize(viewport),
-      fixture: flow?.fixture ?? values.fixture,
-      variant: values.variant,
+      fixture,
+      variant,
     });
     const url = new URL(
       path.replace(/^__design__\//u, "../"),
       origin + "/opendesign-build/",
     );
-    if (side === "html" && selected?.clock) {
-      await page.clock.setFixedTime(new Date(selected.clock));
-    }
-    await page.goto(url.href);
-    if (side === "vue") {
-      await page.locator("#frame > *").first().waitFor({ state: "attached" });
-      if (
-        await page.getByRole("heading", { name: "Фрейм недоступен" }).count()
-      ) {
-        throw new Error("Фрейм недоступен");
-      }
-    } else if (selected?.ready) {
-      await page
-        .locator('[data-design-ready="' + selected.ready + '"]')
-        .waitFor({ state: "attached", timeout: selected.timeoutMs ?? 7500 });
-    }
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise<void>((r) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => r())),
-      );
+    await openDesignState(page, url, { id, side, fixture }, selected, {
+      legacy: version.legacy,
     });
     const scenario =
-      side === "vue" && flow
-        ? await runScenario(
-            page,
-            flow,
-            values.through ? Number(values.through) : undefined,
-          )
+      flow && (side === "vue" || flow.htmlReplay)
+        ? await runScenario(page, flow, through)
         : undefined;
+    if (scenario) {
+      // После Escape кнопка под закрытым окном получает случайный :hover.
+      // Фокус и действия уже записаны, для снимка убираем указатель с макета.
+      await page.mouse.move(-1, -1);
+      await settleDesignState(page);
+    }
     const area = values.area
       ? page.locator('[data-design-element="' + values.area + '"]')
       : null;
@@ -299,7 +365,12 @@ async function capture(
         .getAnimations()
         .filter((a) => a.playState === "running").length,
     }));
+    await assertSafeCapture(page);
     const bounds = await area?.boundingBox();
+    const [layout, measurements] = await Promise.all([
+      visibleLayout(page, values.area),
+      inspectLayout(page, values.area),
+    ]);
     const screen = area
       ? await area.screenshot({ animations: "disabled" })
       : await page.screenshot({
@@ -321,16 +392,35 @@ async function capture(
             .map((n) => n.getAttribute("data-design-frame")),
         ),
       ]);
-    return {
-      image,
-      environment,
-      bounds,
-      markers,
-      status: errors.length || scenario?.passed === false ? "failed" : "ok",
-      scenario,
-      errors,
-      violations: audit.violations,
-    };
+    return attachLayout(
+      {
+        image,
+        environment,
+        layout,
+        dependencies: hash(
+          JSON.stringify({
+            resources: version.resources(side, requested),
+            selected,
+            fixture,
+            variant,
+          }),
+        ),
+        bounds,
+        markers,
+        status: errors.length || scenario?.passed === false ? "failed" : "ok",
+        scenario: scenario && {
+          ...scenario,
+          results: scenario.results.map((step) =>
+            step.expected.action === "fill" || step.expected.action === "value"
+              ? { ...step, expected: { ...step.expected, value: "…" } }
+              : step,
+          ),
+        },
+        errors,
+        violations: audit.violations,
+      },
+      measurements,
+    );
   } catch (error) {
     return {
       status: "failed",
@@ -342,43 +432,68 @@ async function capture(
 }
 const browser = values.inventory ? undefined : await chromium.launch();
 const engine = browser?.version();
+const diffPage = await browser?.newPage();
 try {
   for (const entry of included) {
     for (const viewport of dimensions) {
       const { id } = entry;
-      const take = (ver: typeof current, side: "vue" | "html") =>
-        browser
-          ? capture(
-              browser,
-              ver,
-              side === "html" ? (htmlFrame ?? id) : id,
-              side,
-              viewport,
-            )
-          : undefined;
-      const vue = await take(current, "vue");
-      const html = await take(current, "html");
-      const oldVue = previous ? await take(previous, "vue") : undefined;
-      const oldHtml = previous ? await take(previous, "html") : undefined;
+      async function take(
+        ver: Archive,
+        side: "html" | "vue",
+        selected: ReturnType<typeof selection>,
+      ): Promise<Capture | undefined> {
+        if (!browser) {
+          return;
+        }
+        if (
+          selected.unavailable ||
+          (side === "html" &&
+            selected.flow &&
+            !selected.flow.htmlReplay &&
+            !selected.checkpoint)
+        ) {
+          return { status: "missing" as const };
+        }
+        const source = ver === previous ? (previousIds.get(id) ?? id) : id;
+        return capture(browser, ver, source, side, viewport, selected);
+      }
+      const [vue, html] = await Promise.all([
+        take(current, "vue", currentSelection),
+        take(current, "html", currentSelection),
+      ]);
+      const [oldVue, oldHtml] =
+        previous && oldSelection
+          ? await Promise.all([
+              take(previous, "vue", oldSelection),
+              take(previous, "html", oldSelection),
+            ])
+          : [];
+      const expected = repair ? oldHtml : adopt ? oldVue : html;
+      const actual = adopt ? html : vue;
+      const comparison =
+        diffPage && (await compareImages(diffPage, reviews, actual, expected));
+      const designComparison =
+        diffPage && (await compareImages(diffPage, reviews, oldHtml, html));
+      const implementationComparison =
+        diffPage && (await compareImages(diffPage, reviews, oldVue, vue));
       const identity = {
         app,
         id,
         viewport,
         engine,
-        revision: latest,
-        previous: previous?.revision,
+        profile,
+        intent,
         fixture: selectedFixture,
         scenario: values.scenario,
         through: values.through,
         variant: values.variant,
         area: values.area,
         full: values.full,
-        images: [vue, html, oldVue, oldHtml].map((c) => [
-          c?.image,
-          c?.environment,
-          c?.bounds,
-        ]),
-        scenarioSteps: vue?.scenario?.results.map((s) => s.expected),
+        captures: [vue, html, ...(pinned ? [expected] : [])].map((c) =>
+          evidenceIdentity(c, !!comparison?.equal),
+        ),
+        flow,
+        runner: 2,
       };
       const key = hash(JSON.stringify(identity));
       const decision = decisions[key];
@@ -386,6 +501,9 @@ try {
         frame: id,
         device: exactSize(viewport),
       });
+      if (profile) {
+        params.set("profile", profile.id);
+      }
       if (entry.artifact && (!htmlFrame || htmlFrame === id)) {
         params.set("compare", "1");
       }
@@ -395,41 +513,43 @@ try {
       if (values.variant) {
         params.set("variant", values.variant);
       }
-      if (previous && oldHtml?.image && (!htmlFrame || htmlFrame === id)) {
+      if (
+        repair &&
+        previous &&
+        oldHtml?.image &&
+        (!htmlFrame || htmlFrame === id)
+      ) {
         params.set("reference", previous.revision);
       }
       if (decision?.thread) {
         params.set("thread", decision.thread);
       }
       const href = "../rev/" + latest + "/index.html#" + params;
-      const unchanged =
-        !!previous &&
-        vue?.image === oldVue?.image &&
-        html?.image === oldHtml?.image;
-      const issues = [vue, html, oldVue, oldHtml].some(
-        (c) => c?.status === "failed" || c?.violations?.length,
-      );
-      const status = issues
-        ? "Ошибка"
-        : !browser
-          ? "Инвентаризация"
-          : decision?.owner && decision.reason
-            ? decision.result
-            : html?.status === "missing"
-              ? "Нет HTML"
-              : vue?.status === "missing"
-                ? "Нет Vue"
-                : unchanged
-                  ? "Без изменений"
-                  : html?.image === vue?.image
-                    ? "Совпадает"
-                    : "На ревью";
+      const verdict = reviewVerdict({
+        vue,
+        html,
+        oldVue,
+        oldHtml,
+        baseline: !!values.previous,
+        intent,
+        decision: decision?.result,
+        purpose: metadata.get(id)!.purpose,
+        comparison,
+        designComparison,
+        implementationComparison,
+        legacy: current.legacy || (pinned && !!previous?.legacy),
+        scenariosDiffer,
+        checkpointMissing: !!flow && !flow.htmlReplay && !checkpoint,
+        inventory: !browser,
+      });
+      const status = verdict.status;
       rows.push({
         key,
         href,
         entry,
         coverage: metadata.get(id)!,
         selection: {
+          profile: profile?.id,
           fixture: selectedFixture,
           scenario: values.scenario,
           htmlFrame,
@@ -440,13 +560,27 @@ try {
         },
         viewport,
         status,
+        verdict,
+        differences: {
+          design: explain(oldHtml, html, designComparison?.equal),
+          implementation: explain(oldVue, vue, implementationComparison?.equal),
+          comparison: explain(expected, actual, comparison?.equal),
+        },
         decision,
         vue,
         html,
         oldVue,
         oldHtml,
       });
-      if (issues || status === "Исправить") {
+      if (rows.length % 20 === 0 && browser) {
+        console.error(
+          "OpenDesign · " +
+            rows.length +
+            " / " +
+            included.length * dimensions.length,
+        );
+      }
+      if (values.strict ? verdict.strictFailure : verdict.rejected) {
         process.exitCode = 1;
       }
     }
@@ -454,8 +588,23 @@ try {
 } finally {
   await browser?.close();
 }
+if (
+  (values.strict || pinned) &&
+  (removed.length || migrationIssues.length || missingBaseline)
+) {
+  process.exitCode = 1;
+}
 const report = {
+  profile,
+  groups: reviewGroups(rows),
   app,
+  removed,
+  retired,
+  migrationIssues,
+  missingBaseline,
+  intent,
+  provenance: current.provenance,
+  previousProvenance: previous?.provenance,
   revision: latest,
   previous: previous?.revision,
   engine,
@@ -483,6 +632,11 @@ console.log(
       app,
       states: included.length,
       checks: rows.length,
+      verified: rows.filter((r) => r.verdict.verified).length,
+      pending: rows.filter((r) => r.verdict.strictFailure).length,
+      removed,
+      retired,
+      migrationIssues,
       report: join(reviews, name + ".html"),
       data: join(reviews, name + ".json"),
     },

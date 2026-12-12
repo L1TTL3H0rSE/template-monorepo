@@ -143,6 +143,9 @@ export async function smokeIndependentApplications(
       const origin = `http://127.0.0.1:${port}`;
       origins.set(app, origin);
       await ready(origin, server, signal);
+      // Nuxt инициализирует Vite витрины по первому запросу. До запуска двух
+      // MCP дожидаемся каждого каталога отдельно от готовности самого SPA.
+      await ready(origin + "/__opendesign/__design_project.json", server, signal);
     }));
 
     const sharedId = "screens/orders/default";

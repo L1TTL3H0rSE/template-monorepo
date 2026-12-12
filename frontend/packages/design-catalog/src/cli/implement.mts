@@ -1,11 +1,16 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 
-import { createFiles, screenFiles } from "./scaffold.mts";
+import { json, prepareFiles, screenFiles } from "./scaffold.mts";
 import { workspace } from "./workspace.mts";
 import { readDecisionMetadata } from "../decision.mts";
+import {
+  captureDesignBase,
+  changesDiff,
+  withDesignWrite,
+} from "../designWrite.mts";
 import type { DesignPublication } from "../model.ts";
 import { designProject, projectCatalog } from "../project-catalog.mts";
 import { sourceFile } from "../resources.mts";
@@ -17,6 +22,8 @@ const { positionals, values } = parseArgs({
     component: { type: "boolean" },
     source: { type: "string" },
     "active-route": { type: "string" },
+    "dry-run": { type: "boolean" },
+    expected: { type: "string" },
   },
 });
 const [slug] = positionals;
@@ -31,6 +38,8 @@ const { root, directory, project, id } = workspace(process.cwd());
 if (id === "components") {
   throw new Error("Для реализации выберите приложение");
 }
+const dependencies = [join(project, "design-system/tokens.css")];
+const expectedFor = captureDesignBase(root, id, dependencies);
 const publication: DesignPublication & {
   artifacts: Record<string, { activeRoute?: string }>;
 } = JSON.parse(readFileSync(join(project, "publish.json"), "utf8"));
@@ -139,7 +148,6 @@ if (activeRoute && shell) {
     renderPage(project, artifact, artifact, activeRoute, [], shell.navigation);
   }
 }
-console.log("Раздел навигации — " + (activeRoute ?? "без общей оболочки"));
 const result = screenFiles(
   directory,
   slug,
@@ -151,16 +159,42 @@ const result = screenFiles(
   false,
   activeRoute,
 );
-await createFiles(directory, result);
-console.log(
-  Object.keys(result).join("\n") +
-    "\nЗаполните фикстуры и реализацию для " +
-    Object.keys(labels).join(", ") +
-    ". Проверка: pnpm check --app " +
-    id +
-    "\nСравнение в витрине: #frame=" +
-    group +
-    "/" +
-    Object.keys(labels)[0] +
-    "&compare=1",
-);
+const prepared = await prepareFiles(directory, result);
+const payload = { operation: "implement", files: prepared.files };
+const expected = expectedFor(payload);
+if (values["dry-run"]) {
+  const changes = Object.entries(prepared.files).map(([file, body]) => {
+    const path = relative(root, join(directory, file)).replaceAll("\\", "/");
+    return { path, diff: changesDiff(path, undefined, body) };
+  });
+  process.stdout.write(
+    json({
+      expected,
+      activeRoute: activeRoute ?? "none",
+      files: changes.map((item) => item.path),
+      diff: changes.map((item) => item.diff).join("\n"),
+    }),
+  );
+} else {
+  withDesignWrite(
+    root,
+    id,
+    payload,
+    values.expected ?? expected,
+    prepared.write,
+    dependencies,
+  );
+  console.log("Раздел навигации — " + (activeRoute ?? "без общей оболочки"));
+  console.log(
+    Object.keys(result).join("\n") +
+      "\nЗаполните фикстуры и реализацию для " +
+      Object.keys(labels).join(", ") +
+      ". Проверка: pnpm check --app " +
+      id +
+      "\nСравнение в витрине: #frame=" +
+      group +
+      "/" +
+      Object.keys(labels)[0] +
+      "&compare=1",
+  );
+}

@@ -17,6 +17,7 @@ import { fileURLToPath } from "node:url";
 
 import { designAppFixture } from "./fixtures/design-app.mts";
 import { exportDesign } from "../packages/design-catalog/src/cli/export.mts";
+import { prepareDesign } from "../packages/design-catalog/src/cli/prepare.mts";
 import { authoredStylesheets } from "../packages/design-catalog/src/resources.mts";
 import { cssTokenViolations } from "../packages/design-catalog/src/styleTokens.mts";
 
@@ -66,6 +67,49 @@ function fixture() {
   return { root, source, manifest, write };
 }
 
+test("HTML и приложение читают одну фикстуру, чужие записи не публикуются", async (t) => {
+  const { root, source, write } = fixture();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const app = dirname(source);
+  const path = "design-system/fixtures/orders.js";
+  const data = join(app, "fixtures/orders.json");
+  mkdirSync(dirname(data));
+  mkdirSync(join(root, "opendesign/design-system"), { recursive: true });
+  writeFileSync(join(app, "fixtures/private.json"), '{"name":"Секрет"}');
+  write(
+    "prototypes/profile/view.html",
+    '<script src="../../' + path + '"></script>',
+  );
+  const manifest = (fixtures: string[]) =>
+    write(
+      "publish.json",
+      JSON.stringify({
+        catalog: [],
+        artifacts: { profile: { entry: "view.html", files: [], fixtures } },
+      }),
+    );
+  manifest(["orders"]);
+  for (const name of ["Иван", "Олег"]) {
+    writeFileSync(data, JSON.stringify([{ name }]));
+    if (name === "Олег") {
+      assert.throws(() => exportDesign(root, "profile"), /устарела/u);
+    }
+    await prepareDesign(root, "web", false, true);
+    const output = exportDesign(root, "profile");
+    const script = readFileSync(join(output, path), "utf8");
+    assert.ok(script.includes(JSON.parse(readFileSync(data, "utf8"))[0].name));
+    assert.equal(
+      existsSync(join(output, "design-system/fixtures/private.js")),
+      false,
+    );
+  }
+  manifest(["../private"]);
+  await assert.rejects(
+    prepareDesign(root, "web", false, true),
+    /имя публичной фикстуры/u,
+  );
+});
+
 test("проверка стилей обходит утверждённые страницы, iframe и импорты CSS", (t) => {
   const { root, source, write } = fixture();
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -108,6 +152,12 @@ test("оба режима экспорта требуют версию и выб
     );
   }
   manifest("", "v1");
+  for (const slug of [undefined, "profile"]) {
+    assert.throws(
+      () => exportDesign(root, slug),
+      /Для публикации нужен .*profile[/\\]DECISION\.md.*причину выбора/u,
+    );
+  }
   decision("view.html", "v2");
   for (const slug of [undefined, "profile"]) {
     assert.throws(
@@ -209,7 +259,7 @@ test("CLI экспортирует HTML с подключением, даже к
     new URL("../packages/design-catalog/src/cli/export.mts", import.meta.url),
   ).replaceAll("\\", "/");
   const compiler = createRequire(
-    new URL("../packages/components/package.json", import.meta.url),
+    new URL("../packages/design-catalog/package.json", import.meta.url),
   ).resolve("vue/compiler-sfc");
   const { packageManager } = JSON.parse(
     readFileSync(new URL("../package.json", import.meta.url), "utf8"),
@@ -334,6 +384,6 @@ test("одинаковый экспорт сохраняет SHA; новая р�
     readFileSync(
       join(root, "dist/design/web/latest/index.html"),
       "utf8",
-    ).includes(`../rev/${secondId}/index.html`),
+    ).includes('fetch("../revisions.json"'),
   );
 });

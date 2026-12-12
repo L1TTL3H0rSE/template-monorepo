@@ -1,3 +1,31 @@
+export function feedbackSource(value?: string) {
+  if (!value || !URL.canParse(value)) {
+    return;
+  }
+  const url = new URL(value);
+  if (
+    !["http:", "https:"].includes(url.protocol) ||
+    url.username ||
+    url.password
+  ) {
+    return;
+  }
+  let path;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return;
+  }
+  if (
+    /password|credential|secret|oauth|api[-_]?key|authorization|access[-_]?token|reset[-_]?token|[a-z0-9_-]{40,}/iu.test(
+      path,
+    )
+  ) {
+    return;
+  }
+  return url.origin + url.pathname;
+}
+
 export interface FeedbackContext {
   url?: string;
   appBuildId?: string;

@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 
 import type { Page } from "playwright";
 
+import { abortable } from "./abortable.mts";
 import {
   checkScenarios,
+  scenarioKind,
   type DesignScenario,
   type ObservedFocus,
   type ScenarioEvent,
@@ -12,12 +14,14 @@ import {
 } from "./scenarios.ts";
 
 type ScenarioSurface = Pick<Page, "locator" | "getByRole">;
+type AfterStep = (step: ScenarioStepResult) => Promise<void>;
 type Snapshot = {
   focus: ObservedFocus;
   dialogs: number;
   events: ScenarioEvent[];
 };
 type Observer = { stop: AbortController; events: Record<string, number> };
+const stepTimeout = 3500;
 
 function snapshot(
   surface: ScenarioSurface,
@@ -88,7 +92,7 @@ function snapshot(
         return { focus, dialogs, events };
       },
       { key, start },
-      { timeout: 500 },
+      { timeout: stepTimeout },
     )
     .catch(() => undefined);
 }
@@ -97,6 +101,8 @@ export async function runScenario(
   page: ScenarioSurface,
   scenario: DesignScenario,
   through = scenario.steps.length,
+  signal = AbortSignal.timeout(40_000),
+  afterStep?: AfterStep,
 ) {
   checkScenarios([scenario]);
   if (
@@ -106,18 +112,33 @@ export async function runScenario(
   ) {
     throw new Error("Нет такого шага");
   }
+  return abortable(signal, () =>
+    playSteps(page, scenario, through, signal, afterStep),
+  );
+}
+
+async function playSteps(
+  page: ScenarioSurface,
+  scenario: DesignScenario,
+  through: number,
+  signal: AbortSignal,
+  afterStep?: AfterStep,
+) {
   const results: ScenarioStepResult[] = [];
   const observer = "__opendesign_" + randomUUID();
+  let failure: "timeout" | "assertion" | "action" | undefined;
   for (const [index, step] of scenario.steps.slice(0, through).entries()) {
+    signal.throwIfAborted();
     const locator =
       "element" in step
         ? page.locator('[data-design-element="' + step.element + '"]')
         : page.getByRole(step.role, { name: step.name, exact: true });
-    const options = { timeout: 3500 };
+    const options = { timeout: stepTimeout };
     const before = await snapshot(page, observer, true);
     let reason: string | undefined;
     let matchesExpected: boolean | undefined;
     try {
+      signal.throwIfAborted();
       switch (step.action) {
         case "click":
           await locator.click(options);
@@ -148,6 +169,7 @@ export async function runScenario(
           };
           await locator.waitFor({ ...options, state: "visible" });
           for (;;) {
+            signal.throwIfAborted();
             const remaining = Math.max(1, until - Date.now());
             matchesExpected = await locator.evaluate(
               (node, condition) => {
@@ -169,6 +191,7 @@ export async function runScenario(
               break;
             }
             if (Date.now() >= until) {
+              failure = "assertion";
               reason = "Фактическое состояние не совпало с ожиданием.";
               break;
             }
@@ -177,12 +200,19 @@ export async function runScenario(
         }
       }
     } catch (error) {
-      reason =
-        error instanceof Error && error.name === "TimeoutError"
-          ? "Шаг не завершился за отведённое время."
-          : "Не удалось выполнить шаг.";
+      if (matchesExpected === false) {
+        failure = "assertion";
+        reason = "Фактическое состояние не совпало с ожиданием.";
+      } else if (error instanceof Error && error.name === "TimeoutError") {
+        failure = "timeout";
+        reason = "Шаг не завершился за отведённое время.";
+      } else {
+        failure = "action";
+        reason = "Не удалось выполнить шаг.";
+      }
     }
     const after = await snapshot(page, observer, false);
+    signal.throwIfAborted();
     let actual: ScenarioObservation | undefined;
     try {
       const count = await locator.count();
@@ -207,16 +237,26 @@ export async function runScenario(
     } catch {
       // Навигация может удалить исходный iframe сразу после действия.
     }
-    results.push({
+    const result = {
       step: index + 1,
       expected: step,
       passed: !reason,
       reason,
       actual,
-    });
+    };
+    results.push(result);
+    if (afterStep && !reason) {
+      await afterStep(result);
+    }
     if (reason) {
       break;
     }
   }
-  return { id: scenario.id, passed: results.every((r) => r.passed), results };
+  return {
+    id: scenario.id,
+    kind: scenarioKind(scenario, through),
+    passed: !failure,
+    failure,
+    results,
+  };
 }

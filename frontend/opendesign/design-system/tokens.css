@@ -3,7 +3,7 @@
 :root {
   --text-primary-color: #0e0b16e0;
   --text-secondary-color: #0e0b1699;
-  --text-placeholder-color: #b6b0c4;
+  --text-placeholder-color: #736d80;
   --text-light-color: #ffffff;
   --text-disabled-color: #c4c0cc;
   --primary-main-color: #6c4bd8;
@@ -46,13 +46,19 @@
   --background-blackout-color: #0e0b161a;
   --background-light-color: #ffffff;
   --divider-default-color: #0e0b161f;
-  --link-default-color: #6c4bd8;
-  --link-hover-color: #8468e2;
+  --link-default-color: var(--primary-main-color);
+  --link-hover-color: var(--primary-hover-color);
   --link-visited-color: #8f7ad0;
   --disabled-background-color: #f2f1f6;
   --disabled-color: #c4c0cc;
   --skeleton-light-color: 242, 241, 246;
   --skeleton-dark-color: 214, 211, 224;
+}
+
+:root[data-theme=ocean] {
+  --primary-main-color: var(--info-emphasis-color);
+  --primary-hover-color: var(--info-active-color);
+  --primary-active-color: #173d69;
 }
 
 :root {
@@ -71,6 +77,12 @@
   --spacing-07: 1.25rem;
   --spacing-08: 1.5rem;
   --spacing-09: 2rem;
+}
+
+:root[data-density=compact] {
+  --spacing-04: var(--spacing-03);
+  --spacing-06: var(--spacing-05);
+  --spacing-08: 1rem;
 }
 
 .type-h-1, h1 {
@@ -464,6 +476,15 @@ html:has(dialog.modal__window[open]) {
   overflow: hidden;
 }
 
+@media (max-width: 767px) {
+  dialog.modal__window {
+    width: calc(100% - 2 * var(--spacing-04));
+    max-height: calc(100% - 2 * var(--spacing-04));
+    max-width: 100%;
+    padding: var(--spacing-06);
+  }
+}
+
 .avatar__fallback {
   font-family: var(--type-h-st-1-font-family);
   font-weight: var(--type-h-st-1-font-weight);
@@ -845,6 +866,7 @@ html:has(dialog.modal__window[open]) {
 }
 .modal__window {
   position: relative;
+  contain: paint;
   display: flex;
   flex-direction: column;
   gap: var(--spacing-06);

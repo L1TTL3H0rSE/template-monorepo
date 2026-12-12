@@ -16,13 +16,16 @@ import { z } from "zod";
 
 import { isLocalShowcase } from "./accessibility-dev.mts";
 import { missingAppProps } from "./appContractRequest.ts";
+import { conceptRequest, prepareConcept } from "./authoring/concepts.mts";
+import { readInWorker } from "./cli/mcp-worker.mts";
 import { manifest } from "./cli/scaffold.mts";
+import { DesignWriteConflict } from "./designWrite.mts";
 import { discoverFrameEntries } from "./discover.mts";
 import { playgroundBaseline, type ComponentContract } from "./playground.ts";
 import { readExperiment } from "./playgroundExperiment.ts";
 import { designProject } from "./project-catalog.mts";
 import { sourceFile } from "./resources.mts";
-import { designEditorFileUrl } from "./urls.ts";
+import { designEditorFileUrl, isArtifactHtmlPath } from "./urls.ts";
 
 export const playgroundDraftResource = "__design_draft";
 export const playgroundDraftHeader = "x-opendesign-draft";
@@ -65,7 +68,7 @@ async function requestBody(req: IncomingMessage) {
     }
     parts.push(chunk);
   }
-  return requestSchema.parse(JSON.parse(Buffer.concat(parts).toString()));
+  return JSON.parse(Buffer.concat(parts).toString()) as unknown;
 }
 
 function safeRender(source: string) {
@@ -395,6 +398,7 @@ export function playgroundDraftHandler(
   appContract?: (
     file: string | undefined,
   ) => Promise<ComponentContract | undefined>,
+  basePath = "/",
 ) {
   return async (req: IncomingMessage, res: ServerResponse) => {
     const reply = (status: number, body: unknown) =>
@@ -404,6 +408,10 @@ export function playgroundDraftHandler(
     const protocol =
       "encrypted" in req.socket && req.socket.encrypted ? "https:" : "http:";
     const origin = protocol + "//" + (req.headers.host ?? "invalid");
+    const referer =
+      req.headers.referer && URL.canParse(req.headers.referer)
+        ? new URL(req.headers.referer)
+        : undefined;
     if (
       req.method !== "POST" ||
       req.headers[playgroundDraftHeader] !== "1" ||
@@ -413,23 +421,173 @@ export function playgroundDraftHandler(
       ) ||
       !URL.canParse(origin) ||
       !isLocalShowcase(new URL(origin)) ||
+      !referer ||
+      referer.origin !== origin ||
+      ![basePath, basePath + "index.html"].includes(referer.pathname) ||
       req.headers.origin !== origin
     ) {
       reply(403, { error: "Запись доступна только в локальной dev-витрине." });
       return;
     }
+    function requestSignal(timeoutMs: number) {
+      const controller = new AbortController();
+      res.once("close", () => controller.abort());
+      return AbortSignal.any([
+        controller.signal,
+        AbortSignal.timeout(timeoutMs),
+      ]);
+    }
+
     try {
+      const request = await requestBody(req);
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "draft-hash"
+      ) {
+        const { file } = z
+          .object({
+            kind: z.literal("draft-hash"),
+            file: z
+              .string()
+              .max(512)
+              .startsWith("prototypes/")
+              .refine(isArtifactHtmlPath),
+          })
+          .strict()
+          .parse(request);
+        const dir = designProject(workspace, project).project;
+        const bytes = await readFile(sourceFile(dir, file));
+        reply(200, { hash: createHash("sha256").update(bytes).digest("hex") });
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "token"
+      ) {
+        const { tokenOperation } = await import("./authoring/token.mts");
+        const { kind: _, ...payload } = request;
+        reply(
+          200,
+          await tokenOperation(
+            workspace,
+            project,
+            payload,
+            requestSignal(45_000),
+          ),
+        );
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "element"
+      ) {
+        const result = await readInWorker(
+          new URL("./authoring/element-worker.mts", import.meta.url),
+          { root: workspace, app: project, request },
+          AbortSignal.timeout(90_000),
+        );
+        if ("conflict" in result) {
+          throw new DesignWriteConflict();
+        }
+        reply(200, result);
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "review"
+      ) {
+        const { reviewOperation } = await import("./authoring/review.mts");
+        const { kind: _, ...payload } = request;
+        reply(200, reviewOperation(workspace, project, payload));
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "choice"
+      ) {
+        const result = await readInWorker(
+          new URL("./authoring/choice-worker.mts", import.meta.url),
+          { root: workspace, app: project, request },
+          // После подтверждения дожидаемся записи и освобождения блокировки даже при HMR.
+          AbortSignal.timeout(90_000),
+        );
+        reply(200, result);
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "task"
+      ) {
+        const { kind: _, ...payload } = request;
+        const result = await readInWorker(
+          new URL("./authoring/task-worker.mts", import.meta.url),
+          {
+            root: workspace,
+            app: project,
+            request: payload,
+            base: new URL(basePath, origin).href,
+          },
+          requestSignal(145_000),
+        );
+        reply(200, result);
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "composition-library"
+      ) {
+        const index = await readInWorker(
+          new URL("./authoring/library.mts", import.meta.url),
+          { kind: request.kind, root: workspace, app: project },
+          requestSignal(15_000),
+        );
+        reply(200, index);
+        return;
+      }
+      if (
+        request &&
+        typeof request === "object" &&
+        "kind" in request &&
+        request.kind === "concept"
+      ) {
+        const input = conceptRequest.parse(request);
+        const draft = prepareConcept(designProject(workspace, project), input);
+        if (input.operation === "prepare") {
+          reply(200, { ...draft.result, diff: draft.diff() });
+        } else {
+          const result = draft.save(input.expected ?? "");
+          reply(201, {
+            ...result,
+            editor: designEditorFileUrl(editor, result.entries[0]!),
+          });
+        }
+        return;
+      }
       const outcome = await runPlaygroundDraft(
         workspace,
         project,
-        await requestBody(req),
+        request,
         appContract,
       );
       const editorLink =
         outcome.editorAsset && designEditorFileUrl(editor, outcome.editorAsset);
       reply(outcome.status, { ...outcome.body, editor: editorLink });
     } catch (reason) {
-      reply(422, {
+      reply(reason instanceof DesignWriteConflict ? 409 : 422, {
         error:
           (reason as NodeJS.ErrnoException).code === "EEXIST"
             ? "Файл уже существует. Выберите другой ID."

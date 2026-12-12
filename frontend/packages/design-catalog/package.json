@@ -5,17 +5,19 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node ../../scripts/check-import-output.mts dist && node ../../scripts/dist-fresh.mts write",
-    "test": "node --test test/*.test.mts",
+    "test": "node --test --test-concurrency=4 test/*.test.mts",
     "lint": "eslint .",
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "exports": {
+    "./tokens": "./src/token-values.mts",
     "./feedback": {
       "types": "./dist/feedback.d.ts",
       "opendesign": "./src/feedback.ts",
       "import": "./dist/feedback.js"
     },
     "./model": "./src/model.ts",
+    "./component-contracts": "./src/component-contracts.mts",
     "./screenshot": {
       "types": "./dist/designScreenshot.d.ts",
       "opendesign": "./src/designScreenshot.ts",
@@ -56,6 +58,7 @@
     "playwright": "catalog:",
     "prettier": "catalog:",
     "typescript": "catalog:",
+    "vue-component-meta": "catalog:",
     "vue-tsc": "catalog:"
   }
 }

@@ -10,18 +10,17 @@ import { loadEnv, normalizePath, type UserConfig } from "vite";
 
 import { appContracts } from "./app-contracts.mts";
 import { appFixtureUrls, readAppFixtures } from "./app-fixtures.mts";
+import { catalogView, resolveCatalog } from "./catalogModel.ts";
 import { prepareInputs } from "./cli/prepare.mts";
 import { devDiscovery } from "./dev-discovery.mts";
+import { devFrames } from "./dev-frames.mts";
 import { discoverFrameEntries } from "./discover.mts";
+import { serializeCatalog, frameId, type DesignPublication } from "./model.ts";
 import {
-  assembleCatalog,
-  catalogData,
-  frameId,
-  withPublication,
-  type DesignPublication,
-} from "./model.ts";
-import { designProject, type loadCatalog } from "./project-catalog.mts";
-import { projectSections } from "./sections.ts";
+  designProject,
+  draftFiles,
+  type loadCatalog,
+} from "./project-catalog.mts";
 import { renderPage } from "./shell.mts";
 import { catalogVite } from "./vite.mts";
 
@@ -54,9 +53,9 @@ export function projectVite(
   const manifest = resolve(project, "publish.json");
   const scss = resolve(source, "assets/scss");
   const common = selected.id === "components";
-  const fixtureIds = common
-    ? []
-    : readAppFixtures(directory).map(({ id }) => id);
+  const fixtures = common ? [] : readAppFixtures(directory);
+  const fixtureIds = fixtures.map(({ id }) => id);
+  const appRoutes = fixtures.filter(({ native }) => native).map(({ id }) => id);
   const setup = resolve(directory, "design/setup.ts");
   const hasSetup = existsSync(setup);
   let publishedOnly = false;
@@ -72,12 +71,14 @@ export function projectVite(
   }
 
   const discovery = devDiscovery(selected);
+  const frames = devFrames(selected);
   return catalogVite({
     workspace: root,
     project,
     metadata: metadataModule,
     projectId: selected.id,
-    appContracts: common ? undefined : appContracts(selected),
+    frames,
+    appContracts: common ? undefined : appContracts(selected, frames),
     discoveryRoots: [
       ...sources.map(({ directory }) => directory),
       resolve(components, "design"),
@@ -85,7 +86,10 @@ export function projectVite(
       manifest,
     ],
     prepare: {
-      inputs: prepareInputs(root),
+      inputs: [
+        ...prepareInputs(root),
+        ...(common ? [] : [resolve(directory, "fixtures"), manifest]),
+      ],
       async run() {
         const { prepareDesign } = await import("./cli/prepare.mts");
         await prepareDesign(root, selected.id);
@@ -141,38 +145,29 @@ export function projectVite(
                 "export const catalog = null;",
                 `export const title = ${JSON.stringify(config.title)};`,
                 `export const appFixtures = ${JSON.stringify(appFixtureUrls(fixtureIds))};`,
+                `export const appRoutes = ${JSON.stringify(appRoutes)};`,
               ].join("\n");
             }
             let entries: ReturnType<typeof discoverFrameEntries>;
             if (publishedOnly) {
               entries = discoverFrameEntries(roots, [], false);
             } else {
-              // Node сохраняет зависимости ESM в кеше до завершения процесса.
-              const { stdout } = await execute(
-                process.execPath,
-                [
-                  "--input-type=module",
-                  "--eval",
-                  "const { discoverFrameEntries } = await import(process.argv[1]); process.stdout.write(JSON.stringify(discoverFrameEntries(...JSON.parse(process.argv[2]))));",
-                  pathToFileURL(resolve(import.meta.dirname, "discover.mts"))
-                    .href,
-                  JSON.stringify([roots, sources, false]),
-                ],
-                { maxBuffer: 8 * 1024 * 1024 },
-              );
-              entries = JSON.parse(stdout);
+              entries = (await frames.read()).entries;
             }
             if (publishedOnly) {
               const publication: DesignPublication = JSON.parse(
                 readFileSync(manifest, "utf8"),
               );
-              const catalog = withPublication(
-                assembleCatalog(
+              const catalog = catalogView(
+                resolveCatalog(
                   entries.map(({ descriptor }) => descriptor),
-                  projectSections(config),
+                  config,
+                  JSON.parse(
+                    readFileSync(resolve(source, "design-tokens.json"), "utf8"),
+                  ).breakpoints,
                 ),
                 publication,
-                true,
+                "published",
               );
               const published = new Set(
                 catalog.sections.flatMap(({ items }) =>
@@ -227,17 +222,12 @@ export function projectVite(
                 settings,
                 `import publication from ${quotedPath(manifest)};`,
                 `import tokens from ${quotedPath(resolve(source, "design-tokens.json"))};`,
-                `import { projectViewports } from ${here("viewports.ts")};`,
-                `import { assembleCatalog, withPublication } from ${here("model.ts")};`,
-                `import { projectSections } from ${here("sections.ts")};`,
+                `import { resolveCatalog, catalogView } from ${here("catalogModel.ts")};`,
                 `const groups = ${JSON.stringify(entries.map(({ path, descriptor }) => ({ ...descriptor, descriptorFile: key(path) })))};`,
-                `export const catalog = withPublication({...assembleCatalog(groups, projectSections(config)),viewports: projectViewports(tokens.breakpoints, config.viewports, config.id)}, publication, false, ${JSON.stringify(
-                  globSync("prototypes/**/*.html", { cwd: project })
-                    .map((file) => normalizePath(file))
-                    .sort(),
-                )});`,
+                `export const catalog = catalogView(resolveCatalog(groups,config,tokens.breakpoints),publication,"workspace",${JSON.stringify(draftFiles(project))});`,
                 `export const title = config.title;`,
                 `export const appFixtures = ${JSON.stringify(appFixtureUrls(fixtureIds, appBase))};`,
+                `export const appRoutes = ${JSON.stringify(appRoutes)};`,
               ].join("\n");
             }
             const shell = config.shell
@@ -310,7 +300,12 @@ export function projectVite(
                   ...previewImports(
                     "**/*.vue",
                     resolve(source, "components"),
-                    "../../../packages/components/src/components/",
+                    normalizePath(
+                      relative(
+                        resolve(directory, "design"),
+                        resolve(source, "components"),
+                      ),
+                    ) + "/",
                   ),
                   ...(common
                     ? []
@@ -375,16 +370,16 @@ export function projectVite(
       const { catalog, config, descriptors, publication } = JSON.parse(
         stdout,
       ) as ReturnType<typeof loadCatalog>;
+      const visible = catalogView(
+        catalog,
+        publication,
+        publishedOnly ? "published" : "workspace",
+        publishedOnly ? [] : draftFiles(project),
+      );
       const files = [
         {
           fileName: "catalog-data.js",
-          source: catalogData(
-            catalog,
-            publication,
-            true,
-            undefined,
-            publishedOnly,
-          ),
+          source: serializeCatalog(visible, true),
         },
       ];
       if (!config.shell) {
@@ -401,11 +396,7 @@ export function projectVite(
         }).css,
       });
       const previews = new Map<string, string>();
-      for (const item of withPublication(
-        catalog,
-        publication,
-        publishedOnly,
-      ).sections.flatMap((section) => section.items)) {
+      for (const item of visible.sections.flatMap((section) => section.items)) {
         if (!item.activeRoute) {
           continue;
         }

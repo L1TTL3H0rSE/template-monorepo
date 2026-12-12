@@ -13,6 +13,7 @@ import {
   storySources,
 } from "./storybook-source.mts";
 import { workspace } from "./workspace.mts";
+import { changesDiff } from "../designWrite.mts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -26,48 +27,6 @@ const { values, positionals } = parseArgs({
     "dry-run": { type: "boolean" },
   },
 });
-
-function changesDiff(
-  path: string,
-  previous: string | undefined,
-  incoming: string,
-) {
-  const lines = (content?: string) =>
-    content?.replace(/\r?\n$/u, "").split(/\r?\n/u) ?? [];
-  const before = lines(previous);
-  const after = lines(incoming);
-  let head = 0;
-  let tail = 0;
-  while (
-    head < before.length &&
-    head < after.length &&
-    before[head] === after[head]
-  ) {
-    head++;
-  }
-  while (
-    head + tail < before.length &&
-    head + tail < after.length &&
-    before[before.length - tail - 1] === after[after.length - tail - 1]
-  ) {
-    tail++;
-  }
-  const start = Math.max(0, head - 3);
-  const end = Math.max(0, tail - 3);
-  const beforeCount = before.length - start - end;
-  const afterCount = after.length - start - end;
-  return [
-    "--- " + (previous === undefined ? "/dev/null" : "a/" + path),
-    "+++ b/" + path,
-    `@@ -${beforeCount ? start + 1 : start},${beforeCount} +${afterCount ? start + 1 : start},${afterCount} @@`,
-    ...before.slice(start, head).map((line) => " " + line),
-    ...before.slice(head, before.length - tail).map((line) => "-" + line),
-    ...after.slice(head, after.length - tail).map((line) => "+" + line),
-    ...before
-      .slice(before.length - tail, before.length - end)
-      .map((line) => " " + line),
-  ].join("\n");
-}
 
 async function main() {
   if (positionals.length !== 1 || positionals[0] !== "storybook") {

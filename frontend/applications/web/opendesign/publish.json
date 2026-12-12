@@ -26,6 +26,7 @@
     },
     "profile": {
       "entry": "v2/index.html",
+      "fixtures": ["characters"],
       "files": [
         "profile.css",
         "profile.js",
@@ -50,6 +51,7 @@
     },
     "characters": {
       "entry": "v2/index.html",
+      "fixtures": ["characters"],
       "files": [
         "v1/create.js",
         "v1/name-error.html",

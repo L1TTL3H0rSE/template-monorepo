@@ -38,9 +38,69 @@ export async function smokeOpenDesignDevTools(chromium: BrowserType, url: string
     const frame = page.frames().find((item) => item.url().includes("/__opendesign/frame.html"));
     assert.ok(frame);
     assert.equal(new URL(frame.url()).origin, new URL(url).origin);
+    await smokeNuxtRoute(await browser.newPage(), url);
   } finally {
     await browser.close();
   }
+}
+
+export async function smokeNuxtRoute(page: Page, origin: string) {
+  const base = origin + "/__opendesign/";
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/^\/(?:api|__opendesign-no-backend__)\//u.test(path)) requests.push(path);
+  });
+  page.setDefaultTimeout(30_000);
+  await page.goto(base + "#frame=screens/characters/list&runtime=nuxt&device=390x844&element=character-search");
+  const preview = page.frameLocator("iframe[data-design-native]");
+  await page.locator('[data-design-app-state="ready"]').waitFor({ state: "attached" });
+  await preview.getByRole("navigation").waitFor();
+  await preview.getByRole("contentinfo").waitFor();
+  assert.equal(await preview.locator("[data-design-ui]").count(), 0);
+  assert.ok(await preview.getByPlaceholder("Поиск по имени").evaluate(node => node === document.activeElement));
+  assert.equal(await preview.locator("body").evaluate(() => innerWidth), 390);
+  await page.locator("iframe[data-design-native]").evaluate(frame => frame.scrollIntoView({ block: "center" }));
+  await preview.getByRole("button", { name: "Создать", exact: true }).click();
+  await preview.getByRole("dialog").getByRole("button", { name: "Отмена" }).click();
+  await preview.getByRole("dialog").waitFor({ state: "hidden" });
+  // Меняем именно Pinia-store работающей страницы. Независимая копия
+  // контроллера из демонстрационного фрейма не пройдёт эту проверку.
+  await preview.locator("body").evaluate(async () => {
+    const source = performance.getEntriesByType("resource")
+      .find((entry) => new URL(entry.name).pathname.endsWith("/stores/characters.ts"));
+    if (!source) throw new Error("Страница обошла настоящий стор персонажей.");
+    const { useCharactersStore } = await import(source.name);
+    const store = useCharactersStore();
+    store.pagination.perPage = 1;
+    await store.load();
+  });
+  await preview.getByRole("button", { name: "Вперёд" }).click();
+  await preview.getByRole("link", { name: "Каспиан Верт" }).click();
+  await preview.getByRole("button", { name: "Переименовать" }).click();
+  await preview.getByRole("textbox", { name: "Имя персонажа" }).fill("Каспиан Озёрный");
+  await preview.getByRole("button", { name: "Сохранить" }).click();
+  await preview.getByRole("heading", { name: "Каспиан Озёрный", exact: true }).waitFor();
+  await preview.getByRole("navigation").getByRole("link", { name: "Персонажи" }).click();
+  await preview.getByRole("link", { name: "Каспиан Озёрный" }).waitFor();
+  await page.getByRole("button", { name: "Повторить запуск", exact: true }).click();
+  await preview.getByRole("link", { name: "Каспиан Верт" }).waitFor();
+  assert.deepEqual(requests, [], "Nuxt-фикстура обратилась к внешнему порту приложения");
+
+  const profile = base + "#frame=screens/character-profile/view&runtime=nuxt&fixture=";
+  await page.goto(profile + "missing");
+  await page.getByText("Ошибка Nuxt-фикстуры.", { exact: true }).waitFor();
+  await page.goto(profile + "22222222-2222-2222-2222-222222222222");
+  await preview.getByRole("heading", { name: "Каспиан Верт", exact: true }).waitFor();
+  const inspection = page.waitForResponse(response => new URL(response.url()).pathname.endsWith("/__design_audit__"));
+  await page.getByRole("button", { name: /Запустить · Заменить занятое имя/u }).click();
+  const result = await (await inspection).json();
+  assert.equal(result.side, "nuxt");
+  assert.equal(result.observedFrame, "screens/character-profile/view");
+  assert.deepEqual(result.violations, []);
+  await page.getByText("Сценарий пройден · rename-corrected", { exact: true }).waitFor();
+  // Изолированный запуск не изменяет открытый пользователем экземпляр.
+  await preview.getByRole("heading", { name: "Каспиан Верт", exact: true }).waitFor();
 }
 
 export async function smokeDesignInspector(chromium: BrowserType, url: string, displayName: string) {
@@ -191,6 +251,11 @@ async function verifyRemovalLink(page: Page) {
 
 // Настоящий production-сервер и UI: без route.fulfill и подмены API.
 export async function smoke(chromium: BrowserType, url: string, displayName: string, output: string, signal?: AbortSignal) {
+  const probe = await fetch(new URL("/__opendesign-fixtures/screens/characters/list", url), {
+    method: "HEAD",
+    signal,
+  });
+  assert.notEqual(probe.status, 204, "Маршрут Nuxt-фикстуры попал в production");
   const browser = await chromium.launch({ headless: true });
   const abort = () => { void browser.close(); };
   signal?.addEventListener("abort", abort, { once: true });
@@ -229,7 +294,7 @@ export async function smoke(chromium: BrowserType, url: string, displayName: str
         // Исчезновение старой карточки бывает и во время загрузки. Ждём сам
         // отфильтрованный результат, иначе smoke принимает pending за пустой список.
         await page.waitForFunction(() => {
-          const names = [...document.querySelectorAll("h5")].map(node => node.textContent?.trim());
+          const names = [...document.querySelectorAll(".character-card__name")].map(node => node.textContent?.trim());
           return names.length === 1 && names[0] === "Сквозной персонаж";
         });
         assert.equal(await page.getByRole("button", { name: "Удалить", exact: true }).count(), 1);
