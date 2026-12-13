@@ -46,7 +46,8 @@
 | [`frontend/components-package.md`](frontend/components-package.md) | Устройство компонента, props, слоты, dist |
 | [`frontend/composables.md`](frontend/composables.md) | Композаблы: правила, жизненный цикл, границы |
 | [`frontend/opendesign.md`](frontend/opendesign.md) | Прототипы, фреймы приложения и ссылки на состояние |
-| [`proposals/opendesign-roadmap.md`](proposals/opendesign-roadmap.md) | Единый план OpenDesign по волнам, задачи, пилоты и критерии приёмки |
+| [`proposals/opendesign-product.md`](proposals/opendesign-product.md) | Текущий план OpenDesign. От новой задачи в Platform до обновления инструментов и переноса Timetable |
+| [`proposals/opendesign-roadmap.md`](proposals/opendesign-roadmap.md) | Первые шесть волн OpenDesign, исходные задачи и результаты проверок |
 | [`proposals/opendesign-integration-trial.md`](proposals/opendesign-integration-trial.md) | Возможности редактора и перенос задачи между агентами |
 | [`proposals/opendesign-performance.md`](proposals/opendesign-performance.md) | Измерения больших каталогов, досок и живых приложений |
 | [`proposals/opendesign-consumer-trial.md`](proposals/opendesign-consumer-trial.md) | Что удалось перенести из Platform и Timetable в изолированных копиях |
