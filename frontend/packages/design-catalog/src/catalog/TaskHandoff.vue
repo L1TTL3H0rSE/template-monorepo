@@ -132,11 +132,3 @@ watch(listening, (active, _, onCleanup) => {
     <p v-if="error" role="alert">{{ error }}</p>
   </details>
 </template>
-
-<style lang="scss" scoped>
-button {
-  max-inline-size: 100%;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-</style>

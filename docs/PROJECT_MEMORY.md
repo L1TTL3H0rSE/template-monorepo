@@ -297,3 +297,17 @@
   `postinstall` ломает установку до тех пор, пока её судьба не зафиксирована.
 - **Источники:** `frontend/pnpm-workspace.yaml`.
 - **Проверено:** 2026-08-18.
+
+### MEM-026 — ширина подписей в витрине зависит от шрифта ОС
+
+- **Область:** `frontend/packages/design-catalog/src/catalog`
+- **Факт:** оболочка витрины использует `"Segoe UI", system-ui`. На Linux
+  вместо Segoe UI берётся другой шрифт, с DejaVu Sans те же подписи шире
+  примерно на 18%. `.open-frame` запрещает перенос, поэтому длинная кнопка
+  помещается на Windows и расширяет страницу на Linux. Проверка
+  `scrollWidth <= innerWidth` замечает это поздно: поле панели и отступ
+  страницы скрывают первые десятки пикселей. Сравнивайте правый край
+  элементов с внутренней границей контейнера.
+- **Источники:** `frontend/packages/design-catalog/src/catalog/CatalogTask.vue`,
+  `frontend/packages/design-catalog/test/task-handoff-browser.test.mts`.
+- **Проверено:** 2026-12-25.

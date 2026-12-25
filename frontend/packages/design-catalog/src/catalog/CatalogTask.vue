@@ -734,6 +734,11 @@ onMounted(() => {
     gap: var(--space-control);
     justify-items: start;
   }
+  // Ширина подписи зависит от системного шрифта, поэтому кнопка может переноситься.
+  :deep(.open-frame) {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
   label {
     max-inline-size: 100%;
   }
