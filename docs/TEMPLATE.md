@@ -88,6 +88,8 @@ node scripts/init-project.mts ... --dry-run
 - генерирует `docs/decisions/ADOPTION.md`;
 - удаляет `docs/proposals/` — это план развития самого шаблона, а не решение,
   которое наследуется;
+- удаляет принятые макеты шаблона (`design/accepted.json` и архивы ревизий).
+  Проект принимает свои по [ADR-0013](decisions/0013-accepted-design-revisions.md);
 - запускает проверку остатков.
 
 Идентичность берётся из `.template.json`, а не из констант внутри скрипта: у

@@ -56,5 +56,6 @@ ADR фиксирует **границы** решения и его цену, ч�
 | [0010](0010-spa-rendering.md) | Клиентский рендеринг приложений и витрины | accepted |
 | [0011](0011-html-design-fixtures.md) | HTML-макет задаёт вид состояния на фиксированных данных | accepted |
 | [0012](0012-application-design.md) | Экраны приложения и общая инфраструктура витрин | accepted |
+| [0013](0013-accepted-design-revisions.md) | Принятые ревизии макета хранятся в Git | accepted |
 
 Шаблон: [`_template.md`](_template.md).

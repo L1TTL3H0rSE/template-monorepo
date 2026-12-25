@@ -293,6 +293,7 @@ test("adopt принимает отчёт только по выбранной �
   write("dist/design/web/revisions.json", JSON.stringify(revisions));
   assert.deepEqual(taskRevisions(root, "web"), revisions);
   await assert.rejects(run({ ...adopt, revision }), /Не найдена/u);
+  await assert.rejects(run(adopt), /явно выбранной версии/u);
   const feedback = taskThreadLink(
     "https://example.test/latest/index.html",
     "web",
@@ -328,6 +329,28 @@ test("adopt принимает отчёт только по выбранной �
   assert.equal((await check("previous-vue", original)).check?.verified, true);
   write(source, "<template><button>Иначе</button></template>");
   await assert.rejects(check("previous-vue", original), /принятая реализация/u);
+});
+
+test("исправление опирается на принятый макет своего размера и не подменяет его последней версией", async (t) => {
+  const { run, write } = setup(t);
+  const accepted = sha256("accepted");
+  write(
+    "applications/web/design/accepted.json",
+    JSON.stringify([
+      {
+        revision: accepted,
+        owner: "Дизайн",
+        reason: "Согласовано",
+        date: "2026-12-25",
+        scope: [{ frames: [frame], devices: ["390x844"] }],
+      },
+    ]),
+  );
+  const repair = { ...start, direction: "repair" };
+  await assert.rejects(run({ ...repair, device: "mobile" }), /Не найдена/u);
+  const desktop = await run({ ...repair, device: "desktop" });
+  assert.equal(desktop.reference, undefined);
+  assert.equal((await run({ ...start, device: "mobile" })).blocked, undefined);
 });
 
 test("исправление фиксирует HTML, отчёт сверяется с источником и приложением", async (t) => {

@@ -18,5 +18,8 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
-  }
+  },
+  // Без явной версии анализатор ищет Vue в родительских каталогах и может взять
+  // чужую копию. Тогда каталог и проверка типов зависят от места клона.
+  "vueCompilerOptions": { "target": 3.5 }
 }

@@ -613,7 +613,9 @@ onMounted(() => {
             >
               <option value="">
                 {{
-                  direction === "adopt" ? "Выберите ревизию" : "Текущий макет"
+                  direction === "adopt"
+                    ? "Выберите ревизию"
+                    : "Принятый макет, иначе текущий"
                 }}
               </option>
               <option

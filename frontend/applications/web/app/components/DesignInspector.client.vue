@@ -378,6 +378,18 @@ async function send() {
 }
 
 onMounted(restoreDraft);
+// Окно Modal с contain: paint становится опорой для position: fixed, и панель
+// закрывала бы его кнопки. Верхний слой отсчитывает место от экрана. Перенос
+// в диалог и обратно закрывает popover, поэтому открываем его заново.
+watch(
+  [dock, modal],
+  () => {
+    if (dock.value?.isConnected && !dock.value.matches(":popover-open")) {
+      dock.value.showPopover();
+    }
+  },
+  { flush: "post" },
+);
 useMutationObserver(document.body, updateScreen, {
   childList: true,
   subtree: true,
@@ -403,6 +415,7 @@ watch(picking, (active, _, cleanup) => {
       v-if="screen"
       ref="dock"
       class="design-inspector"
+      popover="manual"
       data-design-ui
       aria-label="Инструменты OpenDesign"
     >
@@ -519,9 +532,10 @@ watch(picking, (active, _, cleanup) => {
 <style lang="scss" scoped>
 .design-inspector {
   position: fixed;
+  inset: auto;
   inset-inline-end: max(var(--spacing-05), env(safe-area-inset-right));
   bottom: max(var(--spacing-05), env(safe-area-inset-bottom));
-  z-index: $z-index-popups;
+  margin: 0;
   display: flex;
   align-items: flex-start;
   flex-direction: column;

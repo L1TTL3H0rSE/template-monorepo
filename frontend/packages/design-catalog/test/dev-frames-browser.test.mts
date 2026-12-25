@@ -145,6 +145,27 @@ test("После смены транзитивного импорта и ман�
     );
     await html.getByText("Новый макет").waitFor({ timeout: 10000 });
     await lab.getByText("Новый макет").waitFor({ timeout: 10000 });
+    // Принятие из консоли меняет статус, но не перезагружает страницу.
+    const caption = page.locator(".preview__caption");
+    await caption.getByText("Ожидает принятия").waitFor({ timeout: 10000 });
+    write(
+      app + "design/accepted.json",
+      JSON.stringify([
+        {
+          revision: "a".repeat(64),
+          owner: "Дизайн",
+          reason: "Согласовано",
+          date: "2026-12-25",
+          scope: [
+            {
+              frames: ["screens/orders/list"],
+              devices: ["1280x800", "390x844"],
+            },
+          ],
+        },
+      ]),
+    );
+    await caption.getByText("Макет принят").waitFor({ timeout: 10000 });
     assert.equal(await note.inputValue(), "Проверить отступ");
     assert.equal(await filter.inputValue(), "Сохранить");
     editDraft("Финальная версия");

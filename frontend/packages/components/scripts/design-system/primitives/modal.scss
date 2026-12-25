@@ -1,0 +1,102 @@
+@use "api" as *;
+
+// Согласованный вид для HTML. Повтор стилей Modal.vue намеренный:
+// при общем исходнике правка Vue меняла бы и эталон, и сверка её не видела.
+.modal {
+  --modal-width: var(--modal-width-medium);
+
+  position: fixed;
+  inset: 0;
+  z-index: $z-index-modal;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--spacing-06);
+
+  &[inert] {
+    z-index: $z-index-modal - 1;
+  }
+
+  &__backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--background-blackout-color);
+    backdrop-filter: blur(2px);
+  }
+
+  &__window {
+    position: relative;
+    contain: paint;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-06);
+
+    width: 100%;
+    max-width: var(--modal-width);
+    max-height: 100%;
+    overflow: auto;
+    padding: var(--spacing-08);
+    border-radius: $radius-large;
+    background: var(--background-light-color);
+    box-shadow: var(--shadow-04);
+  }
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-04);
+  }
+
+  &__title {
+    margin: 0;
+    @include typography(h-4);
+  }
+
+  &__close {
+    padding: 0 var(--spacing-02);
+    border: none;
+    background: transparent;
+    color: var(--text-secondary-color);
+    font-size: var(--type-h-4-font-size);
+    line-height: 1;
+    cursor: pointer;
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-05);
+  }
+
+  &__footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--spacing-04);
+  }
+
+  &[size="small"] {
+    --modal-width: var(--modal-width-small);
+  }
+  &[size="large"] {
+    --modal-width: var(--modal-width-large);
+  }
+
+  // На узком экране диалог занимает всю ширину: центрированное окно в 32rem на
+  // телефоне превращается в поля по 4px.
+  @media (max-width: $breakpoint-tablet) {
+    padding: var(--spacing-04);
+
+    .modal__window {
+      --modal-width: 100%;
+      padding: var(--spacing-06);
+    }
+  }
+}

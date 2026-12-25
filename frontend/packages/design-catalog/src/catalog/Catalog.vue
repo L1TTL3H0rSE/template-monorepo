@@ -13,6 +13,11 @@ import {
   watch,
 } from "vue";
 
+import {
+  acceptedFor,
+  acceptedResource,
+  type AcceptedState,
+} from "./acceptedStates";
 import { isolatedArtifactHref } from "../artifact-preview";
 import AppFixturePreview from "./AppFixturePreview.vue";
 import { archivedArtifacts } from "./archivedArtifacts";
@@ -95,6 +100,7 @@ const mode = ref(initial.mode);
 const blend = ref(50);
 const fixture = ref(initial.fixture);
 const versions = ref<{ latest: string; revisions: string[] }>();
+const accepted = shallowRef<AcceptedState[]>();
 const reference = ref(initial.reference);
 const referenceStatus = ref("");
 const archived = shallowRef<ReturnType<typeof archivedArtifacts>>();
@@ -199,6 +205,20 @@ const referenceVersion = computed(() =>
     ? archivedArtifact.value?.version
     : (target.value?.version ??
       item.value.referenceVersions?.[artifact.value ?? implementation.value]),
+);
+// null означает «ожидает принятия», undefined — журнал недоступен или не нужен.
+const acceptedBase = computed(() =>
+  accepted.value &&
+  (baseArtifact.value || !frameId(implementation.value)) &&
+  item.value.purpose !== "documentation"
+    ? (acceptedFor(
+        accepted.value,
+        frameId(implementation.value) ?? implementation.value,
+        viewport.value,
+        { fixture: fixture.value, initial: item.value.artifactFixture },
+        variant.value,
+      ) ?? null)
+    : undefined,
 );
 const development = __DESIGN_DEV__;
 const embedded = !development && window.self !== window.top;
@@ -721,10 +741,33 @@ const hot = import.meta.hot;
 if (hot) {
   const refresh = () => artifactRevision.value++;
   hot.on("design:system-updated", refresh);
-  onScopeDispose(() => hot.off("design:system-updated", refresh));
+  // Макет могли принять и из консоли.
+  hot.on("design:decided", loadAccepted);
+  onScopeDispose(() => {
+    hot.off("design:system-updated", refresh);
+    hot.off("design:decided", loadAccepted);
+  });
+}
+
+async function loadAccepted() {
+  // Сборку можно открыть и до публикации, тогда журнала рядом с ней нет.
+  const root = development ? document.baseURI : publishedRoot;
+  if (!root) {
+    return;
+  }
+  try {
+    const response = await fetch(new URL(acceptedResource, root), {
+      cache: "no-store",
+    });
+    const states: unknown = response.ok && (await response.json());
+    accepted.value = Array.isArray(states) ? states : undefined;
+  } catch {
+    accepted.value = undefined;
+  }
 }
 
 onMounted(async () => {
+  void loadAccepted();
   if (!publishedRoot) {
     return;
   }
@@ -966,6 +1009,7 @@ if (window.self === window.top) {
       :current="appFrame || implementation"
       :fixture="selectedFixture"
       :revision="revision"
+      :accepted="accepted"
       @select="openState"
     />
     <CatalogSearch
@@ -1173,6 +1217,17 @@ if (window.self === window.top) {
             Предпросмотр<span v-if="referenceVersion">
               · Эталон {{ referenceVersion }}</span
             >
+            <span
+              v-if="acceptedBase"
+              :title="
+                [acceptedBase.revision, acceptedBase.owner, acceptedBase.reason]
+                  .filter(Boolean)
+                  .join(' · ')
+              "
+            >
+              · Макет принят {{ acceptedBase.date }}</span
+            >
+            <span v-else-if="acceptedBase === null"> · Ожидает принятия</span>
           </span>
           <div
             v-if="artifactFrame || hasRoute"
@@ -1254,7 +1309,8 @@ if (window.self === window.top) {
                 v-if="reference && !versions?.revisions.includes(reference)"
                 :value="reference"
               >
-                {{ reference.slice(0, 10) }}
+                {{ reference === acceptedBase?.revision ? "Принятая · " : ""
+                }}{{ reference.slice(0, 10) }}
               </option>
               <option
                 v-for="id in versions?.revisions.filter(
@@ -1263,7 +1319,8 @@ if (window.self === window.top) {
                 :key="id"
                 :value="id"
               >
-                {{ id.slice(0, 10) }}
+                {{ id === acceptedBase?.revision ? "Принятая · " : ""
+                }}{{ id.slice(0, 10) }}
               </option>
             </select>
           </label>

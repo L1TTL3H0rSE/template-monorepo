@@ -59,6 +59,38 @@ test("исправление по эталону нельзя закрыть о�
   assert.equal(repair.verified, false);
   assert.equal(repair.rejected, true);
 });
+test("пропавшая база не выдаётся за изменённый эталон", () => {
+  for (const intent of ["repair", "adopt"] as const) {
+    const result = reviewVerdict({
+      ...pair,
+      intent,
+      oldHtml: undefined,
+      oldVue: undefined,
+      comparison: undefined,
+    });
+    assert.equal(result.status, "Нет прошлой версии");
+    assert.equal(result.strictFailure, true);
+  }
+});
+test("закреплённый макет без Vue проверяется на изменения", () => {
+  const prototype = {
+    ...pair,
+    intent: "repair" as const,
+    purpose: "prototype",
+    vue: undefined,
+    oldVue: undefined,
+    comparison: undefined,
+  };
+  const same = reviewVerdict(prototype);
+  assert.deepEqual([same.status, same.strictFailure], ["HTML-макет", false]);
+  const edited = reviewVerdict({ ...prototype, html: vue });
+  assert.deepEqual(
+    [edited.status, edited.strictFailure],
+    ["Эталон изменён", true],
+  );
+  const added = reviewVerdict({ ...prototype, oldHtml: undefined });
+  assert.equal(added.strictFailure, false);
+});
 test("обратное уточнение проверяет HTML по зафиксированному Vue и его ресурсам", () => {
   const adopt = {
     ...pair,

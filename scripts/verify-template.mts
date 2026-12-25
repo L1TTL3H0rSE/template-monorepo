@@ -10,6 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Blocked, command, freePort, launch, npmCommand, ready, removeOwned, snapshot, snapshotScriptExtension, stop, type CommandOptions, type RunningProcess } from "./e2e/runtime.mts";
 import { smokeDemoDesign } from "./e2e/design.mts";
 import { smokeDesignFeedback } from "./e2e/design-feedback.mts";
+import { smokeDesignReference } from "./e2e/design-reference.mts";
 import { smokeDesignDev, smokeIndependentApplications, smokeRenamedApplication } from "./e2e/design-dev.mts";
 import { smokeDesignMcp } from "./e2e/design-mcp.mts";
 import { smoke, smokeDesignInspector, smokeOpenDesignDevTools } from "./e2e/browser.mts";
@@ -120,7 +121,7 @@ const docker = register("docker");
 const toolchain = register("go-toolchain");
 const names = ["acme", "overlap"];
 const projectSteps = [
-  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "documented-dev", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "opendesign-feedback-browser", "opendesign-two-apps",
+  "copy", "initialize", "consistency", "project-tests", "install", "opendesign-dev-browser", "documented-dev", "build:local", "lint", "typecheck", "test", "web-build", "opendesign", "opendesign-browser", "opendesign-feedback-browser", "opendesign-reference", "opendesign-two-apps",
   "orders-fixture", "go-build", "go-vet", "go-test", "go-lint", "orders-test-failure", "compose-services",
   "repository-check", "go-lint-fixtures", "documentation", "mock-browser", "postgres", "backend-build", "migrations", "api", "opendesign-clean-consumer", "cleanup",
 ] as const;
@@ -273,6 +274,7 @@ try {
       smokeDemoDesign(chromium, join(dir, "frontend"), axe, join(output, `${project.name}-design`), signal),
     design && browserOK);
     await stage(steps["opendesign-feedback-browser"], () => smokeDesignFeedback(chromium, dir, log, signal), design && web && browserOK && goOK);
+    await stage(steps["opendesign-reference"], () => smokeDesignReference(join(dir, "frontend"), front, node, log), design && browserOK);
     await stage(steps["go-lint-fixtures"], () => node([`scripts/test-go-lint${scriptExtension}`], { log: log("go-lint-fixtures") }), consistent && goOK);
     const fixture = await stage(steps["orders-fixture"], () => addOrdersService(dir), liveEnabled && consistent && goOK && dockerOK);
     const checkGo = existsSync(join(dir, "scripts/check-go.mts")) ? "scripts/check-go.mts" : join(root, "scripts/check-go.mts");

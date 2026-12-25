@@ -137,6 +137,9 @@ export function reviewVerdict({
     ? design === "unchanged" && !referenceInputsChanged
     : !adopt ||
       (implementation === "unchanged" && !implementationInputsChanged);
+  // Макет экрана принимают и до появления Vue. Тогда проверять можно только его.
+  const prototypeChanged =
+    repair && purpose === "prototype" && !!oldHtml?.image && !referenceStable;
   const verified =
     paired &&
     !legacy &&
@@ -161,7 +164,7 @@ export function reviewVerdict({
       return "Справочник";
     }
     if (purpose === "prototype") {
-      return "HTML-макет";
+      return prototypeChanged ? "Эталон изменён" : "HTML-макет";
     }
     if (checkpointMissing) {
       return "Нет HTML шага";
@@ -171,6 +174,9 @@ export function reviewVerdict({
     }
     if (!vue?.image) {
       return "Нет Vue";
+    }
+    if (pinned && !target?.image) {
+      return "Нет прошлой версии";
     }
     if (pinned && !referenceStable) {
       return adopt ? "Реализация изменена" : "Эталон изменён";
@@ -201,6 +207,7 @@ export function reviewVerdict({
   const rejected =
     currentFailure ||
     decision === "Исправить" ||
+    prototypeChanged ||
     (pinned && paired && !verified);
   const required = paired
     ? verified && !baselineMissing

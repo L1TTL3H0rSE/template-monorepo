@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { globSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { basename, dirname, extname, relative, resolve } from "node:path";
 
 import { parse as parseHtml, type DefaultTreeAdapterTypes } from "parse5";
@@ -8,7 +8,7 @@ import { parse as parseVue } from "vue/compiler-sfc";
 
 import { frameSources, importsOf } from "./used-by.mts";
 import type { CatalogState } from "../catalog/states.ts";
-import { frameId } from "../model.ts";
+import { componentId, frameId } from "../model.ts";
 import { targetFiles } from "../references.ts";
 import { componentsPath } from "../workspace-config.mts";
 
@@ -182,11 +182,31 @@ export function changedFrames(
   for (const asset of [globalStyles, sassApi, styles + "/_breakpoints.scss"]) {
     edge(tokenSource, asset);
   }
+  // tokens.css собирает генератор, поэтому его источники по импортам не видны.
+  const reference = components + "/scripts/design-system";
+  const drafts = [...library].flatMap(([name, file]) => {
+    const page = componentId(name);
+    return known.has(`opendesign/design-system/frames/${page}.html`) &&
+      !existsSync(resolve(root, reference, `primitives/${page}.scss`))
+      ? [file]
+      : [];
+  });
   for (const asset of [
     "opendesign/design-system/tokens.css",
     project + "/opendesign/design-system/tokens.css",
   ]) {
-    edge(tokenSource, asset);
+    for (const input of [
+      tokenSource,
+      globalStyles,
+      sassApi,
+      reference + "/tokens.scss",
+      ...globSync(reference + "/primitives/*.scss", { cwd: root }).map(
+        portable,
+      ),
+      ...drafts,
+    ]) {
+      edge(input, asset);
+    }
   }
   for (const file of modules) {
     const path = resolve(root, file);

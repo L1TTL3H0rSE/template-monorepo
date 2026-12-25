@@ -1,0 +1,62 @@
+@use "api" as *;
+
+// Согласованный вид для HTML. Повтор стилей Card.vue намеренный:
+// при общем исходнике правка Vue меняла бы и эталон, и сверка её не видела.
+.card {
+  --card-padding: var(--spacing-08);
+  --card-background: var(--background-light-color);
+  --card-border: none;
+  --card-shadow: var(--shadow-02);
+
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-06);
+
+  padding: var(--card-padding);
+  border: var(--card-border);
+  border-radius: $radius-large;
+  background: var(--card-background);
+  box-shadow: var(--card-shadow);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-04);
+  }
+
+  &__title {
+    margin: 0;
+    @include typography(h-5);
+  }
+
+  &__body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-05);
+  }
+
+  &__footer {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-04);
+    padding-top: var(--spacing-04);
+    border-top: 1px solid var(--divider-default-color);
+  }
+
+  &[variant="outlined"] {
+    --card-border: 1px solid var(--secondary-border-color);
+    --card-shadow: none;
+  }
+  &[variant="flat"] {
+    --card-background: transparent;
+    --card-shadow: none;
+  }
+
+  &[padding="none"] {
+    --card-padding: 0;
+  }
+  &[padding="compact"] {
+    --card-padding: var(--spacing-05);
+  }
+}

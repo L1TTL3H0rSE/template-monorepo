@@ -3,6 +3,8 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { acceptedChecks, checkKey, readAccepted } from "../accepted.mts";
+import { prepareAcceptance, rowCheck } from "../cli/acceptance.mts";
 import { prepareReviewDecision, readDecisions } from "../cli/decisions.mts";
 import { readReview, recentReports } from "../cli/read-review.mts";
 import { workspace } from "../cli/workspace.mts";
@@ -10,19 +12,15 @@ import { sourceFile } from "../resources.mts";
 import { sha256, workspaceProvenance } from "../snapshot.mts";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/u);
+const change = { input: z.unknown(), expected: digest.optional() };
 const command = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("list") }).strict(),
   z.object({ operation: z.literal("open"), report: digest }).strict(),
   z
     .object({ operation: z.literal("images"), report: digest, key: digest })
     .strict(),
-  z
-    .object({
-      operation: z.literal("decision"),
-      input: z.unknown(),
-      expected: digest.optional(),
-    })
-    .strict(),
+  z.object({ operation: z.literal("decision"), ...change }).strict(),
+  z.object({ operation: z.literal("acceptance"), ...change }).strict(),
 ]);
 
 export function reviewOperation(root: string, id: string, value: unknown) {
@@ -32,9 +30,11 @@ export function reviewOperation(root: string, id: string, value: unknown) {
   if (args.operation === "list") {
     return { reports: recentReports(selected.root, selected.id) };
   }
-  if (args.operation === "decision") {
-    const decision = prepareReviewDecision(selected, args.input);
-    return args.expected ? decision.save(args.expected) : decision.result;
+  if (args.operation === "decision" || args.operation === "acceptance") {
+    const prepare =
+      args.operation === "decision" ? prepareReviewDecision : prepareAcceptance;
+    const { save, result } = prepare(selected, args.input);
+    return args.expected ? save(args.expected) : result;
   }
   const data = readReview(root, id, args.report);
   if (args.operation === "images") {
@@ -69,6 +69,7 @@ export function reviewOperation(root: string, id: string, value: unknown) {
     return { images };
   }
   const records = readDecisions(selected.directory);
+  const accepted = acceptedChecks(readAccepted(selected.directory));
   return {
     revision: data.revision,
     intent: data.intent,
@@ -80,8 +81,8 @@ export function reviewOperation(root: string, id: string, value: unknown) {
       ...(data.migrationIssues ?? []),
       ...(data.missingBaseline ? [data.missingBaseline] : []),
     ],
-    rows: data.rows.map(
-      ({
+    rows: data.rows.map((row) => {
+      const {
         entry,
         key,
         status,
@@ -92,7 +93,10 @@ export function reviewOperation(root: string, id: string, value: unknown) {
         decision,
         vue,
         html,
-      }) => ({
+      } = row;
+      const check = rowCheck(row);
+      const base = accepted.get(checkKey(check));
+      return {
         key,
         frame: entry.id,
         title: entry.title,
@@ -105,6 +109,19 @@ export function reviewOperation(root: string, id: string, value: unknown) {
         scenario: selection.scenario,
         changes: (differences?.comparison?.changes ?? []).slice(0, 8),
         decision: records[key] ?? decision,
+        check,
+        // Справочник не закрепляется, ждать его принятия не нужно.
+        accepted:
+          row.coverage.purpose === "documentation"
+            ? undefined
+            : base
+              ? {
+                  revision: base.approval.revision,
+                  owner: base.approval.owner,
+                  date: base.approval.date,
+                  previous: base.previous,
+                }
+              : null,
         failures: [vue, html].flatMap((capture) => [
           ...(capture?.violations ?? []).map((v) => v.rule),
           ...(capture?.errors ?? []),
@@ -112,8 +129,8 @@ export function reviewOperation(root: string, id: string, value: unknown) {
             ? ["Не пройден сценарий " + capture.scenario.id]
             : []),
         ]),
-      }),
-    ),
+      };
+    }),
   };
 }
 export type LocalReview = Extract<

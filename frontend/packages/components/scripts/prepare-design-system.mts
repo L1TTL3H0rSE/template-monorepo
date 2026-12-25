@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +24,27 @@ const id = componentId;
 const assets = new URL("./design-system/", import.meta.url);
 const compileStylesheet = (file: string) =>
   compile(fileURLToPath(new URL(file, assets)), { loadPaths }).css;
+// Черновой образец берёт вид из SFC, поэтому расхождение с Vue на нём не видно.
+// Согласованному примитиву нужен собственный файл в design-system/primitives.
+function componentStyles(file: string) {
+  const { descriptor, errors } = parse(
+    readFileSync(new URL(file, source), "utf8"),
+    { filename: file },
+  );
+  assert.equal(errors.length, 0, `${file}: ${errors.join("\n")}`);
+  return descriptor.styles.map((style) => {
+    assert.ok(
+      !style.scoped &&
+        !style.module &&
+        !style.src &&
+        (!style.lang || ["css", "scss"].includes(style.lang)),
+      `${file}: HTML-каталог поддерживает встроенные глобальные блоки CSS и SCSS.`,
+    );
+    return style.lang === "scss"
+      ? compileString('@use "api" as *;\n' + style.content, { loadPaths }).css
+      : style.content.trim();
+  });
+}
 const styles = ["/* " + banner + " */", compileStylesheet("tokens.scss")];
 const catalog = [];
 const sections = [];
@@ -76,26 +97,12 @@ for (const {
   if (diagnostics?.length) {
     throw new Error(diagnostics.join("\n"));
   }
-  const file = name + ".vue";
-  const url = new URL(file, source);
-  const { descriptor, errors } = parse(readFileSync(url, "utf8"), {
-    filename: file,
-  });
-  assert.equal(errors.length, 0, `${file}: ${errors.join("\n")}`);
-  for (const style of descriptor.styles) {
-    assert.ok(
-      !style.scoped &&
-        !style.module &&
-        !style.src &&
-        (!style.lang || ["css", "scss"].includes(style.lang)),
-      `${file}: HTML-каталог поддерживает встроенные глобальные блоки CSS и SCSS.`,
-    );
-    styles.push(
-      style.lang === "scss"
-        ? compileString('@use "api" as *;\n' + style.content, { loadPaths }).css
-        : style.content.trim(),
-    );
-  }
+  const reference = `primitives/${id(name)}.scss`;
+  styles.push(
+    ...(existsSync(new URL(reference, assets))
+      ? [compileStylesheet(reference)]
+      : componentStyles(name + ".vue")),
+  );
 
   const { slots: _slots, example: _example, ...metadata } = contract ?? {};
   const sampleUrl = new URL(scenarios.file, project);

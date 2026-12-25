@@ -16,8 +16,15 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { workspace } from "./workspace.mts";
+import {
+  acceptedRevisions,
+  acceptedStates,
+  readAccepted,
+  restoreRevision,
+} from "../accepted.mts";
 import { displayHtml } from "../appearance-html.mts";
 import { boardDocument } from "../appearance.ts";
+import { acceptedResource } from "../catalog/acceptedStates.ts";
 import { catalogView } from "../catalogModel.ts";
 import { readDecision } from "../decision.mts";
 import {
@@ -39,7 +46,8 @@ export function exportDesign(
   listOnly = false,
 ) {
   const root = realpathSync(frontend);
-  const { project, directory, id } = workspace(root);
+  const selected = workspace(root);
+  const { project, directory, id } = selected;
   const manifest: DesignPublication = JSON.parse(
     readFileSync(join(project, "publish.json"), "utf8"),
   );
@@ -210,6 +218,7 @@ export function exportDesign(
     join(output, "rev"),
     join(output, "latest"),
     join(output, "__design_project.json"),
+    join(output, acceptedResource),
     join(output, "latest", "__design_project.json"),
   ]) {
     if (existsSync(path) && realpathSync(path) !== path) {
@@ -266,7 +275,17 @@ export function exportDesign(
           );
         }
         snapshotBundle(root, id, next, catalog, published, provenance);
-        return publishRevision(staging, next, output);
+        const accepted = readAccepted(directory);
+        return publishRevision(staging, next, output, {
+          index: JSON.stringify(acceptedStates(accepted)),
+          restore(archive) {
+            for (const revision of acceptedRevisions(accepted)) {
+              if (!restoreRevision(selected, revision, archive)) {
+                throw new Error("Нет архива принятой ревизии " + revision);
+              }
+            }
+          },
+        });
       } finally {
         release();
       }

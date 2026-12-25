@@ -311,3 +311,44 @@
 - **Источники:** `frontend/packages/design-catalog/src/catalog/CatalogTask.vue`,
   `frontend/packages/design-catalog/test/task-handoff-browser.test.mts`.
 - **Проверено:** 2026-12-25.
+
+### MEM-027 — `position: fixed` внутри `Modal` отсчитывается от окна диалога
+
+- **Область:** `frontend/packages/components/src/components/Modal.vue`,
+  `frontend/applications/web/app/components`
+- **Факт:** у `.modal__window` стоит `contain: paint`, иначе граница отрисовки
+  расходится с HTML-диалогом. Это свойство делает окно опорой для
+  `position: fixed` и обрезает потомков. Панель инспектора, перенесённая
+  в диалог ради фокуса, так закрыла кнопки «Отмена» и «Создать» на 390 px.
+  Плавающий элемент внутри диалога выводите в верхний слой через
+  `popover="manual"`. Перенос узла в DOM закрывает popover, после
+  `Teleport` нужен повторный `showPopover()`.
+- **Источники:** `frontend/applications/web/app/components/DesignInspector.client.vue`,
+  `scripts/e2e/browser.mts` (`smokeDesignInspector`).
+- **Проверено:** 2026-12-25.
+
+### MEM-028 — анализатор типов берёт версию Vue из родительского каталога
+
+- **Область:** `frontend/tsconfig.base.json`
+- **Факт:** `@vue/language-core` ищет `node_modules/vue` вверх от каталога
+  базового tsconfig. В `frontend/node_modules` Vue нет, поэтому поиск выходит
+  за пределы репозитория. В клоне внутри домашней папки нашлась Vue 3.2.36
+  из `~/node_modules`. Порядок свойств в `catalog.json` стал другим, типы
+  проверялись по правилам старой версии. Версия закреплена
+  в `vueCompilerOptions.target`. При переходе на новую минорную версию Vue
+  обновите это значение.
+- **Источники:** `frontend/tsconfig.base.json`,
+  `frontend/packages/design-catalog/src/component-contracts.mts`.
+- **Проверено:** 2026-12-25.
+
+### MEM-029 — хеш ревизии витрины меняется с каждым коммитом
+
+- **Область:** `frontend/packages/design-catalog`
+- **Факт:** в `__design_snapshot.json` записан Git-коммит, а сам файл входит
+  в хеш ревизии. Экспорт одинаковых исходников до и после коммита даёт разные
+  `rev/<sha256>`. Поэтому принятая ревизия почти никогда не равна `latest`,
+  и сравнивать идентификаторы бесполезно. Неизменность макета проверяйте
+  по ресурсам и снимкам через `design:accept check`.
+- **Источники:** `frontend/packages/design-catalog/src/snapshot.mts`
+  (`snapshotBundle`), `frontend/packages/design-catalog/src/cli/acceptance.mts`.
+- **Проверено:** 2026-12-25.

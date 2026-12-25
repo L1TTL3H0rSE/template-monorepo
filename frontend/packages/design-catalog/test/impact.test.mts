@@ -96,6 +96,29 @@ test("граф объясняет зависимость двух приложе
     [component, second.wrapper, second.screen],
   ]);
 
+  const system = "opendesign/design-system/";
+  const reference =
+    "packages/controls/scripts/design-system/primitives/button.scss";
+  write(system + "tokens.css", ".button {}");
+  write(
+    system + "frames/button.html",
+    '<link rel="stylesheet" href="../tokens.css">',
+  );
+  const page = "applications/first/" + system + "tokens.css";
+  write(page, ".button {}");
+  write(
+    first.prototype + "theme.css",
+    `@import "../../design-system/tokens.css"; @import "./fonts.css";`,
+  );
+  // Без собственных стилей HTML повторяет Vue, поэтому проверять надо обе стороны.
+  assert.deepEqual(find("first", [component])[0]?.linked, [component]);
+  write(reference, ".button {}");
+  assert.deepEqual(find("first", [component])[0]?.linked, []);
+  const [referenceResult] = find("first", [reference]);
+  assert.deepEqual(referenceResult?.linked, [reference]);
+  assert.deepEqual(referenceResult?.paths, []);
+  assert.equal(referenceResult?.expanded, undefined);
+
   const font = first.prototype + "fixture.woff2";
   const [fontResult] = find("first", [font]);
   assert.deepEqual(fontResult?.linked, [font]);

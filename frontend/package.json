@@ -37,6 +37,7 @@
     "design:figma": "node packages/design-catalog/src/cli/figma.mts",
     "design:review": "node packages/design-catalog/src/cli/review.mts",
     "design:decide": "node packages/design-catalog/src/cli/decide.mts",
+    "design:accept": "node packages/design-catalog/src/cli/accept.mts",
     "design:import": "node packages/design-catalog/src/cli/import.mts",
     "app:new": "node scripts/project.mts app:new",
     "check": "node scripts/project.mts check",

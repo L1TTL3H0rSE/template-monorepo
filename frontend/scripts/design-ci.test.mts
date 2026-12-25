@@ -3,7 +3,7 @@ import { globSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 
-import { checkSuite, reviewArgs } from "./design-ci.mts";
+import { checkSuite, reviewArgs, reviewCommands } from "./design-ci.mts";
 
 test("обязательный прогон отклоняет удалённые, пропущенные и неполные браузерные тесты", () => {
   const files = globSync("*-browser.test.mts", {
@@ -71,4 +71,15 @@ test("review сохраняет имена файлов и расширяет о
   ]) {
     assert.deepEqual(reviewArgs("shop", paths), ["--app", "shop", "--strict"]);
   }
+});
+
+test("CI сверяет текущую пару и отдельно принятые макеты в той же области", () => {
+  const changed = "--changed=applications/shop/screens/Card.vue";
+  assert.deepEqual(
+    reviewCommands("shop", ["applications/shop/screens/Card.vue"]),
+    [
+      ["review.mts", "--app", "shop", "--strict", changed],
+      ["accept.mts", "check", "--app", "shop", changed],
+    ],
+  );
 });

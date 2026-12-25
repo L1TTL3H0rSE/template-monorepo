@@ -120,6 +120,26 @@ export function canDecide(
 }
 type Action = keyof typeof actions;
 
+export function reviewRows(
+  report: ReturnType<typeof readReview>,
+  input: { frame?: string; group?: string; device?: string; all?: boolean },
+) {
+  const keys = report.groups?.find((g) => g.id === input.group)?.keys;
+  const rows = report.rows.filter(
+    (row) =>
+      (input.all ||
+        (input.frame
+          ? input.frame === row.entry.id
+          : keys?.includes(row.key))) &&
+      (!input.device ||
+        input.device === row.viewport.width + "x" + row.viewport.height),
+  );
+  if (!rows.length) {
+    throw new Error("В отчёте нет такого кадра, размера или группы.");
+  }
+  return rows;
+}
+
 export function prepareReviewDecision(selected: Workspace, request: unknown) {
   const input = reviewChoice.parse(request);
   const { root, id, directory } = selected;
@@ -135,18 +155,7 @@ export function prepareReviewDecision(selected: Workspace, request: unknown) {
       "Исходники изменились. Обновите экспорт и отчёт перед решением.",
     );
   }
-  const group = report.groups?.find((g) => g.id === input.group);
-  const rows = report.rows.filter(
-    (row) =>
-      (input.frame
-        ? input.frame === row.entry.id
-        : group?.keys.includes(row.key)) &&
-      (!input.device ||
-        input.device === row.viewport.width + "x" + row.viewport.height),
-  );
-  if (!rows.length) {
-    throw new Error("В отчёте нет такого кадра, размера или группы.");
-  }
+  const rows = reviewRows(report, input);
   if (
     input.decision !== "repair" &&
     (report.removed.length ||
@@ -163,7 +172,7 @@ export function prepareReviewDecision(selected: Workspace, request: unknown) {
         row,
         input.decision,
         report.intent === "repair" || report.intent === "adopt",
-        !!group,
+        !!input.group,
       ),
   );
   if (blocked.length) {

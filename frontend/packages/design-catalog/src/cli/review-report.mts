@@ -42,6 +42,14 @@ export interface ReviewRow {
     Record<"comparison" | "design" | "implementation", Diagnostic>
   >;
   viewport: Viewport;
+  // null — макет ещё не принят, без поля — принимать нечего.
+  accepted?: {
+    revision: string;
+    date: string;
+    owner: string;
+    reason: string;
+    previous?: string;
+  } | null;
   decision?: {
     owner: string;
     result: string;
@@ -117,6 +125,7 @@ function panel(row: ReviewRow) {
     " · " +
     (entry.figma?.length ?? 0) +
     " привязок Figma</p>" +
+    acceptance(row) +
     verification(row.verdict) +
     diagnostics(row) +
     (row.vue?.scenario
@@ -195,6 +204,25 @@ function panel(row: ReviewRow) {
     "</code><pre>" +
     escape(evidence) +
     "</pre></details></article>"
+  );
+}
+function acceptance({ accepted }: ReviewRow) {
+  if (accepted === undefined) {
+    return "";
+  }
+  return (
+    "<p>" +
+    (accepted
+      ? escape(
+          [
+            "Принятый макет — " + accepted.revision.slice(0, 12),
+            accepted.date,
+            accepted.owner,
+            accepted.reason,
+          ].join(" · "),
+        )
+      : "Макет ожидает принятия") +
+    "</p>"
   );
 }
 function diagnostics(row: ReviewRow) {

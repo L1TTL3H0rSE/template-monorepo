@@ -5,12 +5,15 @@ import { fileURLToPath } from "node:url";
 import vue from "@vitejs/plugin-vue";
 import { defaultClientConditions, type UserConfig } from "vite";
 
+import { acceptedStates, readAccepted } from "./accepted.mts";
 import { designAuditHandler } from "./accessibility-dev.mts";
 import type { appContracts } from "./app-contracts.mts";
 import { appContractResource } from "./appContractRequest.ts";
 import { displayHtml } from "./appearance-html.mts";
 import { auditResource } from "./auditRequest.ts";
+import { acceptedResource } from "./catalog/acceptedStates.ts";
 import { catalogStates } from "./catalog/states.ts";
+import { workspace } from "./cli/workspace.mts";
 import type { devFrames } from "./dev-frames.mts";
 import { liveInspectionHandler } from "./live-dev.mts";
 import { liveResource } from "./liveProtocol.ts";
@@ -20,7 +23,7 @@ import {
   playgroundDraftResource,
 } from "./playgroundDraft.mts";
 import { sourceFile } from "./resources.mts";
-import { worktreeId } from "./snapshot.mts";
+import { isDecision, worktreeId } from "./snapshot.mts";
 import type { Viewports } from "./viewports.ts";
 
 type Asset = { fileName: string; source: string };
@@ -230,6 +233,25 @@ export function catalogVite(config: CatalogBuild): UserConfig {
             },
           );
           server.middlewares.use(
+            server.config.base + acceptedResource,
+            (_req, res) => {
+              const { directory } = workspace(
+                config.workspace,
+                config.projectId,
+              );
+              res.setHeader("Content-Type", "application/json; charset=utf-8");
+              try {
+                res.end(
+                  JSON.stringify(acceptedStates(readAccepted(directory), true)),
+                );
+              } catch (error) {
+                server.config.logger.error(String(error));
+                res.statusCode = 500;
+                res.end("[]");
+              }
+            },
+          );
+          server.middlewares.use(
             server.config.base + auditResource,
             designAuditHandler(
               server.config.base,
@@ -319,6 +341,10 @@ export function catalogVite(config: CatalogBuild): UserConfig {
               file.endsWith(".tmp") ||
               !["add", "change", "unlink"].includes(event)
             ) {
+              return;
+            }
+            if (isDecision(file)) {
+              server.ws.send({ type: "custom", event: "design:decided" });
               return;
             }
             pending = undefined;

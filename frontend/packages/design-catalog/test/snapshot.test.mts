@@ -105,7 +105,9 @@ test("публикация хранит свой сценарий отдельн
   assert.equal(archived().replayAvailable, false);
   assert.equal(archived().states[0]?.item.scenarios, undefined);
   writeFileSync(join(dir, "index.html"), "new");
-  assert.throws(archived, /Содержимое ревизии изменено/u);
+  assert.throws(archived, /Содержимое ревизии изменено: \w+\nindex\.html$/u);
+  unlinkSync(join(dir, "index.html"));
+  assert.throws(archived, /\nindex\.html \(отсутствует\)$/u);
 });
 
 test("сбой на любой записи указателя оставляет рабочую ссылку и допускает повтор", (t) => {

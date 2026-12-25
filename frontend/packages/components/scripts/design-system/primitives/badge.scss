@@ -1,0 +1,59 @@
+@use "sass:map";
+@use "api" as *;
+
+// Согласованный вид для HTML. Повтор стилей Badge.vue намеренный:
+// при общем исходнике правка Vue меняла бы и эталон, и сверка её не видела.
+$badge-tones: (
+  "neutral": (
+    "color": --secondary-main-color,
+    "background": --secondary-light-color,
+  ),
+  "primary": (
+    "color": --primary-main-color,
+    "background": --primary-light-color,
+  ),
+  "success": (
+    "color": --success-emphasis-color,
+    "background": --background-primary-color,
+  ),
+  "warning": (
+    "color": --warning-emphasis-color,
+    "background": --background-primary-color,
+  ),
+  "error": (
+    "color": --error-emphasis-color,
+    "background": --background-primary-color,
+  ),
+  "info": (
+    "color": --info-emphasis-color,
+    "background": --background-secondary-color,
+  ),
+);
+
+.badge {
+  --badge-color: var(--secondary-main-color);
+  --badge-background: var(--secondary-light-color);
+  --badge-text: var(--text-light-color);
+
+  display: inline-flex;
+  align-items: center;
+  padding: var(--spacing-01) var(--spacing-04);
+  border-radius: $radius-small;
+  color: var(--badge-text);
+  background: var(--badge-color);
+  white-space: nowrap;
+  @include typography(h-st-2);
+
+  @each $tone, $vars in $badge-tones {
+    &[tone="#{$tone}"] {
+      --badge-color: var(#{map.get($vars, "color")});
+      --badge-background: var(#{map.get($vars, "background")});
+    }
+  }
+
+  // subtle — приглушённый вариант: фон вместо заливки, цвет текста акцентный.
+  &[subtle] {
+    --badge-text: var(--badge-color);
+    background: var(--badge-background);
+  }
+}

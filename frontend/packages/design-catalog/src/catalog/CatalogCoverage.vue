@@ -12,6 +12,7 @@ import {
   feedbackFrame,
   type FeedbackThread,
 } from "../feedback";
+import { acceptedFor, type AcceptedState } from "./acceptedStates";
 import { coverage } from "./coverage";
 import { feedbackLink, statusNames } from "./feedbackLink";
 import {
@@ -31,6 +32,7 @@ const props = defineProps<{
   checks: Record<string, string>;
   fixture?: string;
   current: string;
+  accepted?: AcceptedState[];
 }>();
 const emit = defineEmits<{ select: [state: CatalogState] }>();
 
@@ -77,6 +79,14 @@ const rows = computed(() =>
         context.viewport.height === props.viewport.height &&
         (context.fixture ?? row.fixture) === fixture,
     );
+    // Без журнала статус неизвестен. Старые публикации его не содержат.
+    const base =
+      props.accepted && row.html && row.purpose !== "documentation"
+        ? (acceptedFor(props.accepted, row.id, props.viewport, {
+            fixture,
+            initial: row.fixture,
+          }) ?? null)
+        : undefined;
     const recorded = results.filter(
       (r) => !r.stale && r.status !== "Инвентаризация",
     );
@@ -84,6 +94,7 @@ const rows = computed(() =>
       return [];
     }
     if (
+      (filter.value === "awaiting" && base !== null) ||
       (filter.value === "threads" &&
         !discussions.some((thread) => thread.status !== "resolved")) ||
       (filter.value === "outdated" && !results.some((r) => r.stale)) ||
@@ -108,7 +119,9 @@ const rows = computed(() =>
     ) {
       return [];
     }
-    return [{ state, row, fixture, check, results, discussions, diagnostics }];
+    return [
+      { state, row, fixture, check, results, discussions, diagnostics, base },
+    ];
   }),
 );
 
@@ -209,6 +222,7 @@ onMounted(async () => {
           <option value="design">Без HTML</option>
           <option value="vue">Без Vue</option>
           <option value="publication">Черновики</option>
+          <option v-if="accepted" value="awaiting">Ожидают принятия</option>
           <option v-if="dev" value="unnamed">Без именованных состояний</option>
           <option v-if="dev" value="stale">Устаревший контракт</option>
           <option value="axe">Ошибки доступности</option>
@@ -246,6 +260,7 @@ onMounted(async () => {
                 results,
                 discussions,
                 diagnostics,
+                base,
               } in rows"
               :key="row.id"
             >
@@ -262,6 +277,11 @@ onMounted(async () => {
                 }}<small v-if="row.snapshots"
                   >Снимков · {{ row.snapshots }}</small
                 >
+                <small v-if="base" :title="base.revision"
+                  >Принят {{ base.date }} ·
+                  {{ base.revision.slice(0, 10) }}</small
+                >
+                <small v-else-if="base === null">Ожидает принятия</small>
               </td>
               <td>{{ row.vue ? "Есть" : "Нет" }}</td>
               <td>{{ row.scenarios.join(", ") || "—" }}</td>

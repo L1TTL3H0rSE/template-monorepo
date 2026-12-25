@@ -17,6 +17,14 @@ import { readDecisions } from "./decisions.mts";
 import { changedFrames } from "./impact.mts";
 import { reviewResources } from "./review-assets.mts";
 import { workspace } from "./workspace.mts";
+import {
+  acceptedChecks,
+  checkKey,
+  conditionsOf,
+  readAccepted,
+  restoreRevision,
+  type Conditions,
+} from "../accepted.mts";
 import { auditFrame, analyzeDesignState } from "../accessibility.mts";
 import {
   assertSafeCapture,
@@ -64,15 +72,12 @@ const { values } = parseArgs({
     inventory: { type: "boolean" },
   },
 });
-const {
-  id: app,
-  root,
-  directory,
-} = workspace(
+const project = workspace(
   fileURLToPath(new URL("../../../../", import.meta.url)),
   values.app,
   false,
 );
+const { id: app, root, directory } = project;
 const site = join(root, "dist", "design", app);
 const latest =
   values.revision ??
@@ -94,6 +99,7 @@ if (values.previous && !/^[a-f0-9]{64}$/u.test(values.previous)) {
   throw new Error("Недопустимая базовая ревизия");
 }
 function loadArchive(revision: string) {
+  restoreRevision(project, revision);
   const archive = archivedCatalog(root, app, revision);
   const resources = reviewResources(archive.files, (path) =>
     readFileSync(sourceFile(archive.dir, path)),
@@ -105,7 +111,7 @@ const profile = selectProfile(current.viewports, values.profile);
 values.fixture ??= profile?.fixture;
 type Archive = typeof current;
 const missingBaseline =
-  values.previous && !existsSync(join(site, "rev", values.previous))
+  values.previous && !restoreRevision(project, values.previous)
     ? values.previous
     : undefined;
 const previous =
@@ -216,6 +222,7 @@ if (realpathSync(reviews) !== reviews) {
 const hash = (data: string | Buffer) =>
   createHash("sha256").update(data).digest("hex");
 const decisions = readDecisions(directory);
+const accepted = acceptedChecks(readAccepted(directory));
 const rows: ReviewRow[] = [];
 const origin = "https://review.invalid";
 function selection(version: Archive) {
@@ -248,6 +255,13 @@ if (currentSelection.unavailable) {
     current.legacy || !current.replayAvailable
       ? "Для этой ревизии не сохранён архив сценариев. Локальные шаги не подставляются."
       : "В этой ревизии нет выбранного сценария или шага.",
+  );
+}
+if (pinned && previous && oldSelection?.unavailable) {
+  throw new Error(
+    previous.legacy || !previous.replayAvailable
+      ? "Для базовой ревизии не сохранён архив сценариев. Текущие шаги не подставляются."
+      : "В базовой ревизии нет выбранного сценария или шага.",
   );
 }
 if (flow && values.fixture && flow.fixture !== values.fixture) {
@@ -543,21 +557,40 @@ try {
         inventory: !browser,
       });
       const status = verdict.status;
+      const conditions = {
+        profile: profile?.id,
+        fixture: selectedFixture,
+        scenario: values.scenario,
+        htmlFrame,
+        through: values.through,
+        variant: values.variant,
+        area: values.area,
+        full: values.full,
+      };
+      const base = accepted.get(
+        checkKey({
+          ...conditionsOf(conditions as Conditions),
+          frame: id,
+          device: viewport.width + "x" + viewport.height,
+        }),
+      );
       rows.push({
         key,
         href,
         entry,
         coverage: metadata.get(id)!,
-        selection: {
-          profile: profile?.id,
-          fixture: selectedFixture,
-          scenario: values.scenario,
-          htmlFrame,
-          through: values.through,
-          variant: values.variant,
-          area: values.area,
-          full: values.full,
-        },
+        selection: conditions,
+        accepted: base
+          ? {
+              revision: base.approval.revision,
+              date: base.approval.date,
+              owner: base.approval.owner,
+              reason: base.approval.reason,
+              previous: base.previous,
+            }
+          : metadata.get(id)!.purpose === "documentation"
+            ? undefined
+            : null,
         viewport,
         status,
         verdict,
@@ -590,7 +623,9 @@ try {
 }
 if (
   (values.strict || pinned) &&
-  (removed.length || migrationIssues.length || missingBaseline)
+  // Судьбу состояний вне выбранных кадров проверяет полный прогон.
+  ((!values.frame && (removed.length || migrationIssues.length)) ||
+    missingBaseline)
 ) {
   process.exitCode = 1;
 }
@@ -634,6 +669,7 @@ console.log(
       checks: rows.length,
       verified: rows.filter((r) => r.verdict.verified).length,
       pending: rows.filter((r) => r.verdict.strictFailure).length,
+      awaiting: rows.filter((r) => r.accepted === null).length,
       removed,
       retired,
       migrationIssues,

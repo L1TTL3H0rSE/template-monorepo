@@ -100,11 +100,15 @@ function main() {
   report(changed, totals, options);
 
   if (options.dryRun) {
-    console.log("\n--dry-run: дерево не изменено. При обычном запуске docs/proposals/ удаляется.");
+    console.log(
+      "\n--dry-run: дерево не изменено. При обычном запуске удаляются " +
+        "docs/proposals/ и принятые макеты приложений (design/accepted*).",
+    );
     return;
   }
 
   removeProposals();
+  removeAcceptedDesigns();
   splitProjectMemory();
   writeAdoptionTable(adoption);
   updateMetadata(metadata, target);
@@ -386,6 +390,27 @@ function removeProposals() {
   );
 
   console.log(`предложения: ${PROPOSALS_DIR}/ удалён, строка индекса убрана`);
+}
+
+/**
+ * Удаляет принятые макеты шаблона.
+ *
+ * Их согласовала команда шаблона, а в архивах остались его прежние названия.
+ * После замены идентичности такая база расходилась бы с каждым экраном.
+ * Проект начинает со статуса «Ожидает принятия» — см. ADR-0013.
+ */
+function removeAcceptedDesigns() {
+  for (const group of ["frontend/applications", "frontend/packages"]) {
+    if (!existsSync(join(ROOT, group))) continue;
+    for (const name of readdirSync(join(ROOT, group))) {
+      for (const entry of ["accepted.json", "accepted"]) {
+        const path = [group, name, "design", entry].join("/");
+        if (!existsSync(join(ROOT, path))) continue;
+        rmSync(join(ROOT, path), { recursive: true });
+        console.log(`принятые макеты: ${path} удалён`);
+      }
+    }
+  }
 }
 
 /**

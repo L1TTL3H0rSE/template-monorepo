@@ -15,7 +15,7 @@
 // записи, плюс файлы-маркеры, по которым видно, что записи не было.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -105,6 +105,11 @@ test("инициализация сохраняет рецепты провер�
   }
   writeFileSync(join(root, "docs/proposals/idea.md"), "Предложение");
   writeFileSync(join(root, "docs/README.md"), "| [`proposals/`](proposals/) | Идеи, зафиксированные, но ещё не принятые |\n");
+  const design = join(root, "frontend/applications/web/design");
+  mkdirSync(join(design, "accepted"), { recursive: true });
+  writeFileSync(join(design, "accepted.json"), "[]");
+  writeFileSync(join(design, "accepted", "0.br"), "");
+  writeFileSync(join(design, "catalog.ts"), "");
   const result = initialize(root);
   assert.equal(result.status, 0, result.stderr);
   assert.match(readFileSync(join(root, "backend/.golangci.yml"), "utf8"), /example\.com\/acme\/gotemplate/);
@@ -113,6 +118,7 @@ test("инициализация сохраняет рецепты провер�
     assert.equal(readFileSync(join(root, "scripts", `example.${extension}`), "utf8"), "// @acme/web\n");
   }
   assert.ok(!existsSync(join(root, "docs/proposals")));
+  assert.deepEqual(readdirSync(design), ["catalog.ts"], "проект получил принятые макеты шаблона");
   assert.match(readFileSync(join(root, "docs/decisions/ADOPTION.md"), "utf8"), /pending/);
   writeFileSync(join(root, "backend/.golangci.yml"), `pkg: ${SOURCE_IDENTITY.goModulePrefix}/gotemplate\n`);
   const residue = spawnSync(process.execPath, [join(root, "scripts/check-template-residue.mts")], { encoding: "utf8" });

@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { acceptedResource } from "./catalog/acceptedStates.ts";
 import { fileHashes, revisionId } from "./snapshot.mts";
 
 const home = `<!doctype html><html lang="ru"><meta charset="utf-8"><title>Витрина интерфейсов</title>
@@ -73,6 +74,8 @@ export function publishRevision(
   staging: string,
   bundle: string,
   output: string,
+  // Принятые ревизии раскладываются до составления списка версий.
+  accepted?: { index: string; restore: (archive: string) => void },
 ) {
   const revision = revisionId(fileHashes(bundle));
   const initial = !existsSync(join(output, "rev"));
@@ -88,6 +91,7 @@ export function publishRevision(
   ) {
     throw new Error("Повреждён существующий архив " + revision);
   }
+  accepted?.restore(archive);
   mkdirSync(join(root, "latest"), { recursive: true });
   const revisions = readdirSync(archive, { withFileTypes: true })
     .filter((d) => d.isDirectory() && /^[a-f0-9]{64}$/u.test(d.name))
@@ -100,6 +104,7 @@ export function publishRevision(
     ["latest/index.html", latest],
     ["__design_project.json", identity],
     ["latest/__design_project.json", identity],
+    ...(accepted ? [[acceptedResource, accepted.index] as const] : []),
     [
       "revisions.json",
       JSON.stringify({ latest: revision, revisions }, null, 2) + "\n",

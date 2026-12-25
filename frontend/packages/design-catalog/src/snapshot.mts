@@ -43,6 +43,14 @@ export function sha256(data: string | Buffer) {
   return createHash("sha256").update(data).digest("hex");
 }
 
+// Решения относятся к готовой ревизии. Их запись не делает её устаревшей
+// и не меняет страницу, на которой решение приняли.
+export function isDecision(file: string) {
+  return /[\\/]design[\\/](?:(?:reviews|accepted)\.json$|accepted(?:[\\/]|$))/u.test(
+    file,
+  );
+}
+
 export function worktreeId(root: string, app: string) {
   return sha256(JSON.stringify([realpathSync(root), app]));
 }
@@ -85,7 +93,7 @@ export function workspaceProvenance(
         .split("/")
         .some((part) => part.startsWith(".") || part === "node_modules") ||
       file.endsWith(".tmp") ||
-      file.endsWith("/design/reviews.json")
+      isDecision(file)
     ) {
       continue;
     }
@@ -347,7 +355,7 @@ export function snapshotBundle(
   });
 }
 
-function replayDirectory(root: string, app: string) {
+export function replayDirectory(root: string, app: string) {
   return join(root, "dist", "design-replay", app);
 }
 function attachScenarios(sections: CatalogSection[], scenarios: Scenarios) {
@@ -361,6 +369,25 @@ function attachScenarios(sections: CatalogSection[], scenarios: Scenarios) {
   }
   validateCatalogLinks(sections);
 }
+// Опись тоже могла пострадать, поэтому она только уточняет причину отказа.
+function damagedFiles(dir: string, app: string, files: Record<string, string>) {
+  try {
+    const text = readFileSync(sourceFile(dir, snapshotFile), "utf8");
+    const expected = parseSnapshot(JSON.parse(text), app).files;
+    return [...new Set([...Object.keys(expected), ...Object.keys(files)])]
+      .filter((path) => path !== snapshotFile && expected[path] !== files[path])
+      .sort()
+      .map((path) =>
+        !files[path]
+          ? path + " (отсутствует)"
+          : !expected[path]
+            ? path + " (лишний)"
+            : path,
+      );
+  } catch {
+    return [];
+  }
+}
 export function archivedCatalog(root: string, app: string, revision: string) {
   if (!hash.safeParse(revision).success) {
     throw new Error("Недопустимая ревизия");
@@ -371,7 +398,11 @@ export function archivedCatalog(root: string, app: string, revision: string) {
   }
   const files = fileHashes(dir);
   if (revisionId(files) !== revision) {
-    throw new Error("Содержимое ревизии изменено: " + revision);
+    throw new Error(
+      ["Содержимое ревизии изменено: " + revision]
+        .concat(damagedFiles(dir, app, files))
+        .join("\n"),
+    );
   }
   if (!Object.hasOwn(files, snapshotFile)) {
     const source = readFileSync(

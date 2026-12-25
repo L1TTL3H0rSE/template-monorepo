@@ -79,7 +79,7 @@ export function styleTokenViolations(
     [
       "applications/" + app + "/{app,screens,design}/**/*.{vue,scss,css}",
       library + "/{src,design}/**/*.{vue,scss,css}",
-      library + "/scripts/design-system/*.scss",
+      library + "/scripts/design-system/**/*.scss",
     ],
     { cwd: root },
   );

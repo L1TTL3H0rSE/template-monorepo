@@ -16,6 +16,7 @@ const reports = join(root, "dist/design/_checks");
 
 // Обнаружение новых файлов не должно скрывать удаление обязательного сценария.
 const required = {
+  "accepted-browser.test.mts": 1,
   "artifact-preview-browser.test.mts": 1,
   "board-browser.test.mts": 2,
   "capture-browser.test.mts": 3,
@@ -181,6 +182,16 @@ export function reviewArgs(app: string, files: string[]) {
   ];
 }
 
+// Обычная сверка сравнивает текущие стороны и пропускает их общий сдвиг.
+// Его ловит вторая команда, у неё своя база для каждого принятого состояния.
+export function reviewCommands(app: string, files: string[]) {
+  const args = reviewArgs(app, files);
+  return [
+    ["review.mts", ...args],
+    ["accept.mts", "check", ...args.filter((arg) => arg !== "--strict")],
+  ];
+}
+
 async function main() {
   const [mode, base] = process.argv.slice(2);
   if ((mode !== "browser" && mode !== "review") || !base) {
@@ -214,17 +225,19 @@ async function main() {
     if (mode === "browser") {
       await browser(app, controller.signal);
     } else {
-      const child = spawn(
-        process.execPath,
-        [
-          join(engine, "src/cli/review.mts"),
-          ...reviewArgs(app, files ? reasons : []),
-        ],
-        { stdio: "inherit", signal: controller.signal },
-      );
-      const [code] = await once(child, "close");
-      if (code !== 0) {
-        process.exitCode = 1;
+      for (const [script, ...args] of reviewCommands(
+        app,
+        files ? reasons : [],
+      )) {
+        const child = spawn(
+          process.execPath,
+          [join(engine, "src/cli", script!), ...args],
+          { stdio: "inherit", signal: controller.signal },
+        );
+        const [code] = await once(child, "close");
+        if (code !== 0) {
+          process.exitCode = 1;
+        }
       }
     }
   }

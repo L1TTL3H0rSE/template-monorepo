@@ -38,18 +38,32 @@ const rows = computed(
       (r) => !selected.value || selected.value.keys.includes(r.key),
     ) ?? [],
 );
-const input = computed(() => ({
-  report: report.value,
-  decision: decision.value,
-  owner: owner.value,
-  reason: reason.value,
-  ...(group.value
-    ? { group: group.value }
-    : {
-        frame: row.value?.frame,
-        device: allSizes.value ? undefined : row.value?.device,
-      }),
-}));
+const base = computed(() => row.value?.accepted);
+// Макет принимают отдельно от решения о совпадении. Одно не заменяет другое.
+const acceptance = computed(() => ["pin", "restore"].includes(decision.value));
+const input = computed(() => {
+  const shared = { owner: owner.value, reason: reason.value };
+  const device = allSizes.value ? undefined : row.value?.device;
+  if (decision.value === "restore") {
+    return {
+      operation: "restore",
+      ...shared,
+      ...row.value?.check,
+      device,
+      full: undefined,
+    };
+  }
+  return {
+    ...(acceptance.value
+      ? { operation: "accept" }
+      : { decision: decision.value }),
+    ...shared,
+    report: report.value,
+    ...(group.value
+      ? { group: group.value }
+      : { frame: row.value?.frame, device }),
+  };
+});
 const changeNames: Record<string, string> = {
   unchanged: "без изменений",
   changed: "изменён",
@@ -86,7 +100,7 @@ function submit() {
   return run(async () => {
     const expected = preview.value?.expected;
     const result = await request<NonNullable<typeof preview.value>>({
-      operation: "decision",
+      operation: acceptance.value ? "acceptance" : "decision",
       input: input.value,
       expected,
     });
@@ -94,14 +108,18 @@ function submit() {
       preview.value = result;
       return;
     }
+    const accepted = acceptance.value;
     preview.value = undefined;
     const previous = frame.value;
     await read(report.value);
     frame.value = previous;
-    notice.value =
-      "Решение сохранено для " +
-      result.scope.length +
-      " проверок. Следующий прогон учтёт его при совпадении входных данных.";
+    notice.value = accepted
+      ? "Принятый макет обновлён. Проверок: " +
+        result.scope.length +
+        ". Добавьте журнал и архив ревизии в коммит."
+      : "Решение сохранено. Проверок: " +
+        result.scope.length +
+        ". Следующий прогон учтёт его при совпадении входных данных.";
   });
 }
 
@@ -150,8 +168,11 @@ watch(group, () => {
     frame.value = rows.value[0]?.key ?? "";
   }
 });
-watch(frame, () => {
+watch([frame, group], () => {
   images.value = [];
+  if (acceptance.value) {
+    decision.value = "accept";
+  }
 });
 </script>
 
@@ -188,7 +209,7 @@ watch(frame, () => {
         <template v-if="summary">
           <p>
             {{ summary.revision.slice(0, 12) }} · {{ summary.intent }} ·
-            {{ summary.rows.length }} проверок
+            Проверок: {{ summary.rows.length }}
           </p>
           <p v-if="summary.stale" role="status">
             Исходники изменились. Для решения обновите экспорт и отчёт.
@@ -226,6 +247,11 @@ watch(frame, () => {
             {{ changeNames[row.visual] }}
           </p>
           <p v-if="row.scenario">Сценарий {{ row.scenario }}</p>
+          <p v-if="base">
+            Принятый макет {{ base.revision.slice(0, 10) }} · {{ base.date }} ·
+            {{ base.owner }}
+          </p>
+          <p v-else-if="base === null">Макет ожидает принятия</p>
           <p v-if="row.failures.length">{{ row.failures.join(", ") }}</p>
           <ul v-if="row.changes.length">
             <li v-for="(change, index) of row.changes" :key="index">
@@ -251,6 +277,12 @@ watch(frame, () => {
                 <option value="accept">Принять совпадение</option>
                 <option value="repair">Вернуть на доработку</option>
                 <option value="exception">Зафиксировать исключение</option>
+                <option v-if="base !== undefined || group" value="pin">
+                  Принять версию макета
+                </option>
+                <option v-if="base?.previous && !group" value="restore">
+                  Вернуть прежний макет
+                </option>
               </select>
             </label>
             <label v-if="!group"
@@ -264,11 +296,17 @@ watch(frame, () => {
               >Обоснование
               <input v-model.trim="reason" required maxlength="1500"
             /></label>
+            <p v-if="decision === 'pin'">
+              Проверки будут сравнивать Vue с макетом ревизии
+              {{ summary.revision.slice(0, 10) }}, пока вы не примете другую.
+            </p>
+            <p v-else-if="decision === 'restore'">
+              Действующей снова станет ревизия
+              {{ base?.previous?.slice(0, 10) }}.
+            </p>
             <p>Автор и обоснование будут видны в следующих отчётах.</p>
             <div v-if="preview">
-              <strong
-                >Решение затронет {{ preview.scope.length }} проверок</strong
-              >
+              <strong>Затронуто проверок: {{ preview.scope.length }}</strong>
               <pre>{{ preview.diff || "Без изменений" }}</pre>
             </div>
             <button type="submit">

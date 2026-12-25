@@ -15,6 +15,12 @@ import { parseEnv } from "node:util";
 import { z } from "zod";
 
 import { anchor } from "./task-anchor.mts";
+import {
+  acceptedChecks,
+  checkKey,
+  readAccepted,
+  restoreRevision,
+} from "../accepted.mts";
 import { boardPaths, taskSource } from "../catalog/board.ts";
 import {
   catalogStates,
@@ -38,7 +44,7 @@ import {
   workspaceProvenance,
 } from "../snapshot.mts";
 import { designEditorFileUrl } from "../urls.ts";
-import { resolveSize } from "../viewports.ts";
+import { resolveSize, type Viewport } from "../viewports.ts";
 import { checkTask, type TaskCheck } from "./task-check.mts";
 
 const hash = z.string().regex(/^[a-f0-9]{64}$/u);
@@ -155,15 +161,41 @@ export function taskRevisions(root: string, id: string) {
   return result;
 }
 
-function referenceRevision(app: Workspace, input: TaskGoal, source: string) {
+function acceptedRevision(app: Workspace, input: TaskGoal, size: Viewport) {
+  const { frame, profile, fixture, variant, scenario, through } = input;
+  return acceptedChecks(readAccepted(app.directory)).get(
+    checkKey({
+      frame,
+      device: size.width + "x" + size.height,
+      profile,
+      fixture,
+      variant,
+      scenario,
+      through: through?.toString(),
+    }),
+  )?.approval.revision;
+}
+
+function referenceRevision(
+  app: Workspace,
+  input: TaskGoal,
+  source: string,
+  size: Viewport,
+) {
   const site = join(app.root, "dist/design", app.id);
-  const revision = input.revision ?? taskRevisions(app.root, app.id).latest;
+  // Исправление опирается на принятый макет, даже если вышла публикация новее.
+  const chosen =
+    input.revision ??
+    (input.direction === "repair"
+      ? acceptedRevision(app, input, size)
+      : undefined);
+  const revision = chosen ?? taskRevisions(app.root, app.id).latest;
   if (!revision) {
     return;
   }
   const path = "rev/" + revision + "/" + snapshotFile;
-  if (!existsSync(join(site, path))) {
-    if (input.revision) {
+  if (!restoreRevision(app, revision) || !existsSync(join(site, path))) {
+    if (chosen) {
       throw new Error(
         "Не найдена выбранная ревизия. Посмотрите доступные через design:task revisions.",
       );
@@ -175,7 +207,7 @@ function referenceRevision(app: Workspace, input: TaskGoal, source: string) {
   if (snapshotRevision(snapshot.files, text) !== revision) {
     throw new Error("Снимок источников не соответствует выбранной ревизии.");
   }
-  if (!input.revision && snapshot.provenance.source !== source) {
+  if (!chosen && snapshot.provenance.source !== source) {
     return;
   }
   if (
@@ -183,7 +215,7 @@ function referenceRevision(app: Workspace, input: TaskGoal, source: string) {
       (state) => frameKey(state) === input.frame,
     )
   ) {
-    if (input.revision) {
+    if (chosen) {
       throw new Error("Состояния нет в выбранной ревизии.");
     }
     return;
@@ -233,10 +265,16 @@ function prepare(
   const selection = anchor(app, state, input, files);
   validateCard(input, state, states, selection, files);
   const revision =
-    linked?.revision ?? referenceRevision(app, input, base.source);
-  if (input.direction === "adopt" && (!selection.vue || !revision)) {
+    linked?.revision ?? referenceRevision(app, input, base.source, viewport);
+  // Карточка доски уже указывает на текущий Vue. Во всех остальных случаях
+  // последняя публикация не означает, что её реализацию кто-то согласовал.
+  const explicit = !!linked || !!input.revision || !!input.board;
+  if (
+    input.direction === "adopt" &&
+    (!selection.vue || !revision || !explicit)
+  ) {
     throw new Error(
-      "Для переноса нужен Vue-фрейм в принятой версии. Сохраните её через design:export или выберите --revision из design:task revisions.",
+      "Для переноса нужен Vue-фрейм в явно выбранной версии. Сохраните её через design:export и передайте --revision из design:task revisions.",
     );
   }
   if (linked && input.revision && input.revision !== revision) {
