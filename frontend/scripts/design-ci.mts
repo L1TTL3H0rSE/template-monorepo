@@ -29,6 +29,7 @@ const required = {
   "playground-tabs-browser.test.mts": 1,
   "profiles-browser.test.mts": 2,
   "run-scenario-browser.test.mts": 2,
+  "shared-parameters-browser.test.mts": 1,
   "task-handoff-browser.test.mts": 1,
   "timeline-browser.test.mts": 2,
 };

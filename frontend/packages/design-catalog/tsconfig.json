@@ -12,7 +12,7 @@
     "src/**/*",
     "runtime/**/*",
     "scripts/**/*.mts",
-    "test/**/*.mts",
+    "test/**/*",
     "*.mts",
     "vite.config.ts"
   ]

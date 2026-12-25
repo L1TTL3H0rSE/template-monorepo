@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Button. Копия для пробы параметров</title>
+  <link rel="stylesheet" href="/__design__/design-system/tokens.css">
+  <style>
+    .sample { padding: var(--spacing-07); }
+  </style>
+</head>
+<body>
+  <main class="sample">
+    <button class="button" type="button" size="medium" color="primary" data-attrs="disabled:disabled is-loading:loading aria-busy:loading"><span class="button__label" data-show="label" data-text="label">Действие</span><span class="button__loader" aria-hidden="true" data-show="loading" hidden></span></button>
+  </main>
+  <script type="module" src="./bindings.ts"></script>
+</body>
+</html>
