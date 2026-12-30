@@ -78,6 +78,7 @@ const TEXT_EXTENSIONS = new Set([
   ".sql",
   ".proto",
   ".sh",
+  ".ps1",
   ".txt",
 ]);
 
@@ -147,6 +148,8 @@ export function collectTextFiles(root: string) {
       if (EXCLUDED_DIRECTORIES.has(entry.name)) continue;
 
       const full = join(directory, entry.name);
+      // В личных разрешениях Claude могут быть команды, пути и секреты владельца.
+      if (full === join(root, ".claude", "settings.local.json")) continue;
       if (entry.isDirectory()) {
         walk(full);
         continue;

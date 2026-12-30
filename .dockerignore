@@ -49,6 +49,7 @@ backend/*/bin
 **/*.exe
 
 # Секреты и локальное окружение
+.claude
 .env
 .env.local
 **/.env

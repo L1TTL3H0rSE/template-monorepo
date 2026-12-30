@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/claude-worker.mts"],
+            "onFailure": "block",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

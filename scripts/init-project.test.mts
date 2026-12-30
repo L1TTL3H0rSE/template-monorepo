@@ -98,10 +98,15 @@ test("инициализация сохраняет рецепты провер�
   mkdirSync(join(root, "backend"));
   mkdirSync(join(root, "docs/conventions"));
   mkdirSync(join(root, "docs/proposals"));
+  mkdirSync(join(root, ".claude"));
+  const personal = JSON.stringify({ permissions: { allow: [`Bash(pnpm --filter ${SOURCE_IDENTITY.npmScope}/web test)`] } });
+  writeFileSync(join(root, ".claude/settings.local.json"), personal);
+  writeFileSync(join(root, ".claude/settings.json"), personal);
   writeFileSync(join(root, "backend/.golangci.yml"), `pkg: ${SOURCE_IDENTITY.goModulePrefix}/gotemplate\n`);
   writeFileSync(join(root, "docs/conventions/optional-quality.md"), `Проверки ${SOURCE_IDENTITY.npmScope}/web`);
-  for (const extension of ["mts", "mjs"]) {
-    writeFileSync(join(root, "scripts", `example.${extension}`), `// ${SOURCE_IDENTITY.npmScope}/web\n`);
+  const extensions = ["mts", "mjs", "ps1"];
+  for (const extension of extensions) {
+    writeFileSync(join(root, "scripts", `example.${extension}`), `"${SOURCE_IDENTITY.npmScope}/web"\n`);
   }
   writeFileSync(join(root, "docs/proposals/idea.md"), "Предложение");
   writeFileSync(join(root, "docs/README.md"), "| [`proposals/`](proposals/) | Идеи, зафиксированные, но ещё не принятые |\n");
@@ -112,10 +117,12 @@ test("инициализация сохраняет рецепты провер�
   writeFileSync(join(design, "catalog.ts"), "");
   const result = initialize(root);
   assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(join(root, ".claude/settings.local.json"), "utf8"), personal);
+  assert.match(readFileSync(join(root, ".claude/settings.json"), "utf8"), /@acme\/web/);
   assert.match(readFileSync(join(root, "backend/.golangci.yml"), "utf8"), /example\.com\/acme\/gotemplate/);
   assert.match(readFileSync(join(root, "docs/conventions/optional-quality.md"), "utf8"), /@acme\/web/);
-  for (const extension of ["mts", "mjs"]) {
-    assert.equal(readFileSync(join(root, "scripts", `example.${extension}`), "utf8"), "// @acme/web\n");
+  for (const extension of extensions) {
+    assert.equal(readFileSync(join(root, "scripts", `example.${extension}`), "utf8"), '"@acme/web"\n');
   }
   assert.ok(!existsSync(join(root, "docs/proposals")));
   assert.deepEqual(readdirSync(design), ["catalog.ts"], "проект получил принятые макеты шаблона");

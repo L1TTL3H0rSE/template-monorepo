@@ -11,6 +11,7 @@
 | [`TEMPLATE.md`](TEMPLATE.md) | Старт нового проекта из этого шаблона |
 | [`STACK.md`](STACK.md) | Перед выбором версии, команды или инструмента |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | Перед изменением границ, контрактов, слоёв |
+| [`AGENT_CLI.md`](AGENT_CLI.md) | Работа с Claude Code, распределение проверок и финальный прогон в нескольких worktree |
 | [`conventions/naming.md`](conventions/naming.md) | Всегда: как называть файлы, типы, ветки |
 | [`conventions/checks.md`](conventions/checks.md) | Перед завершением задачи |
 | [`conventions/optional-quality.md`](conventions/optional-quality.md) | Выбор дополнительных проверок при инициализации и развитии проекта |
